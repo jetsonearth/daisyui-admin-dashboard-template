@@ -48,7 +48,26 @@ function TradeLog() {
                     action_prices,
                     action_shares,
                     notes,
-                    mistakes
+                    mistakes,
+                    mae_price,
+                    mae_r,
+                    mae_dollars,
+                    mfe_price,
+                    mfe_r,
+                    mfe_dollars,
+                    entry_efficiency,
+                    exit_efficiency,
+                    total_efficiency,
+                    etd_dollars,
+                    etd_r,
+                    rdt_dollars,
+                    rdt_r,
+                    rds_dollars,
+                    rds_r,
+                    realized_pnl,
+                    realized_pnl_percentage,
+                    risk_reward_ratio,
+                    r_target_5
                 `)
                 .eq('id', tradeId)
                 .single();
@@ -378,6 +397,7 @@ function TradeLog() {
                                 className="relative mt-1"
                                 initial={{ opacity: 0, y: -10 }}
                                 animate={{ opacity: 1, y: 0 }}
+                                exit={{ opacity: 0, y: -10 }}
                                 transition={{ duration: 0.3 }}
                             >
                                 <div className="relative w-full">
