@@ -19,8 +19,34 @@ import { Tab } from '@headlessui/react';
 import { ChevronUpDownIcon, CheckIcon } from '@heroicons/react/20/solid';
 import { TrashIcon } from '@heroicons/react/24/outline';
 import { Combobox } from '@headlessui/react';
-import { ArrowTrendingUpIcon, ArrowTrendingDownIcon, ArrowsPointingOutIcon, 
-         ChartBarIcon, ExclamationTriangleIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
+import {
+    ArrowTrendingUpIcon, ArrowTrendingDownIcon, ArrowsPointingOutIcon,
+    ChartBarIcon, ExclamationTriangleIcon, ShieldCheckIcon
+} from '@heroicons/react/24/outline';
+import { ArrowPathIcon } from '@heroicons/react/24/outline';
+import { Line } from 'react-chartjs-2';
+import {
+    Chart as ChartJS,
+    CategoryScale,
+    LinearScale,
+    PointElement,
+    LineElement,
+    Title,
+    Tooltip,
+    Legend,
+} from 'chart.js';
+import annotationPlugin from 'chartjs-plugin-annotation';
+
+ChartJS.register(
+    CategoryScale,
+    LinearScale,
+    PointElement,
+    LineElement,
+    Title,
+    Tooltip,
+    Legend,
+    annotationPlugin,
+);
 
 // Interfaces
 interface MetricsState {
@@ -28,11 +54,13 @@ interface MetricsState {
         price: number;
         r: number;
         dollars: number;
+        ticks: number;
     };
     mfe: {
         price: number;
         r: number;
         dollars: number;
+        ticks: number;
     };
     efficiency: {
         entry: number;
@@ -46,14 +74,17 @@ interface MetricsState {
     etd: {
         dollars: number;
         r: number;
+        ticks: number;
     };
     rdt: {
         dollars: number;
         r: number;
+        ticks: number;
     };
     rds: {
         dollars: number;
         r: number;
+        ticks: number;
     };
     risk: {
         perShare: number;
@@ -107,16 +138,16 @@ interface TradeDetails {
 
 // Initial States
 const initialMetricsState: MetricsState = {
-    mae: { price: 0, r: 0, dollars: 0 },
-    mfe: { price: 0, r: 0, dollars: 0 },
+    mae: { price: 0, r: 0, dollars: 0, ticks: 0 },
+    mfe: { price: 0, r: 0, dollars: 0, ticks: 0 },
     efficiency: { entry: 0, exit: 0, total: 0 },
     atr: { dollars: 0, r: 0 },
-    etd: { dollars: 0, r: 0 },
-    rdt: { dollars: 0, r: 0 },
-    rds: { dollars: 0, r: 0 },
+    etd: { dollars: 0, r: 0, ticks: 0 },
+    rdt: { dollars: 0, r: 0, ticks: 0 },
+    rds: { dollars: 0, r: 0, ticks: 0 },
     risk: { perShare: 0, total: 0 },
     realized: { target: 0, gain: 0, percentage: 0, rrr: 0 },
-    price: { entry: 0, exit: 0, avgCost: 0, stopLoss: 0}
+    price: { entry: 0, exit: 0, avgCost: 0, stopLoss: 0 }
 };
 
 const defaultTradeDetails: TradeDetails = {
@@ -200,7 +231,7 @@ const convertActionsToChartFormat = (actions: Action[]) => {
 const AnimatedEfficiency: React.FC<{ value: number; label: string; icon?: React.ReactNode }> = ({ value, label, icon }) => {
     const count = useMotionValue(0);
     const rounded = useTransform(count, latest => (latest * 100).toFixed(2));
-    
+
     useEffect(() => {
         const animation = animate(count, value, {
             duration: 1,
@@ -209,7 +240,7 @@ const AnimatedEfficiency: React.FC<{ value: number; label: string; icon?: React.
                 count.set(value);
             }
         });
-        
+
         return animation.stop;
     }, [value]);
 
@@ -254,7 +285,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     });
 
     // Calculate risk per share based on entry and stop loss only
-    const riskPerShare = actualEntryPrice && stopLossPrice ? 
+    const riskPerShare = actualEntryPrice && stopLossPrice ?
         Math.abs(actualEntryPrice - stopLossPrice) : 0;
 
     const [metrics, setMetrics] = useState<MetricsState>(
@@ -268,24 +299,29 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             mae: {
                 price: existingTrade.mae_price || 0,
                 r: existingTrade.mae_r || 0,
-                dollars: existingTrade.mae_dollars || 0
+                dollars: existingTrade.mae_dollars || 0,
+                ticks: existingTrade.mae_ticks || 0,
             },
             mfe: {
                 price: existingTrade.mfe_price || 0,
                 r: existingTrade.mfe_r || 0,
-                dollars: existingTrade.mfe_dollars || 0
+                dollars: existingTrade.mfe_dollars || 0,
+                ticks: existingTrade.mfe_ticks || 0,
             },
             etd: {
                 dollars: existingTrade.etd_dollars || 0,
-                r: existingTrade.etd_r || 0
+                r: existingTrade.etd_r || 0,
+                ticks: existingTrade.etd_ticks || 0,
             },
             rdt: {
                 dollars: existingTrade.rdt_dollars || 0,
-                r: existingTrade.rdt_r || 0
+                r: existingTrade.rdt_r || 0,
+                ticks: existingTrade.rdt_ticks || 0,
             },
             rds: {
                 dollars: existingTrade.rds_dollars || 0,
-                r: existingTrade.rds_r || 0
+                r: existingTrade.rds_r || 0,
+                ticks: existingTrade.rds_ticks || 0,
             },
             realized: {
                 target: existingTrade.r_target_5 || 0,
@@ -312,6 +348,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         } : initialMetricsState
     );
     const [referenceDateTime, setReferenceDateTime] = useState<Date | null>(null);
+    const [showDollars, setShowDollars] = useState(true);
 
     useEffect(() => {
         if (existingTrade) {
@@ -326,24 +363,29 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 mae: {
                     price: existingTrade.mae_price || 0,
                     r: existingTrade.mae_r || 0,
-                    dollars: existingTrade.mae_dollars || 0
+                    dollars: existingTrade.mae_dollars || 0,
+                    ticks: existingTrade.mae_ticks || 0,
                 },
                 mfe: {
                     price: existingTrade.mfe_price || 0,
                     r: existingTrade.mfe_r || 0,
-                    dollars: existingTrade.mfe_dollars || 0
+                    dollars: existingTrade.mfe_dollars || 0,
+                    ticks: existingTrade.mfe_ticks || 0,
                 },
                 etd: {
                     dollars: existingTrade.etd_dollars || 0,
-                    r: existingTrade.etd_r || 0
+                    r: existingTrade.etd_r || 0,
+                    ticks: existingTrade.etd_ticks || 0,
                 },
                 rdt: {
                     dollars: existingTrade.rdt_dollars || 0,
-                    r: existingTrade.rdt_r || 0
+                    r: existingTrade.rdt_r || 0,
+                    ticks: existingTrade.rdt_ticks || 0,
                 },
                 rds: {
                     dollars: existingTrade.rds_dollars || 0,
-                    r: existingTrade.rds_r || 0
+                    r: existingTrade.rds_r || 0,
+                    ticks: existingTrade.rds_ticks || 0,
                 },
                 realized: {
                     target: existingTrade.r_target_5 || 0,
@@ -519,7 +561,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         remainingShares: number
     ): Promise<MetricsState> => {
         console.log('Calculate Metrics Input:', { tradeDetails, entryPrice, exitPrice, totalShares, remainingShares });
-        
+
         const newMetrics = { ...initialMetricsState };
         const tickSize = getTickSize(tradeDetails.ticker);
         const isLongTrade = tradeDetails.direction === DIRECTIONS.LONG;
@@ -528,7 +570,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             if (!exitPrice) return newMetrics;
 
             const entryDate = new Date(tradeDetails.actions[0].date);
-            const exitDate = exitPrice 
+            const exitDate = exitPrice
                 ? new Date(tradeDetails.actions[tradeDetails.actions.length - 1].date)  // Use actual exit date if closed
                 : new Date();  // Use current date if still open
 
@@ -615,31 +657,33 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
 
         // MAE calculations - use stop loss if price went below it
         const stopLossPrice = parseFloat(tradeDetails.stopLossPrice);
-        const effectiveMinPrice = stopLossPrice && minPrice < stopLossPrice 
+        const effectiveMinPrice = stopLossPrice && minPrice < stopLossPrice
             ? stopLossPrice  // If price went below stop loss, use stop loss as MAE
             : minPrice;     // Otherwise use actual lowest price
-        
+
         const maeDiff = Math.max(0, entryPrice - effectiveMinPrice);
         metrics.mae = {
             price: effectiveMinPrice,
             r: maeDiff / riskPerShare,
-            dollars: maeDiff * totalShares
+            dollars: maeDiff * totalShares,
+            ticks: Math.round(maeDiff / tickSize),
         };
 
         // MFE calculations - no capping for profit potential
         const mfeDiff = Math.max(0, maxPrice - entryPrice);
         metrics.mfe = {
             price: maxPrice,
-            // ticks: Math.round(mfeDiff / tickSize),
             r: mfeDiff / riskPerShare,
-            dollars: mfeDiff * totalShares
+            dollars: mfeDiff * totalShares,
+            ticks: Math.round(mfeDiff / tickSize),
         };
 
         // ETD calculations - no capping, want to see full potential missed
         const etdDiff = Math.max(0, maxPrice - exitPrice);
         metrics.etd = {
             dollars: etdDiff * totalShares,
-            r: etdDiff / riskPerShare
+            r: etdDiff / riskPerShare,
+            ticks: Math.round(etdDiff / tickSize),
         };
 
         // RDT calculations - no capping for target potential
@@ -647,14 +691,16 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         const rdtDiff = target - maxPrice;
         metrics.rdt = {
             dollars: rdtDiff * totalShares,
-            r: rdtDiff / riskPerShare
+            r: rdtDiff / riskPerShare,
+            ticks: Math.round(rdtDiff / tickSize),
         };
 
         // RDS calculations - use effective min price since it's risk-related
         const rdsDiff = Math.max(0, effectiveMinPrice - stopLossPrice);
         metrics.rds = {
             dollars: rdsDiff * totalShares,
-            r: rdsDiff / riskPerShare
+            r: rdsDiff / riskPerShare,
+            ticks: Math.round(rdsDiff / tickSize),
         };
 
         // Efficiency calculations
@@ -665,7 +711,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         };
 
         // Realized gain calculations
-        const realizedDiff = exitPrice - entryPrice;   
+        const realizedDiff = exitPrice - entryPrice;
         metrics.realized = {
             target: target,
             gain: realizedDiff * totalShares,
@@ -690,7 +736,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
 
         // For short trades, stop loss is our ceiling
         const stopLossPrice = parseFloat(tradeDetails.stopLossPrice);
-        const effectiveMaxPrice = stopLossPrice && maxPrice > stopLossPrice 
+        const effectiveMaxPrice = stopLossPrice && maxPrice > stopLossPrice
             ? stopLossPrice  // If price went above stop loss, use stop loss as MAE
             : maxPrice;     // Otherwise use actual highest price
 
@@ -699,24 +745,25 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         metrics.mae = {
             price: effectiveMaxPrice,
             r: maeDiff / riskPerShare,
-            dollars: maeDiff * totalShares
+            dollars: maeDiff * totalShares,
+            ticks: Math.round(maeDiff / tickSize),
         };
 
         // MFE calculations
         const mfeDiff = Math.max(0, entryPrice - minPrice);
         metrics.mfe = {
             price: minPrice,
-            // ticks: Math.round(mfeDiff / tickSize),
             r: mfeDiff / riskPerShare,
-            dollars: mfeDiff * totalShares
+            dollars: mfeDiff * totalShares,
+            ticks: Math.round(mfeDiff / tickSize),
         };
 
         // ETD calculations for shorts
         const etdDiff = Math.max(0, exitPrice - minPrice);
         metrics.etd = {
             dollars: etdDiff * totalShares,
-            // ticks: Math.round(etdDiff / tickSize),
-            r: etdDiff / riskPerShare
+            r: etdDiff / riskPerShare,
+            ticks: Math.round(etdDiff / tickSize),
         };
 
         // RDT calculations for shorts (5R target)
@@ -724,16 +771,16 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         const rdtDiff = minPrice - target;
         metrics.rdt = {
             dollars: rdtDiff * totalShares,
-            // ticks: Math.round(rdtDiff / tickSize),
-            r: rdtDiff / riskPerShare
+            r: rdtDiff / riskPerShare,
+            ticks: Math.round(rdtDiff / tickSize),
         };
 
         // RDS calculations for shorts
         const rdsDiff = Math.max(0, parseFloat(tradeDetails.stopLossPrice) - effectiveMaxPrice);
         metrics.rds = {
             dollars: rdsDiff * totalShares,
-            // ticks: Math.round(rdsDiff / tickSize),
-            r: rdsDiff / riskPerShare
+            r: rdsDiff / riskPerShare,
+            ticks: Math.round(rdsDiff / tickSize),
         };
 
         // Efficiency calculations for short trades
@@ -804,18 +851,18 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 status: remainingShares > 0 ? TRADE_STATUS.OPEN : TRADE_STATUS.CLOSED,
 
                 // Calculate holding period in days
-                holding_period: exitPrice ? 
-                    Math.ceil((tradeDetails.actions[tradeDetails.actions.length - 1].date.getTime() - 
-                    tradeDetails.actions[0].date.getTime()) / (1000 * 60 * 60 * 24)) : 0,
+                holding_period: exitPrice ?
+                    Math.ceil((tradeDetails.actions[tradeDetails.actions.length - 1].date.getTime() -
+                        tradeDetails.actions[0].date.getTime()) / (1000 * 60 * 60 * 24)) : 0,
 
                 // Metrics from calculation
                 mae_price: metrics.mae.price,
-                // mae_ticks: metrics.mae.ticks,
+                mae_ticks: metrics.mae.ticks,
                 mae_r: metrics.mae.r,
                 mae_dollars: metrics.mae.dollars,
 
                 mfe_price: metrics.mfe.price,
-                // mfe_ticks: metrics.mfe.ticks,
+                mfe_ticks: metrics.mfe.ticks,
                 mfe_r: metrics.mfe.r,
                 mfe_dollars: metrics.mfe.dollars,
 
@@ -828,15 +875,15 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 total_efficiency: metrics.efficiency.total,
 
                 rdt_dollars: metrics.rdt.dollars,
-                // rdt_ticks: metrics.rdt.ticks,
+                rdt_ticks: metrics.rdt.ticks,
                 rdt_r: metrics.rdt.r,
 
                 rds_dollars: metrics.rds.dollars,
-                // rds_ticks: metrics.rds.ticks,
+                rds_ticks: metrics.rds.ticks,
                 rds_r: metrics.rds.r,
 
                 etd_dollars: metrics.etd.dollars,
-                // etd_ticks: metrics.etd.ticks,
+                etd_ticks: metrics.etd.ticks,
                 etd_r: metrics.etd.r,
 
                 r_target_5: metrics.realized.target,
@@ -858,7 +905,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 ticker: updatedTrade.ticker,
                 direction: updatedTrade.direction,
                 entryPrice: updatedTrade.entry_price,
-                exitPrice: updatedTrade.exit_datetime ? 
+                exitPrice: updatedTrade.exit_datetime ?
                     updatedTrade.action_prices[updatedTrade.action_prices.length - 1] : 'N/A',
                 totalShares: updatedTrade.total_shares,
                 holdingPeriod: updatedTrade.holding_period,
@@ -868,23 +915,28 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                         price: updatedTrade.mae_price,
                         R: updatedTrade.mae_r,
                         dollars: updatedTrade.mae_dollars,
+                        ticks: updatedTrade.mae_ticks,
                     },
                     MFE: {
                         price: updatedTrade.mfe_price,
                         R: updatedTrade.mfe_r,
                         dollars: updatedTrade.mfe_dollars,
+                        ticks: updatedTrade.mfe_ticks,
                     },
                     RDT: {
                         dollars: updatedTrade.rdt_dollars,
                         R: updatedTrade.rdt_r,
+                        ticks: updatedTrade.rdt_ticks,
                     },
                     RDS: {
                         dollars: updatedTrade.rds_dollars,
                         R: updatedTrade.rds_r,
+                        ticks: updatedTrade.rds_ticks,
                     },
                     ETD: {
                         dollars: updatedTrade.etd_dollars,
                         R: updatedTrade.etd_r,
+                        ticks: updatedTrade.etd_ticks,
                     },
 
                     efficiency: {
@@ -903,7 +955,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 createdAt: updatedTrade.created_at,
             });
 
-            let result: any; 
+            let result: any;
             // Save to database
             if (existingTrade) {
                 console.log('Existing Trade ID:', existingTrade.id);
@@ -1319,21 +1371,260 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                             <div className="space-y-8">
                                                 {/* Efficiency Metrics */}
                                                 <div className="grid grid-cols-3 gap-6">
-                                                    <AnimatedEfficiency 
-                                                        value={metrics.efficiency.entry} 
+                                                    <AnimatedEfficiency
+                                                        value={metrics.efficiency.entry}
                                                         label="Entry Efficiency"
                                                         icon={<ArrowTrendingUpIcon className="w-5 h-5 text-blue-400" />}
                                                     />
-                                                    <AnimatedEfficiency 
-                                                        value={metrics.efficiency.exit} 
+                                                    <AnimatedEfficiency
+                                                        value={metrics.efficiency.exit}
                                                         label="Exit Efficiency"
                                                         icon={<ArrowTrendingDownIcon className="w-5 h-5 text-purple-400" />}
                                                     />
-                                                    <AnimatedEfficiency 
-                                                        value={metrics.efficiency.total} 
+                                                    <AnimatedEfficiency
+                                                        value={metrics.efficiency.total}
                                                         label="Total Efficiency"
                                                         icon={<ChartBarIcon className="w-5 h-5 text-yellow-400" />}
                                                     />
+                                                </div>
+
+                                                <div className="grid grid-cols-2 gap-4">
+                                                    {/* Left Column - Metrics */}
+                                                    <div className="space-y-2">
+                                                        {/* ETD */}
+                                                        <div className="bg-base-200 p-3 rounded-lg">
+                                                            <div className="flex items-center justify-between">
+                                                                <div className="flex items-center gap-2">
+                                                                    <ArrowTrendingDownIcon className="h-4 w-4 text-error" />
+                                                                    <span className="text-sm opacity-75">ETD</span>
+                                                                </div>
+                                                                <div className="text-right space-x-4">
+                                                                    <span className="text-sm text-info">{metrics.etd.r.toFixed(2)}R</span>
+                                                                    <span className="text-sm">${metrics.etd.dollars.toFixed(2)}</span>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* RDT */}
+                                                        <div className="bg-base-200 p-3 rounded-lg">
+                                                            <div className="flex items-center justify-between">
+                                                                <div className="flex items-center gap-2">
+                                                                    <ArrowTrendingUpIcon className="h-4 w-4 text-success" />
+                                                                    <span className="text-sm opacity-75">RDT</span>
+                                                                </div>
+                                                                <div className="text-right space-x-4">
+                                                                    <span className="text-sm text-info">{metrics.rdt.r.toFixed(2)}R</span>
+                                                                    <span className="text-sm">${metrics.rdt.dollars.toFixed(2)}</span>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* MFE */}
+                                                        <div className="bg-base-200 p-3 rounded-lg">
+                                                            <div className="flex items-center justify-between">
+                                                                <div className="flex items-center gap-2">
+                                                                    <ChartBarIcon className="h-4 w-4 text-info" />
+                                                                    <span className="text-sm opacity-75">MFE</span>
+                                                                </div>
+                                                                <div className="text-right space-x-4">
+                                                                    <span className="text-sm text-info">{metrics.mfe.r.toFixed(2)}R</span>
+                                                                    <span className="text-sm">${metrics.mfe.dollars.toFixed(2)}</span>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* MAE */}
+                                                        <div className="bg-base-200 p-3 rounded-lg">
+                                                            <div className="flex items-center justify-between">
+                                                                <div className="flex items-center gap-2">
+                                                                    <ChartBarIcon className="h-4 w-4 text-warning" />
+                                                                    <span className="text-sm opacity-75">MAE</span>
+                                                                </div>
+                                                                <div className="text-right space-x-4">
+                                                                    <span className="text-sm text-info">{metrics.mae.r.toFixed(2)}R</span>
+                                                                    <span className="text-sm">${metrics.mae.dollars.toFixed(2)}</span>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+
+                                                        {/* RDS */}
+                                                        <div className="bg-base-200 p-3 rounded-lg">
+                                                            <div className="flex items-center justify-between">
+                                                                <div className="flex items-center gap-2">
+                                                                    <ArrowPathIcon className="h-4 w-4 text-primary" />
+                                                                    <span className="text-sm opacity-75">RDS</span>
+                                                                </div>
+                                                                <div className="text-right space-x-4">
+                                                                    <span className="text-sm text-info">{metrics.rds.r.toFixed(2)}R</span>
+                                                                    <span className="text-sm">${metrics.rds.dollars.toFixed(2)}</span>
+                                                                </div>
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Right Column - Chart */}
+                                                    <div className="bg-base-200 p-4 rounded-lg h-[400px] flex flex-col">
+                                                        <div className="flex justify-between items-center mb-2">
+                                                            <span className="text-sm opacity-75">Price Levels (R)</span>
+                                                        </div>
+                                                        <div className="flex-1 w-full">
+                                                            <Line
+                                                                data={{
+                                                                    labels: [''],
+                                                                    datasets: [{
+                                                                        data: [0],
+                                                                        borderWidth: 0,
+                                                                        pointStyle: false
+                                                                    }]
+                                                                }}
+                                                                options={{
+                                                                    responsive: true,
+                                                                    maintainAspectRatio: false,
+                                                                    interaction: {
+                                                                        intersect: false,
+                                                                        mode: 'index'
+                                                                    },
+                                                                    scales: {
+                                                                        y: {
+                                                                            grid: {
+                                                                                color: 'rgba(255, 255, 255, 0.1)',
+                                                                            },
+                                                                            min: -1.2,
+                                                                            max: Math.max(metrics.mfe.r, metrics.realized.rrr) + 0.2,
+                                                                            ticks: {
+                                                                                color: '#666',
+                                                                                callback: function (value) {
+                                                                                    return value.toFixed(2) + 'R';
+                                                                                }
+                                                                            }
+                                                                        },
+                                                                        x: {
+                                                                            display: false,
+                                                                            grid: {
+                                                                                display: false
+                                                                            }
+                                                                        }
+                                                                    },
+                                                                    plugins: {
+                                                                        legend: {
+                                                                            display: false
+                                                                        },
+                                                                        tooltip: {
+                                                                            enabled: false
+                                                                        },
+                                                                        annotation: {
+                                                                            clip: false,
+                                                                            common: {
+                                                                                drawTime: 'afterDraw'
+                                                                            },
+                                                                            annotations: {
+                                                                                // MFE centered with level value
+                                                                                mfe: {
+                                                                                    type: 'line',
+                                                                                    scaleID: 'y',
+                                                                                    value: metrics.mfe.r,
+                                                                                    borderColor: '#10B981',
+                                                                                    borderWidth: 2,
+                                                                                    borderDash: [5, 5],
+                                                                                    label: {
+                                                                                        backgroundColor: 'transparent',
+                                                                                        content: `MFE ${metrics.mfe.r.toFixed(2)}R`,
+                                                                                        display: true,
+                                                                                        position: 'center',
+                                                                                        xAdjust: 0,
+                                                                                        yAdjust: -8,
+                                                                                        color: '#10B981',
+                                                                                        font: {
+                                                                                            size: 12,
+                                                                                            weight: 'bold'
+                                                                                        }
+                                                                                    }
+                                                                                },
+                                                                                // Exit on the left side
+                                                                                exit: {
+                                                                                    type: 'line',
+                                                                                    scaleID: 'y',
+                                                                                    value: metrics.realized.rrr,
+                                                                                    borderColor: metrics.realized.rrr >= 0 ? '#10B981' : '#EF4444',
+                                                                                    borderWidth: 2,
+                                                                                    label: {
+                                                                                        backgroundColor: 'transparent',
+                                                                                        content: `Exit ${metrics.realized.rrr.toFixed(2)}R`,
+                                                                                        display: true,
+                                                                                        position: 'start',
+                                                                                        xAdjust: 10,
+                                                                                        yAdjust: -8,
+                                                                                        color: metrics.realized.rrr >= 0 ? '#10B981' : '#EF4444',
+                                                                                        font: {
+                                                                                            size: 12,
+                                                                                            weight: 'bold'
+                                                                                        }
+                                                                                    }
+                                                                                },
+                                                                                // Entry line in white, no label
+                                                                                entry: {
+                                                                                    type: 'line',
+                                                                                    scaleID: 'y',
+                                                                                    value: 0,
+                                                                                    borderColor: '#FFFFFF',
+                                                                                    borderWidth: 2,
+                                                                                    label: {
+                                                                                        display: false
+                                                                                    }
+                                                                                },
+                                                                                // MAE centered with level value
+                                                                                mae: {
+                                                                                    type: 'line',
+                                                                                    scaleID: 'y',
+                                                                                    value: -metrics.mae.r,
+                                                                                    borderColor: '#EF4444',
+                                                                                    borderWidth: 2,
+                                                                                    borderDash: [5, 5],
+                                                                                    label: {
+                                                                                        backgroundColor: 'transparent',
+                                                                                        content: `MAE ${(-metrics.mae.r).toFixed(2)}R`,
+                                                                                        display: true,
+                                                                                        position: 'center',
+                                                                                        xAdjust: 0,
+                                                                                        yAdjust: -8,
+                                                                                        color: '#EF4444',
+                                                                                        font: {
+                                                                                            size: 12,
+                                                                                            weight: 'bold'
+                                                                                        }
+                                                                                    }
+                                                                                },
+                                                                                // Stop on the right side
+                                                                                stop: {
+                                                                                    type: 'line',
+                                                                                    scaleID: 'y',
+                                                                                    value: -1,
+                                                                                    borderColor: '#EF4444',
+                                                                                    borderWidth: 2,
+                                                                                    label: {
+                                                                                        backgroundColor: 'transparent',
+                                                                                        content: 'Stop -1.00R',
+                                                                                        display: true,
+                                                                                        position: 'end',
+                                                                                        xAdjust: -10,
+                                                                                        yAdjust: -8,
+                                                                                        color: '#EF4444',
+                                                                                        font: {
+                                                                                            size: 12,
+                                                                                            weight: 'bold'
+                                                                                        }
+                                                                                    }
+                                                                                }
+                                                                            }
+                                                                        }
+                                                                    }
+                                                                }}
+                                                            />
+                                                        </div>
+                                                    </div>
+
+
+
                                                 </div>
 
                                                 {/* Risk & Profit Metrics */}
@@ -1386,72 +1677,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                 </div>
                                                             </div>
                                                         </div>
-                                                    </div>
-                                                </div>
-
-                                                {/* Price Levels */}
-                                                <div className="bg-gray-800 p-6 rounded-xl shadow-lg">
-                                                    <div className="flex items-center justify-between mb-4">
-                                                        <div className="text-sm text-gray-400">Key Price Levels</div>
-                                                        <div className="flex gap-2">
-                                                            <div className="flex items-center gap-2">
-                                                                <div className="w-3 h-3 rounded-full bg-green-400"></div>
-                                                                <span className="text-xs text-gray-400">Entry</span>
-                                                            </div>
-                                                            <div className="flex items-center gap-2">
-                                                                <div className="w-3 h-3 rounded-full bg-red-400"></div>
-                                                                <span className="text-xs text-gray-400">Stop</span>
-                                                            </div>
-                                                            <div className="flex items-center gap-2">
-                                                                <div className="w-3 h-3 rounded-full bg-purple-400"></div>
-                                                                <span className="text-xs text-gray-400">Target</span>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                    <div className="space-y-3">
-                                                        {/* Entry Price */}
-                                                        <div className="flex justify-between items-center p-2 hover:bg-gray-700 rounded transition-colors">
-                                                            <span className="text-gray-400">Entry Price</span>
-                                                            <span className="text-green-400 font-medium">
-                                                                ${metrics?.price?.entry ? metrics.price.entry.toFixed(2) : 'N/A'}
-                                                            </span>
-                                                        </div>
-                                                        {/* Stop Loss */}
-                                                        <div className="flex justify-between items-center p-2 hover:bg-gray-700 rounded transition-colors">
-                                                            <span className="text-gray-400">Stop Loss</span>
-                                                            <span className="text-red-400 font-medium">
-                                                                ${tradeDetails.stopLossPrice || 'N/A'}
-                                                            </span>
-                                                        </div>
-                                                        {/* Target (5R) */}
-                                                        <div className="flex justify-between items-center p-2 hover:bg-gray-700 rounded transition-colors">
-                                                            <span className="text-gray-400">Target (5R)</span>
-                                                            <span className="text-purple-400 font-medium">
-                                                                ${metrics?.realized?.target ? metrics.realized.target.toFixed(2) : 'N/A'}
-                                                            </span>
-                                                        </div>
-                                                        {/* MFE */}
-                                                        <div className="flex justify-between items-center p-2 hover:bg-gray-700 rounded transition-colors">
-                                                            <span className="text-gray-400">Max Favorable Price</span>
-                                                            <span className="text-blue-400 font-medium">
-                                                                ${metrics?.mfe?.price ? metrics.mfe.price.toFixed(2) : 'N/A'}
-                                                            </span>
-                                                        </div>
-                                                        {/* MAE */}
-                                                        <div className="flex justify-between items-center p-2 hover:bg-gray-700 rounded transition-colors">
-                                                            <span className="text-gray-400">Max Adverse Price</span>
-                                                            <span className="text-yellow-400 font-medium">
-                                                                ${metrics?.mae?.price ? metrics.mae.price.toFixed(2) : 'N/A'}
-                                                            </span>
-                                                        </div>
-                                                        {metrics?.price?.exit && (
-                                                            <div className="flex justify-between items-center p-2 hover:bg-gray-700 rounded transition-colors">
-                                                                <span className="text-gray-400">Exit Price</span>
-                                                                <span className="text-white font-medium">
-                                                                    ${metrics.price.exit.toFixed(2)}
-                                                                </span>
-                                                            </div>
-                                                        )}
                                                     </div>
                                                 </div>
                                             </div>
