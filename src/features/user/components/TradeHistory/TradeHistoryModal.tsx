@@ -64,7 +64,6 @@ interface MetricsState {
     risk: {
         perShare: number;
         total: number;
-        distance: number;
     };
     realized: {
         target: number;
@@ -104,20 +103,19 @@ interface TradeDetails {
     actions: Action[];
     strategy: string;
     setups: string[];
-    mae_price?: number;
-    mfe_price?: number;
+    avgCost: string;
 }
 
 // Initial States
 const initialMetricsState: MetricsState = {
-    mae: { price: 0, ticks: 0, r: 0, dollars: 0 },
-    mfe: { price: 0, ticks: 0, r: 0, dollars: 0 },
+    mae: { price: 0, r: 0, dollars: 0 },
+    mfe: { price: 0, r: 0, dollars: 0 },
     efficiency: { entry: 0, exit: 0, total: 0 },
-    atr: { dollars: 0, ticks: 0, r: 0 },
-    etd: { dollars: 0, ticks: 0, r: 0 },
-    rdt: { dollars: 0, ticks: 0, r: 0 },
-    rds: { dollars: 0, ticks: 0, r: 0 },
-    risk: { perShare: 0, total: 0, distance: 0 },
+    atr: { dollars: 0, r: 0 },
+    etd: { dollars: 0, r: 0 },
+    rdt: { dollars: 0, r: 0 },
+    rds: { dollars: 0, r: 0 },
+    risk: { perShare: 0, total: 0},
     realized: { target: 0, gain: 0, percentage: 0, rrr: 0 }
 };
 
@@ -134,7 +132,8 @@ const defaultTradeDetails: TradeDetails = {
         price: ''
     }],
     strategy: '',
-    setups: []
+    setups: [],
+    avgCost: ''
 };
 
 // Helper Functions
@@ -187,8 +186,7 @@ const initializeTradeDetails = (existingTrade: Trade): TradeDetails => {
         actions,
         strategy: existingTrade.strategy || '',
         setups: existingTrade.setups || [],
-        mae_price: existingTrade.mae_price,
-        mfe_price: existingTrade.mfe_price
+        avgCost: existingTrade.entry_price?.toString() || ''
     };
 };
 
@@ -340,41 +338,26 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 },
                 mae: {
                     price: existingTrade.mae_price || 0,
-                    // ticks: existingTrade.mae_ticks || 0,
                     r: existingTrade.mae_r || 0,
                     dollars: existingTrade.mae_dollars || 0
                 },
                 mfe: {
                     price: existingTrade.mfe_price || 0,
-                    // ticks: existingTrade.mfe_ticks || 0,
                     r: existingTrade.mfe_r || 0,
                     dollars: existingTrade.mfe_dollars || 0
                 },
                 etd: {
                     dollars: existingTrade.etd_dollars || 0,
-                    // ticks: existingTrade.etd_ticks || 0,
                     r: existingTrade.etd_r || 0
                 },
                 rdt: {
                     dollars: existingTrade.rdt_dollars || 0,
-                    // ticks: existingTrade.rdt_ticks || 0,
                     r: existingTrade.rdt_r || 0
                 },
                 rds: {
                     dollars: existingTrade.rds_dollars || 0,
-                    // ticks: existingTrade.rds_ticks || 0,
                     r: existingTrade.rds_r || 0
                 },
-                // atr: {
-                //     dollars: 0,
-                //     ticks: 0,
-                //     r: 0
-                // },
-                // risk: {
-                //     perShare: 0,
-                //     total: 0,
-                //     distance: 0
-                // },
                 realized: {
                     gain: existingTrade.realized_pnl || 0,
                     percentage: existingTrade.realized_pnl_percentage || 0,
@@ -516,14 +499,12 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             const atr = Math.abs(maxPrice - minPrice);
             newMetrics.atr = {
                 dollars: atr * totalShares,
-                // ticks: Math.round(atr / tickSize),
                 r: atr / riskPerShare
             };
 
             newMetrics.risk = {
                 perShare: riskPerShare,
                 total: riskPerShare * totalShares,
-                distance: Math.abs(entryPrice - parseFloat(tradeDetails.stopLossPrice)) / entryPrice
             };
 
             if (isLongTrade) {
@@ -580,7 +561,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         const maeDiff = Math.max(0, entryPrice - effectiveMinPrice);
         metrics.mae = {
             price: effectiveMinPrice,
-            // ticks: Math.round(maeDiff / tickSize),
             r: maeDiff / riskPerShare,
             dollars: maeDiff * totalShares
         };
@@ -598,7 +578,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         const etdDiff = Math.max(0, maxPrice - exitPrice);
         metrics.etd = {
             dollars: etdDiff * totalShares,
-            ticks: Math.round(etdDiff / tickSize),
             r: etdDiff / riskPerShare
         };
 
@@ -607,7 +586,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         const rdtDiff = target - maxPrice;
         metrics.rdt = {
             dollars: rdtDiff * totalShares,
-            // ticks: Math.round(rdtDiff / tickSize),
             r: rdtDiff / riskPerShare
         };
 
@@ -615,7 +593,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         const rdsDiff = Math.max(0, effectiveMinPrice - stopLossPrice);
         metrics.rds = {
             dollars: rdsDiff * totalShares,
-            // ticks: Math.round(rdsDiff / tickSize),
             r: rdsDiff / riskPerShare
         };
 
@@ -828,36 +805,27 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 metrics: {
                     MAE: {
                         price: updatedTrade.mae_price,
-                        // ticks: updatedTrade.mae_ticks,
                         R: updatedTrade.mae_r,
                         dollars: updatedTrade.mae_dollars,
                     },
                     MFE: {
                         price: updatedTrade.mfe_price,
-                        // ticks: updatedTrade.mfe_ticks,
                         R: updatedTrade.mfe_r,
                         dollars: updatedTrade.mfe_dollars,
                     },
                     RDT: {
                         dollars: updatedTrade.rdt_dollars,
-                        // ticks: updatedTrade.rdt_ticks,
                         R: updatedTrade.rdt_r,
                     },
                     RDS: {
                         dollars: updatedTrade.rds_dollars,
-                        // ticks: updatedTrade.rds_ticks,
                         R: updatedTrade.rds_r,
                     },
                     ETD: {
                         dollars: updatedTrade.etd_dollars,
-                        // ticks: updatedTrade.etd_ticks,
                         R: updatedTrade.etd_r,
                     },
-                    // ATR: {
-                    //     dollars: updatedTrade.atr_dollars,
-                    //     ticks: updatedTrade.atr_ticks,
-                    //     R: updatedTrade.atr_r,
-                    // },
+
                     efficiency: {
                         entry: updatedTrade.entry_efficiency,
                         exit: updatedTrade.exit_efficiency,
@@ -1394,8 +1362,8 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                             data={chartData}
                                                             actions={convertActionsToChartFormat(tradeDetails.actions)}
                                                             stopLossPrice={parseFloat(tradeDetails.stopLossPrice)}
-                                                            maePrice={tradeDetails.mae_price}
-                                                            mfePrice={tradeDetails.mfe_price}
+                                                            maePrice={metrics.mae.price}
+                                                            mfePrice={metrics.mfe.price}
                                                         />
                                                     )}
                                                 </div>
