@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react'
+import React, { useState, useEffect, Fragment, useMemo } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { supabase } from '../../config/supabaseClient'
 import TitleCard from '../../components/Cards/TitleCard'
@@ -8,15 +8,21 @@ import { marketDataService } from '../../features/marketData/marketDataService';
 import { capitalService } from '../../services/capitalService';
 import { toast } from 'react-toastify'
 import TradeHistoryModal from '../../features/user/components/TradeHistory/TradeHistoryModal'; // Import the modal
-import { Combobox } from '@headlessui/react';
-import { ChevronUpDownIcon } from '@heroicons/react/20/solid';
+import { Combobox, Transition } from '@headlessui/react';
+import { ChevronUpDownIcon, CheckIcon } from '@heroicons/react/20/solid';
 import { motion, AnimatePresence } from 'framer-motion';
+import Papa from 'papaparse';
 import './TradeLog.css';
 
 function TradeLog() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedTrade, setSelectedTrade] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
+    const [statusQuery, setStatusQuery] = useState('')
+    const [directionQuery, setDirectionQuery] = useState('')
+    const [strategyQuery, setStrategyQuery] = useState('')
+    const [setupQuery, setSetupQuery] = useState('')
+    const [profitabilityQuery, setProfitabilityQuery] = useState('')
     const [selectedTicker, setSelectedTicker] = useState('');
     const navigate = useNavigate()
     const [trades, setTrades] = useState([])
@@ -25,10 +31,111 @@ function TradeLog() {
     const [isAutoRefresh, setIsAutoRefresh] = useState(true)
     const [lastUpdate, setLastUpdate] = useState(null)
     const [isManualRefreshing, setIsManualRefreshing] = useState(false);
+    const [currentPage, setCurrentPage] = useState(1);
+    const ITEMS_PER_PAGE = 25;
     const [sortConfig, setSortConfig] = useState({
         key: 'exit_datetime',
         direction: 'desc'
     });
+    const [filters, setFilters] = useState({
+        status: 'all',
+        direction: 'all',
+        strategy: 'all',
+        setup: 'all',
+        dateRange: {
+            start: null,
+            end: null
+        },
+        profitability: 'all' // 'all', 'profitable', 'losing'
+    });
+
+    // Filter trades based on search query and filters
+    const filteredTrades = useMemo(() => {
+        return trades.filter(trade => {
+            const matchesSearch = searchQuery === '' || 
+                trade.ticker.toLowerCase().includes(searchQuery.toLowerCase());
+            
+            const matchesStatus = filters.status === 'all' || trade.status === filters.status;
+            const matchesDirection = filters.direction === 'all' || trade.direction === filters.direction;
+            const matchesStrategy = filters.strategy === 'all' || trade.strategy === filters.strategy;
+            const matchesSetup = filters.setup === 'all' || trade.setup === filters.setup;
+            const matchesProfitability = filters.profitability === 'all' || 
+                (filters.profitability === 'Profitable' && trade.pnl_percentage > 0) ||
+                (filters.profitability === 'Losing' && trade.pnl_percentage < 0);
+
+            return matchesSearch && matchesStatus && matchesDirection && 
+                   matchesStrategy && matchesSetup && matchesProfitability;
+        });
+    }, [trades, searchQuery, filters]);
+
+    // Calculate total pages based on filtered trades
+    const totalPages = Math.ceil(filteredTrades.length / ITEMS_PER_PAGE);
+
+    // Get current trades
+    const getCurrentTrades = () => {
+        const startIndex = (currentPage - 1) * ITEMS_PER_PAGE;
+        const endIndex = startIndex + ITEMS_PER_PAGE;
+        return filteredTrades.slice(startIndex, endIndex);
+    };
+
+    const currentTrades = useMemo(() => getCurrentTrades(), [filteredTrades, currentPage]);
+
+    // Pagination controls
+    const nextPage = () => {
+        if (currentPage < totalPages) {
+            setCurrentPage(prev => prev + 1);
+        }
+    };
+
+    const prevPage = () => {
+        if (currentPage > 1) {
+            setCurrentPage(prev => prev - 1);
+        }
+    };
+
+    // Reset page when filters change
+    useEffect(() => {
+        setCurrentPage(1);
+    }, [filters, searchQuery]);
+
+    // Filter options from actual data
+    const filterOptions = {
+        statuses: ['Open', 'Closed'],
+        directions: ['Long', 'Short'],
+        strategies: Array.from(new Set(trades.map(trade => trade.strategy).filter(Boolean))),
+        setups: Array.from(new Set(trades.map(trade => trade.setup).filter(Boolean))),
+        profitability: ['Profitable', 'Losing']
+    };
+
+    // Filtered options based on search queries
+    const filteredStatuses = filterOptions.statuses.filter(status =>
+        status.toLowerCase().includes(statusQuery.toLowerCase())
+    );
+
+    const filteredDirections = filterOptions.directions.filter(direction =>
+        direction.toLowerCase().includes(directionQuery.toLowerCase())
+    );
+
+    const filteredStrategies = filterOptions.strategies.filter(strategy =>
+        strategy.toLowerCase().includes(strategyQuery.toLowerCase())
+    );
+
+    const filteredSetups = filterOptions.setups.filter(setup =>
+        setup.toLowerCase().includes(setupQuery.toLowerCase())
+    );
+
+    const filteredProfitability = filterOptions.profitability.filter(prof =>
+        prof.toLowerCase().includes(profitabilityQuery.toLowerCase())
+    );
+
+    // Trade statistics
+    const tradeStats = {
+        total: trades.length,
+        open: trades.filter(t => t.status === 'Planned' || t.status === 'Open').length,
+        closed: trades.filter(t => t.status === 'Closed').length,
+        profitable: trades.filter(t => t.realized_pnl > 0).length,
+        losing: trades.filter(t => t.realized_pnl < 0).length
+    };
 
     // Fetch additional trade info when selectedTrade changes
     useEffect(() => {
@@ -282,6 +389,31 @@ function TradeLog() {
         </th>
     );
 
+    // Quick filter buttons
+    const quickFilters = [
+        { label: 'Last Week', days: 7 },
+        { label: 'Last Month', days: 30 },
+        { label: 'Profitable', type: 'profitability', value: 'profitable' },
+        { label: 'Losing', type: 'profitability', value: 'losing' },
+    ];
+
+    const applyQuickFilter = (filter) => {
+        if (filter.days) {
+            const end = new Date();
+            const start = new Date();
+            start.setDate(start.getDate() - filter.days);
+            setFilters(prev => ({
+                ...prev,
+                dateRange: { start, end }
+            }));
+        } else if (filter.type === 'profitability') {
+            setFilters(prev => ({
+                ...prev,
+                profitability: filter.value
+            }));
+        }
+    };
+
     // Auto-refresh logic
     useEffect(() => {
         let intervalId;
@@ -302,6 +434,81 @@ function TradeLog() {
     useEffect(() => {
         fetchTrades();
     }, [])
+
+    // Keyboard shortcuts
+    useEffect(() => {
+        const handleKeyPress = (e) => {
+            if (e.key === 'ArrowLeft') prevPage();
+            if (e.key === 'ArrowRight') nextPage();
+            if (e.key === 'f' && (e.ctrlKey || e.metaKey)) {
+                e.preventDefault();
+                document.querySelector('input[type="search"]').focus();
+            }
+        };
+
+        window.addEventListener('keydown', handleKeyPress);
+        return () => window.removeEventListener('keydown', handleKeyPress);
+    }, []);
+
+    // Export trades
+    const exportTrades = () => {
+        const exportData = filteredTrades.map(trade => ({
+            Ticker: trade.ticker,
+            Direction: trade.direction,
+            Status: trade.status,
+            'Entry Date': trade.entry_datetime,
+            'Exit Date': trade.exit_datetime,
+            'Entry Price': trade.entry_price,
+            'Exit Price': trade.exit_price,
+            'Total Shares': trade.total_shares,
+            'Realized P&L': trade.realized_pnl,
+            'Realized P&L %': trade.realized_pnl_percentage,
+            Strategy: trade.strategy,
+            Setups: trade.setups?.join(', '),
+            Notes: trade.notes
+        }));
+
+        const csv = Papa.unparse(exportData);
+        const blob = new Blob([csv], { type: 'text/csv;charset=utf-8;' });
+        const link = document.createElement('a');
+        const url = URL.createObjectURL(blob);
+        link.setAttribute('href', url);
+        link.setAttribute('download', `trades_export_${new Date().toISOString()}.csv`);
+        link.style.visibility = 'hidden';
+        document.body.appendChild(link);
+        link.click();
+        document.body.removeChild(link);
+    };
+
+    // Trade summary for current view
+    const tradeSummary = useMemo(() => {
+        const summary = {
+            totalPnL: 0,
+            avgPnL: 0,
+            winRate: 0,
+            avgWinAmount: 0,
+            avgLossAmount: 0,
+            largestWin: 0,
+            largestLoss: 0
+        };
+
+        const closedTrades = filteredTrades.filter(t => t.status === 'Closed');
+        if (closedTrades.length === 0) return summary;
+
+        summary.totalPnL = closedTrades.reduce((sum, t) => sum + (t.realized_pnl || 0), 0);
+        summary.avgPnL = summary.totalPnL / closedTrades.length;
+
+        const wins = closedTrades.filter(t => t.realized_pnl > 0);
+        const losses = closedTrades.filter(t => t.realized_pnl < 0);
+
+        summary.winRate = (wins.length / closedTrades.length) * 100;
+        summary.avgWinAmount = wins.length > 0 ? wins.reduce((sum, t) => sum + t.realized_pnl, 0) / wins.length : 0;
+        summary.avgLossAmount = losses.length > 0 ? losses.reduce((sum, t) => sum + t.realized_pnl, 0) / losses.length : 0;
+        summary.largestWin = Math.max(...closedTrades.map(t => t.realized_pnl || 0));
+        summary.largestLoss = Math.min(...closedTrades.map(t => t.realized_pnl || 0));
+
+        return summary;
+    }, [filteredTrades]);
 
     // Keep your existing UI handlers
     const toggleAutoRefresh = () => {
@@ -338,7 +545,7 @@ function TradeLog() {
     const uniqueTickers = [...new Set(trades.map(trade => trade.ticker))].sort();
 
     // Filter trades based on selected ticker
-    const filteredTrades = trades.filter(trade => 
+    const filteredTradesByTicker = trades.filter(trade => 
         !selectedTicker || trade.ticker === selectedTicker
     );
 
@@ -353,129 +560,487 @@ function TradeLog() {
         <div className="p-4">
             <TitleCard title="Trade Log" topMargin="mt-2">
                 <div className="flex flex-col">
-                    <div className="flex items-center gap-6 mb-5">
-                        <button
-                            onClick={openNewTradeModal}
-                            className="btn btn-secondary"
-                        >
-                            🌟 Log Historical Trades
-                        </button>
-                        {/* Auto-refresh Button */}
-                        <button
-                            onClick={toggleAutoRefresh}
-                            className={`btn ${isAutoRefresh ? 'btn-error' : 'btn-success'}`}
-                        >
-                            {isAutoRefresh ? 'Stop Auto-Sync' : 'Start Auto-Sync'}
-                        </button>
-                        <button
-                            onClick={handleRefreshNow}
-                            className={`btn btn-primary ${updatingMarketData ? 'loading' : ''}`}
-                        >
-                            {updatingMarketData ? 'Refreshing...' : 'Sync Now'}
-                        </button>
-
-                        {/* Last Updated Text */}
-                        {lastUpdate && (
-                            <div className="text-xs text-gray-500 ml-2 mt-1">
-                                Last updated at {lastUpdate}
+                    {/* Top Stats Bar */}
+                    <div className="navbar bg-base-200 rounded-box mb-4">
+                        <div className="flex-1 gap-4">
+                            <div className="stats stats-horizontal shadow bg-base-100">
+                                <div className="stat place-items-center p-2">
+                                    <div className="stat-title">Total</div>
+                                    <div className="stat-value text-lg">{tradeStats.total}</div>
+                                </div>
+                                <div className="stat place-items-center p-2">
+                                    <div className="stat-title">Open</div>
+                                    <div className="stat-value text-lg">{tradeStats.open}</div>
+                                </div>
+                                <div className="stat place-items-center p-2">
+                                    <div className="stat-title">Closed</div>
+                                    <div className="stat-value text-lg">{tradeStats.closed}</div>
+                                </div>
+                                <div className="stat place-items-center p-2">
+                                    <div className="stat-title">Win</div>
+                                    <div className="stat-value text-lg text-success">{tradeStats.profitable}</div>
+                                </div>
+                                <div className="stat place-items-center p-2">
+                                    <div className="stat-title">Loss</div>
+                                    <div className="stat-value text-lg text-error">{tradeStats.losing}</div>
+                                </div>
                             </div>
-                        )}
+                        </div>
+                        
+                        <div className="flex-none gap-2">
+                            {/* Sync Controls */}
+                            <div className="join">
+                                <button
+                                    onClick={toggleAutoRefresh}
+                                    className={`btn btn-sm join-item ${isAutoRefresh ? 'btn-error' : 'btn-success'}`}
+                                >
+                                    {isAutoRefresh ? 'Stop Auto-Sync' : 'Start Auto-Sync'}
+                                </button>
+                                <button
+                                    onClick={handleRefreshNow}
+                                    className={`btn btn-sm join-item btn-primary ${updatingMarketData ? 'loading' : ''}`}
+                                >
+                                    {updatingMarketData ? 'Syncing...' : 'Sync Now'}
+                                </button>
+                            </div>
 
-                        {/* New Reset Button */}
-                        {/* <button 
-                            onClick={handleReset}
-                            className="btn btn-secondary"
-                        >
-                            Reset
-                        </button> */}
+                            {/* Export Button */}
+                            <button
+                                onClick={exportTrades}
+                                className="btn btn-sm btn-outline"
+                            >
+                                Export CSV
+                            </button>
+                        </div>
                     </div>
 
-                    {/* Combobox Search */}
-                    <div className="mb-6 relative w-72">
-                        <Combobox value={selectedTicker} onChange={setSelectedTicker}>
-                            <motion.div 
-                                className="relative mt-1"
-                                initial={{ opacity: 0, y: -10 }}
-                                animate={{ opacity: 1, y: 0 }}
-                                exit={{ opacity: 0, y: -10 }}
-                                transition={{ duration: 0.3 }}
+                    {/* Filters Bar */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 mb-4 bg-base-200 p-2 rounded-box">
+                        {/* Left side - Filters */}
+                        <div className="flex flex-wrap items-center gap-2">
+                            {/* Reset All Button */}
+                            <button 
+                                onClick={() => {
+                                    setFilters({
+                                        status: 'all',
+                                        direction: 'all',
+                                        strategy: 'all',
+                                        setup: 'all',
+                                        profitability: 'all'
+                                    });
+                                    setSearchQuery('');
+                                }}
+                                className="btn btn-sm btn-ghost"
                             >
-                                <div className="relative w-full">
-                                    <Combobox.Input
-                                        className="input input-bordered w-full"
-                                        displayValue={(ticker) => ticker || ''}
-                                        onChange={(event) => setSearchQuery(event.target.value)}
-                                        placeholder="Search ticker..."
-                                    />
-                                    <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
-                                        <ChevronUpDownIcon
-                                            className="h-5 w-5 text-gray-400"
-                                            aria-hidden="true"
-                                        />
-                                    </Combobox.Button>
-                                </div>
-                                <AnimatePresence>
-                                    {(filteredTickers.length > 0 || searchQuery) && (
-                                        <Combobox.Options 
-                                            as={motion.ul}
-                                            initial={{ opacity: 0, y: -10 }}
-                                            animate={{ opacity: 1, y: 0 }}
-                                            exit={{ opacity: 0, y: -10 }}
-                                            transition={{ duration: 0.2 }}
-                                            className="absolute mt-1 max-h-60 w-full overflow-auto rounded-lg bg-base-200 py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-10"
+                                Reset All
+                            </button>
+
+                            {/* Quick Filters */}
+                            <div className="join">
+                                {quickFilters.map(filter => (
+                                    <button 
+                                        key={filter.label}
+                                        onClick={() => applyQuickFilter(filter)}
+                                        className="btn btn-sm join-item btn-ghost"
+                                    >
+                                        {filter.label}
+                                    </button>
+                                ))}
+                            </div>
+
+                            {/* Dropdown Filters */}
+                            <div className="flex flex-wrap gap-2">
+                                {/* Status Filter */}
+                                <div className="relative">
+                                    <Combobox value={filters.status} onChange={(value) => setFilters(prev => ({ ...prev, status: value }))}>
+                                        <div className="relative">
+                                            <Combobox.Input
+                                                className="input input-sm input-bordered w-32"
+                                                displayValue={(status) => status === 'all' ? 'All Status' : status}
+                                                onChange={(event) => setStatusQuery(event.target.value)}
+                                                placeholder="Status..."
+                                                autoComplete="off"
+                                            />
+                                            <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
+                                                <ChevronUpDownIcon
+                                                    className="h-4 w-4 text-gray-400"
+                                                    aria-hidden="true"
+                                                />
+                                            </Combobox.Button>
+                                        </div>
+                                        <Transition
+                                            as={Fragment}
+                                            leave="transition ease-in duration-100"
+                                            leaveFrom="opacity-100"
+                                            leaveTo="opacity-0"
+                                            afterLeave={() => setStatusQuery('')}
                                         >
-                                            {filteredTickers.length === 0 && searchQuery !== '' ? (
-                                                <div className="relative cursor-default select-none py-2 px-4 text-base-content">
-                                                    Nothing found.
-                                                </div>
-                                            ) : (
-                                                filteredTickers.map((ticker) => (
-                                                    <Combobox.Option
-                                                        key={ticker}
-                                                        className={({ active }) =>
-                                                            `relative cursor-pointer select-none py-2 pl-10 pr-4 ${
-                                                                active ? 'bg-primary text-primary-content' : 'text-base-content'
-                                                            }`
-                                                        }
-                                                        value={ticker}
-                                                    >
-                                                        {({ selected, active }) => (
-                                                            <>
-                                                                <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
-                                                                    {ticker}
-                                                                </span>
-                                                                {selected && (
-                                                                    <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
-                                                                        active ? 'text-primary-content' : 'text-primary'
-                                                                    }`}>
-                                                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5" viewBox="0 0 20 20" fill="currentColor">
-                                                                            <path fillRule="evenodd" d="M16.707 5.293a1 1 0 010 1.414l-8 8a1 1 0 01-1.414 0l-4-4a1 1 0 011.414-1.414L8 12.586l7.293-7.293a1 1 0 011.414 0z" clipRule="evenodd" />
-                                                                        </svg>
+                                            <Combobox.Options className="absolute mt-1 max-h-60 w-full overflow-auto rounded-lg bg-base-200 py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-10">
+                                                {filteredStatuses.length === 0 && statusQuery !== '' ? (
+                                                    <div className="relative cursor-default select-none py-2 px-4 text-base-content">
+                                                        Nothing found.
+                                                    </div>
+                                                ) : (
+                                                    <>
+                                                        <Combobox.Option
+                                                            value="all"
+                                                            className={({ active }) =>
+                                                                `relative cursor-pointer select-none py-2 pl-10 pr-4 ${
+                                                                    active ? 'bg-primary text-primary-content' : 'text-base-content'
+                                                                }`
+                                                            }
+                                                        >
+                                                            {({ selected, active }) => (
+                                                                <>
+                                                                    <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
+                                                                        All Status
                                                                     </span>
+                                                                    {selected && (
+                                                                        <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
+                                                                            active ? 'text-primary-content' : 'text-primary'
+                                                                        }`}>
+                                                                            <CheckIcon className="h-5 w-5" aria-hidden="true" />
+                                                                        </span>
+                                                                    )}
+                                                                </>
+                                                            )}
+                                                        </Combobox.Option>
+                                                        {filteredStatuses.map((status) => (
+                                                            <Combobox.Option
+                                                                key={status}
+                                                                value={status}
+                                                                className={({ active }) =>
+                                                                    `relative cursor-pointer select-none py-2 pl-10 pr-4 ${
+                                                                        active ? 'bg-primary text-primary-content' : 'text-base-content'
+                                                                    }`
+                                                                }
+                                                            >
+                                                                {({ selected, active }) => (
+                                                                    <>
+                                                                        <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
+                                                                            {status}
+                                                                        </span>
+                                                                        {selected && (
+                                                                            <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
+                                                                                active ? 'text-primary-content' : 'text-primary'
+                                                                            }`}>
+                                                                                <CheckIcon className="h-5 w-5" aria-hidden="true" />
+                                                                            </span>
+                                                                        )}
+                                                                    </>
                                                                 )}
-                                                            </>
-                                                        )}
-                                                    </Combobox.Option>
-                                                ))
-                                            )}
-                                        </Combobox.Options>
-                                    )}
-                                </AnimatePresence>
-                            </motion.div>
-                        </Combobox>
-                        {selectedTicker && (
-                            <motion.button
-                                initial={{ opacity: 0, scale: 0.8 }}
-                                animate={{ opacity: 1, scale: 1 }}
-                                exit={{ opacity: 0, scale: 0.8 }}
-                                onClick={() => setSelectedTicker('')}
-                                className="btn btn-circle btn-ghost btn-xs absolute right-0 top-0 mt-3 mr-8"
-                            >
-                                <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" viewBox="0 0 20 20" fill="currentColor">
-                                    <path fillRule="evenodd" d="M10 18a8 8 0 100-16 8 8 0 000 16zM8.707 7.293a1 1 0 00-1.414 1.414L8.586 10l-1.293 1.293a1 1 0 101.414 1.414L10 11.414l1.293 1.293a1 1 0 001.414-1.414L11.414 10l1.293-1.293a1 1 0 00-1.414-1.414L10 8.586 8.707 7.293z" clipRule="evenodd" />
-                                </svg>
-                            </motion.button>
-                        )}
+                                                            </Combobox.Option>
+                                                        ))}
+                                                    </>
+                                                )}
+                                            </Combobox.Options>
+                                        </Transition>
+                                    </Combobox>
+                                </div>
+
+                                {/* Direction Filter */}
+                                <div className="relative">
+                                    <Combobox value={filters.direction} onChange={(value) => setFilters(prev => ({ ...prev, direction: value }))}>
+                                        <div className="relative">
+                                            <Combobox.Input
+                                                className="input input-sm input-bordered w-32"
+                                                displayValue={(direction) => direction === 'all' ? 'All Directions' : direction}
+                                                onChange={(event) => setDirectionQuery(event.target.value)}
+                                                placeholder="Direction..."
+                                                autoComplete="off"
+                                            />
+                                            <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
+                                                <ChevronUpDownIcon
+                                                    className="h-4 w-4 text-gray-400"
+                                                    aria-hidden="true"
+                                                />
+                                            </Combobox.Button>
+                                        </div>
+                                        <Transition
+                                            as={Fragment}
+                                            leave="transition ease-in duration-100"
+                                            leaveFrom="opacity-100"
+                                            leaveTo="opacity-0"
+                                            afterLeave={() => setDirectionQuery('')}
+                                        >
+                                            <Combobox.Options className="absolute mt-1 max-h-60 w-full overflow-auto rounded-lg bg-base-200 py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-10">
+                                                {filteredDirections.length === 0 && directionQuery !== '' ? (
+                                                    <div className="relative cursor-default select-none py-2 px-4 text-base-content">
+                                                        Nothing found.
+                                                    </div>
+                                                ) : (
+                                                    <>
+                                                        <Combobox.Option
+                                                            value="all"
+                                                            className={({ active }) =>
+                                                                `relative cursor-pointer select-none py-2 pl-10 pr-4 ${
+                                                                    active ? 'bg-primary text-primary-content' : 'text-base-content'
+                                                                }`
+                                                            }
+                                                        >
+                                                            {({ selected, active }) => (
+                                                                <>
+                                                                    <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
+                                                                        All Directions
+                                                                    </span>
+                                                                    {selected && (
+                                                                        <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
+                                                                            active ? 'text-primary-content' : 'text-primary'
+                                                                        }`}>
+                                                                            <CheckIcon className="h-5 w-5" aria-hidden="true" />
+                                                                        </span>
+                                                                    )}
+                                                                </>
+                                                            )}
+                                                        </Combobox.Option>
+                                                        {filteredDirections.map((direction) => (
+                                                            <Combobox.Option
+                                                                key={direction}
+                                                                value={direction}
+                                                                className={({ active }) =>
+                                                                    `relative cursor-pointer select-none py-2 pl-10 pr-4 ${
+                                                                        active ? 'bg-primary text-primary-content' : 'text-base-content'
+                                                                    }`
+                                                                }
+                                                            >
+                                                                {({ selected, active }) => (
+                                                                    <>
+                                                                        <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
+                                                                            {direction}
+                                                                        </span>
+                                                                        {selected && (
+                                                                            <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
+                                                                                active ? 'text-primary-content' : 'text-primary'
+                                                                            }`}>
+                                                                                <CheckIcon className="h-5 w-5" aria-hidden="true" />
+                                                                            </span>
+                                                                        )}
+                                                                    </>
+                                                                )}
+                                                            </Combobox.Option>
+                                                        ))}
+                                                    </>
+                                                )}
+                                            </Combobox.Options>
+                                        </Transition>
+                                    </Combobox>
+                                </div>
+
+                                {/* Strategy Filter */}
+                                <div className="relative">
+                                    <Combobox value={filters.strategy} onChange={(value) => setFilters(prev => ({ ...prev, strategy: value }))}>
+                                        <div className="relative">
+                                            <Combobox.Input
+                                                className="input input-sm input-bordered w-32"
+                                                displayValue={(strategy) => strategy === 'all' ? 'All Strategies' : strategy}
+                                                onChange={(event) => setStrategyQuery(event.target.value)}
+                                                placeholder="Strategy..."
+                                                autoComplete="off"
+                                            />
+                                            <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
+                                                <ChevronUpDownIcon
+                                                    className="h-4 w-4 text-gray-400"
+                                                    aria-hidden="true"
+                                                />
+                                            </Combobox.Button>
+                                        </div>
+                                        <Transition
+                                            as={Fragment}
+                                            leave="transition ease-in duration-100"
+                                            leaveFrom="opacity-100"
+                                            leaveTo="opacity-0"
+                                            afterLeave={() => setStrategyQuery('')}
+                                        >
+                                            <Combobox.Options className="absolute mt-1 max-h-60 w-full overflow-auto rounded-lg bg-base-200 py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-10">
+                                                {filteredStrategies.length === 0 && strategyQuery !== '' ? (
+                                                    <div className="relative cursor-default select-none py-2 px-4 text-base-content">
+                                                        Nothing found.
+                                                    </div>
+                                                ) : (
+                                                    <>
+                                                        <Combobox.Option
+                                                            value="all"
+                                                            className={({ active }) =>
+                                                                `relative cursor-pointer select-none py-2 pl-10 pr-4 ${
+                                                                    active ? 'bg-primary text-primary-content' : 'text-base-content'
+                                                                }`
+                                                            }
+                                                        >
+                                                            {({ selected, active }) => (
+                                                                <>
+                                                                    <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
+                                                                        All Strategies
+                                                                    </span>
+                                                                    {selected && (
+                                                                        <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
+                                                                            active ? 'text-primary-content' : 'text-primary'
+                                                                        }`}>
+                                                                            <CheckIcon className="h-5 w-5" aria-hidden="true" />
+                                                                        </span>
+                                                                    )}
+                                                                </>
+                                                            )}
+                                                        </Combobox.Option>
+                                                        {filteredStrategies.map((strategy) => (
+                                                            <Combobox.Option
+                                                                key={strategy}
+                                                                value={strategy}
+                                                                className={({ active }) =>
+                                                                    `relative cursor-pointer select-none py-2 pl-10 pr-4 ${
+                                                                        active ? 'bg-primary text-primary-content' : 'text-base-content'
+                                                                    }`
+                                                                }
+                                                            >
+                                                                {({ selected, active }) => (
+                                                                    <>
+                                                                        <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
+                                                                            {strategy}
+                                                                        </span>
+                                                                        {selected && (
+                                                                            <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
+                                                                                active ? 'text-primary-content' : 'text-primary'
+                                                                            }`}>
+                                                                                <CheckIcon className="h-5 w-5" aria-hidden="true" />
+                                                                            </span>
+                                                                        )}
+                                                                    </>
+                                                                )}
+                                                            </Combobox.Option>
+                                                        ))}
+                                                    </>
+                                                )}
+                                            </Combobox.Options>
+                                        </Transition>
+                                    </Combobox>
+                                </div>
+
+                                {/* Setup Filter */}
+                                <div className="relative">
+                                    <Combobox value={filters.setup} onChange={(value) => setFilters(prev => ({ ...prev, setup: value }))}>
+                                        <div className="relative">
+                                            <Combobox.Input
+                                                className="input input-sm input-bordered w-32"
+                                                displayValue={(setup) => setup === 'all' ? 'All Setups' : setup}
+                                                onChange={(event) => setSetupQuery(event.target.value)}
+                                                placeholder="Setup..."
+                                                autoComplete="off"
+                                            />
+                                            <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
+                                                <ChevronUpDownIcon
+                                                    className="h-4 w-4 text-gray-400"
+                                                    aria-hidden="true"
+                                                />
+                                            </Combobox.Button>
+                                        </div>
+                                        <Transition
+                                            as={Fragment}
+                                            leave="transition ease-in duration-100"
+                                            leaveFrom="opacity-100"
+                                            leaveTo="opacity-0"
+                                            afterLeave={() => setSetupQuery('')}
+                                        >
+                                            <Combobox.Options className="absolute mt-1 max-h-60 w-full overflow-auto rounded-lg bg-base-200 py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-10">
+                                                {filteredSetups.length === 0 && setupQuery !== '' ? (
+                                                    <div className="relative cursor-default select-none py-2 px-4 text-base-content">
+                                                        Nothing found.
+                                                    </div>
+                                                ) : (
+                                                    <>
+                                                        <Combobox.Option
+                                                            value="all"
+                                                            className={({ active }) =>
+                                                                `relative cursor-pointer select-none py-2 pl-10 pr-4 ${
+                                                                    active ? 'bg-primary text-primary-content' : 'text-base-content'
+                                                                }`
+                                                            }
+                                                        >
+                                                            {({ selected, active }) => (
+                                                                <>
+                                                                    <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
+                                                                        All Setups
+                                                                    </span>
+                                                                    {selected && (
+                                                                        <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
+                                                                            active ? 'text-primary-content' : 'text-primary'
+                                                                        }`}>
+                                                                            <CheckIcon className="h-5 w-5" aria-hidden="true" />
+                                                                        </span>
+                                                                    )}
+                                                                </>
+                                                            )}
+                                                        </Combobox.Option>
+                                                        {filteredSetups.map((setup) => (
+                                                            <Combobox.Option
+                                                                key={setup}
+                                                                value={setup}
+                                                                className={({ active }) =>
+                                                                    `relative cursor-pointer select-none py-2 pl-10 pr-4 ${
+                                                                        active ? 'bg-primary text-primary-content' : 'text-base-content'
+                                                                    }`
+                                                                }
+                                                            >
+                                                                {({ selected, active }) => (
+                                                                    <>
+                                                                        <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
+                                                                            {setup}
+                                                                        </span>
+                                                                        {selected && (
+                                                                            <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
+                                                                                active ? 'text-primary-content' : 'text-primary'
+                                                                            }`}>
+                                                                                <CheckIcon className="h-5 w-5" aria-hidden="true" />
+                                                                            </span>
+                                                                        )}
+                                                                    </>
+                                                                )}
+                                                            </Combobox.Option>
+                                                        ))}
+                                                    </>
+                                                )}
+                                            </Combobox.Options>
+                                        </Transition>
+                                    </Combobox>
+                                </div>
+                            </div>
+                        </div>
+
+                        {/* Right side - Search and Pagination */}
+                        <div className="flex items-center gap-2 ml-auto">
+                            {/* Search Box */}
+                            <div className="form-control">
+                                <input 
+                                    type="text"
+                                    placeholder="Search ticker..."
+                                    className="input input-sm input-bordered w-48"
+                                    value={searchQuery}
+                                    onChange={(e) => {
+                                        setSearchQuery(e.target.value);
+                                        setCurrentPage(1); // Reset to first page when searching
+                                    }}
+                                />
+                            </div>
+
+                            {/* Pagination */}
+                            <div className="join">
+                                <button 
+                                    className="btn btn-sm join-item"
+                                    onClick={() => prevPage()}
+                                    disabled={currentPage === 1}
+                                >
+                                    «
+                                </button>
+                                <button className="btn btn-sm join-item no-animation">
+                                    Page {currentPage} of {totalPages}
+                                </button>
+                                <button 
+                                    className="btn btn-sm join-item"
+                                    onClick={() => nextPage()}
+                                    disabled={currentPage === totalPages}
+                                >
+                                    »
+                                </button>
+                            </div>
+                        </div>
                     </div>
 
                     {initialLoading ? (
@@ -511,30 +1076,30 @@ function TradeLog() {
                                         {renderSortableHeader('entry_datetime', 'Entry Date')}
                                         {renderSortableHeader('avg_cost', 'Avg Cost')}
                                         {/* <th className="text-center whitespace-nowrap">Exit Price</th> */}
-                                        {renderSortableHeader('unrealized_pnl_percentage', 'Unrealized PnL%')}
-                                        {renderSortableHeader('unrealized_pnl', 'Unrealized PnL')}
+                                        {/* {renderSortableHeader('unrealized_pnl_percentage', 'Unrealized PnL%')}
+                                        {renderSortableHeader('unrealized_pnl', 'Unrealized PnL')} */}
                                         {renderSortableHeader('realized_pnl_percentage', 'Realized PnL%')}
                                         {renderSortableHeader('realized_pnl', 'Realized PnL')}
                                         {renderSortableHeader('risk_reward_ratio', 'RRR')}
-                                        {renderSortableHeader('currentPrice', 'Current Price')}
+                                        {/* {renderSortableHeader('currentPrice', 'Current Price')} */}
                                         {renderSortableHeader('strategy', 'Strategy')}
                                         {renderSortableHeader('setups', 'Setups')}
-                                        {renderSortableHeader('stop_loss_33_percent', '33% SL')}
-                                        {renderSortableHeader('stop_loss_66_percent', '66% SL')}
+                                        {/* {renderSortableHeader('stop_loss_33_percent', '33% SL')}
+                                        {renderSortableHeader('stop_loss_66_percent', '66% SL')} */}
                                         {renderSortableHeader('stop_loss_price', 'Final SL')}
                                         {renderSortableHeader('total_shares', 'Total Shares')}
                                         {renderSortableHeader('remaining_shares', 'Remaining Shares')}
                                         {renderSortableHeader('total_cost', 'Total Cost')}
                                         {renderSortableHeader('market_value', 'Market Value')}
-                                        {renderSortableHeader('portfolio_weight', 'Weight %')}
-                                        {renderSortableHeader('trimmed_percentage', 'Trimmed %')}
+                                        {/* {renderSortableHeader('portfolio_weight', 'Weight %')} */}
+                                        {/* {renderSortableHeader('trimmed_percentage', 'Trimmed %')} */}
                                         {renderSortableHeader('open_risk', 'SL Distance')}
-                                        {renderSortableHeader('position_risk', 'Position Risk')}
-                                        {renderSortableHeader('portfolio_impact', 'Portfolio Impact')}
-                                        {renderSortableHeader('mae', 'MAE')}
+                                        {/* {renderSortableHeader('position_risk', 'Position Risk')}
+                                        {renderSortableHeader('portfolio_impact', 'Portfolio Impact')} */}
+                                        {/* {renderSortableHeader('mae', 'MAE')}
                                         {renderSortableHeader('mfe', 'MFE')}
                                         {renderSortableHeader('mae_dollars', 'MAE $')}
-                                        {renderSortableHeader('mfe_dollars', 'MFE $')}
+                                        {renderSortableHeader('mfe_dollars', 'MFE $')} */}
                                         {renderSortableHeader('mae_r', 'MAE-R')}
                                         {renderSortableHeader('mfe_r', 'MFE-R')}
                                         {renderSortableHeader('exit_datetime', 'Exit Date')}
@@ -547,7 +1112,7 @@ function TradeLog() {
                                     </tr>
                                 </thead>
                                 <tbody>
-                                    {filteredTrades.map((trade) => {
+                                    {currentTrades.map((trade) => {
                                         // Calculate profitability outside JSX
                                         const totalCost = trade.total_cost;
                                         const unrealizedPnL = trade.unrealized_pnl || 0;
@@ -612,7 +1177,7 @@ function TradeLog() {
                                                 </td>
 
                                                 {/* PnL and Metrics */}
-                                                <td className={`
+                                                {/* <td className={`
                                                     text-center font-semibold tabular-nums
                                                     ${trade.unrealized_pnl_percentage > 0 ? 'text-emerald-400' : 'text-rose-400'}
                                                 `}>
@@ -638,7 +1203,7 @@ function TradeLog() {
                                                     ) : (
                                                         <span className="text-white">-</span>
                                                     )}
-                                                </td>
+                                                </td> */}
 
                                                 <td className={`
                                                     text-center font-semibold tabular-nums
@@ -675,10 +1240,10 @@ function TradeLog() {
                                                 `}>
                                                     {safeToFixed(trade.risk_reward_ratio, 1)}
                                                 </td>
-
+{/* 
                                                 <td className="text-center font-medium">
                                                     {formatCurrency(trade.last_price)}
-                                                </td>
+                                                </td> */}
 
                                                 {/* Strategy and Setups */}
                                                 <td className="text-center">
@@ -704,12 +1269,12 @@ function TradeLog() {
                                                 </td>
 
                                                 {/* Stop Losses */}
-                                                <td className="text-center">
+                                                {/* <td className="text-center">
                                                     {formatCurrency(trade.stop_loss_33_percent)}
                                                 </td>
                                                 <td className="text-center">
                                                     {formatCurrency(trade.stop_loss_66_percent)}
-                                                </td>
+                                                </td> */}
                                                 <td className="text-center">
                                                     {formatCurrency(trade.stop_loss_price)}
                                                 </td>
@@ -725,12 +1290,12 @@ function TradeLog() {
                                                 <td className="text-center">
                                                     {formatCurrency(trade.market_value)}
                                                 </td>
-                                                <td className="text-center">
+                                                {/* <td className="text-center">
                                                     {safeToFixed(trade.portfolio_weight)}%
                                                 </td>
                                                 <td className="text-center">
                                                     {safeToFixed(trade.trimmed_percentage)}%
-                                                </td>
+                                                </td> */}
 
                                                 <td className={`
                                                     text-center font-semibold tabular-nums
@@ -739,7 +1304,7 @@ function TradeLog() {
                                                     {trade.open_risk > 0 ? '-' : ''}{safeToFixed(trade.open_risk, 2)}%
                                                 </td>
 
-                                                <td className={`
+                                                {/* <td className={`
                                                     text-center font-semibold tabular-nums
                                                     ${trade.position_risk > 0 ? 'text-rose-400' : 'text-emerald-400'}
                                                 `}>
@@ -751,9 +1316,9 @@ function TradeLog() {
                                                             {safeToFixed(trade.position_risk)}%
                                                         </>
                                                     )}
-                                                </td>
+                                                </td> */}
 
-                                                <td className={`
+                                                {/* <td className={`
                                                     text-center font-semibold tabular-nums
                                                     ${trade.portfolio_impact > 0 ? 'text-emerald-400' : 'text-rose-400'}
                                                 `}>
@@ -765,10 +1330,10 @@ function TradeLog() {
                                                             {safeToFixed(trade.portfolio_impact)}%
                                                         </>
                                                     )}
-                                                </td>
+                                                </td> */}
 
                                                 {/* Percentage MAE/MFE */}
-                                                <td className="text-center font-semibold tabular-nums text-rose-400">
+                                                {/* <td className="text-center font-semibold tabular-nums text-rose-400">
                                                     {trade.mae === 0 ? (
                                                         <span className="text-white">-</span>
                                                     ) : (
@@ -782,10 +1347,10 @@ function TradeLog() {
                                                     ) : (
                                                         `${safeToFixed(trade.mfe, 1)}%`
                                                     )}
-                                                </td>
+                                                </td> */}
 
                                                 {/* Dollar MAE/MFE */}
-                                                <td className="text-center font-semibold tabular-nums text-rose-400">
+                                                {/* <td className="text-center font-semibold tabular-nums text-rose-400">
                                                     {trade.mae_dollars === 0 ? (
                                                         <span className="text-white">-</span>
                                                     ) : (
@@ -798,7 +1363,7 @@ function TradeLog() {
                                                     ) : (
                                                         formatCurrency(trade.mfe_dollars, 0)
                                                     )}
-                                                </td>
+                                                </td> */}
 
                                                 {/* R-Multiple MAE/MFE */}
                                                 <td className="text-center font-semibold tabular-nums text-rose-400">
@@ -864,9 +1429,6 @@ function TradeLog() {
                 />
             </TitleCard>
         </div>
-
-
-
     );
 };
 

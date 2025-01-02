@@ -1,12 +1,13 @@
 import { supabase } from '../config/supabaseClient';
-import { userSettingsService } from './userSettingsService';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
 import { TRADE_STATUS } from '../types';
 import { marketDataService } from '../features/marketData/marketDataService';
+import { userSettingsService } from './userSettingsService';
 import { CapitalSnapshot, DrawdownPeriod, EquityPoint, CapitalMetrics, DailyCapitalStats } from '../types/capital';
-
+import { toast } from 'react-toastify';
+import 'react-toastify/dist/ReactToastify.css';
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
@@ -141,42 +142,42 @@ export const capitalService = {
     },
 
     // Add to capitalService
-    async recordEndOfDaySnapshot(): Promise<void> {
-        try {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (!user) throw new Error('No authenticated user');
+    // async recordEndOfDaySnapshot(): Promise<void> {
+    //     try {
+    //         const { data: { user } } = await supabase.auth.getUser();
+    //         if (!user) throw new Error('No authenticated user');
     
-            // Get all trades
-            const { data: trades } = await supabase
-                .from('trades')
-                .select('*')
-                .eq('user_id', user.id);
+    //         // Get all trades
+    //         const { data: trades } = await supabase
+    //             .from('trades')
+    //             .select('*')
+    //             .eq('user_id', user.id);
     
-            // Check if trades is null or an empty array
-            if (!trades || trades.length === 0) {
-                console.warn('No trades found for the user.');
-                return; // or handle the case as needed
-            }
+    //         // Check if trades is null or an empty array
+    //         if (!trades || trades.length === 0) {
+    //             console.log('warn', 'No trades found for the user.');
+    //             return; // or handle the case as needed
+    //         }
     
-            // Get settings for starting capital
-            const settings = await userSettingsService.getUserSettings();
-            const startingCapital = settings.starting_cash || 0;
+    //         // Get settings for starting capital
+    //         const settings = await userSettingsService.getUserSettings();
+    //         const startingCapital = settings.starting_cash || 0;
     
-            // Calculate final EOD values
-            const totalRealizedPnL = trades.reduce((sum, trade) => 
-                sum + (trade.realized_pnl || 0), 0);
-            const totalUnrealizedPnL = trades.reduce((sum, trade) => 
-                sum + (trade.unrealized_pnl || 0), 0);
-            const eodCapital = startingCapital + totalRealizedPnL + totalUnrealizedPnL;
+    //         // Calculate final EOD values
+    //         const totalRealizedPnL = trades.reduce((sum, trade) => 
+    //             sum + (trade.realized_pnl || 0), 0);
+    //         const totalUnrealizedPnL = trades.reduce((sum, trade) => 
+    //             sum + (trade.unrealized_pnl || 0), 0);
+    //         const eodCapital = startingCapital + totalRealizedPnL + totalUnrealizedPnL;
     
-            // Record EOD snapshot with detailed metadata
-            await this.recordCapitalChange(eodCapital, {}, dayjs().format('YYYY-MM-DD'));
+    //         // Record EOD snapshot with detailed metadata
+    //         await this.recordCapitalChange(eodCapital, {}, dayjs().format('YYYY-MM-DD'));
     
-        } catch (error) {
-            console.error('Error recording end of day snapshot:', error);
-            throw error;
-        }
-    },
+    //     } catch (error) {
+    //         console.log('error', 'Error recording end of day snapshot:', error);
+    //         throw error;
+    //     }
+    // },
 
     // Track capital changes based on trades
     async trackCapitalChange(trades: Trade[]): Promise<number> {

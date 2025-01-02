@@ -185,13 +185,6 @@ const calculateTotalShares = (actions: Action[]): number => {
     }, 0);
 };
 
-const getTickSize = (symbol: string): number => {
-    if (symbol?.includes('ES')) return 0.25;
-    if (symbol?.includes('NQ')) return 0.25;
-    if (symbol?.includes('CL')) return 0.01;
-    return 0.01;
-};
-
 const initializeTradeDetails = (existingTrade: Trade): TradeDetails => {
     // Construct actions from the separate arrays in Trade
     const actions = existingTrade.action_types?.map((type, index) => ({
@@ -552,41 +545,40 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         }));
     };
 
-
     const calculateMetrics = async (
         tradeDetails: TradeDetails,
-        entryPrice: number,
+        entryPrice: number, // This is now the opening price
+        avgCost: number, // This is the average cost
         exitPrice: number | null,
         totalShares: number,
         remainingShares: number
     ): Promise<MetricsState> => {
-        console.log('Calculate Metrics Input:', { tradeDetails, entryPrice, exitPrice, totalShares, remainingShares });
+        console.log('Calculate Metrics Input:', { tradeDetails, avgCost, entryPrice, exitPrice, totalShares, remainingShares });
 
         const newMetrics = { ...initialMetricsState };
-        const tickSize = getTickSize(tradeDetails.ticker);
         const isLongTrade = tradeDetails.direction === DIRECTIONS.LONG;
 
         try {
             if (!exitPrice) return newMetrics;
-
+    
             const entryDate = new Date(tradeDetails.actions[0].date);
             const exitDate = exitPrice
                 ? new Date(tradeDetails.actions[tradeDetails.actions.length - 1].date)  // Use actual exit date if closed
-                : new Date();  // Use current date if still open
+                : new Date();  // Use current date if still open    
 
             const prices = await marketDataService.getHighLowPrices(tradeDetails.ticker, entryDate, exitDate);
             console.log('Market Data Prices:', prices);
-
+    
             if (!prices || prices.status !== 'success') return newMetrics;
-
-            const { minPrice = entryPrice, maxPrice = entryPrice } = prices;
+    
+            const { minPrice, maxPrice } = prices; // Use fetched prices directly
             const riskPerShare = Math.abs(entryPrice - parseFloat(tradeDetails.stopLossPrice));
 
             // Set prices
             newMetrics.price = {
-                entry: entryPrice,
+                entry: entryPrice, // Opening price
                 exit: exitPrice,
-                avgCost: entryPrice, // For new trades, entry is avg cost initially
+                avgCost: avgCost, // Average cost from trades
                 stopLoss: parseFloat(tradeDetails.stopLossPrice)
             };
 
@@ -604,7 +596,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                     minPrice,
                     maxPrice,
                     totalShares,
-                    tickSize,
                     riskPerShare
                 });
 
@@ -622,7 +613,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                     minPrice,
                     maxPrice,
                     totalShares,
-                    tickSize,
                     riskPerShare
                 });
 
@@ -649,11 +639,10 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             minPrice: number;
             maxPrice: number;
             totalShares: number;
-            tickSize: number;
             riskPerShare: number;
         }
     ) => {
-        const { entryPrice, exitPrice, minPrice, maxPrice, totalShares, tickSize, riskPerShare } = params;
+        const { entryPrice, exitPrice, minPrice, maxPrice, totalShares, riskPerShare } = params;
 
         // MAE calculations - use stop loss if price went below it
         const stopLossPrice = parseFloat(tradeDetails.stopLossPrice);
@@ -666,7 +655,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             price: effectiveMinPrice,
             r: maeDiff / riskPerShare,
             dollars: maeDiff * totalShares,
-            ticks: Math.round(maeDiff / tickSize),
         };
 
         // MFE calculations - no capping for profit potential
@@ -675,7 +663,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             price: maxPrice,
             r: mfeDiff / riskPerShare,
             dollars: mfeDiff * totalShares,
-            ticks: Math.round(mfeDiff / tickSize),
         };
 
         // ETD calculations - no capping, want to see full potential missed
@@ -683,7 +670,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         metrics.etd = {
             dollars: etdDiff * totalShares,
             r: etdDiff / riskPerShare,
-            ticks: Math.round(etdDiff / tickSize),
         };
 
         // RDT calculations - no capping for target potential
@@ -692,7 +678,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         metrics.rdt = {
             dollars: rdtDiff * totalShares,
             r: rdtDiff / riskPerShare,
-            ticks: Math.round(rdtDiff / tickSize),
         };
 
         // RDS calculations - use effective min price since it's risk-related
@@ -700,7 +685,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         metrics.rds = {
             dollars: rdsDiff * totalShares,
             r: rdsDiff / riskPerShare,
-            ticks: Math.round(rdsDiff / tickSize),
         };
 
         // Efficiency calculations
@@ -728,11 +712,10 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             minPrice: number;
             maxPrice: number;
             totalShares: number;
-            tickSize: number;
             riskPerShare: number;
         }
     ) => {
-        const { entryPrice, exitPrice, minPrice, maxPrice, totalShares, tickSize, riskPerShare } = params;
+        const { entryPrice, exitPrice, minPrice, maxPrice, totalShares, riskPerShare } = params;
 
         // For short trades, stop loss is our ceiling
         const stopLossPrice = parseFloat(tradeDetails.stopLossPrice);
@@ -746,7 +729,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             price: effectiveMaxPrice,
             r: maeDiff / riskPerShare,
             dollars: maeDiff * totalShares,
-            ticks: Math.round(maeDiff / tickSize),
         };
 
         // MFE calculations
@@ -755,7 +737,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             price: minPrice,
             r: mfeDiff / riskPerShare,
             dollars: mfeDiff * totalShares,
-            ticks: Math.round(mfeDiff / tickSize),
         };
 
         // ETD calculations for shorts
@@ -763,7 +744,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         metrics.etd = {
             dollars: etdDiff * totalShares,
             r: etdDiff / riskPerShare,
-            ticks: Math.round(etdDiff / tickSize),
         };
 
         // RDT calculations for shorts (5R target)
@@ -772,7 +752,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         metrics.rdt = {
             dollars: rdtDiff * totalShares,
             r: rdtDiff / riskPerShare,
-            ticks: Math.round(rdtDiff / tickSize),
         };
 
         // RDS calculations for shorts
@@ -780,7 +759,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         metrics.rds = {
             dollars: rdsDiff * totalShares,
             r: rdsDiff / riskPerShare,
-            ticks: Math.round(rdsDiff / tickSize),
         };
 
         // Efficiency calculations for short trades
@@ -810,12 +788,13 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             }
 
             // Calculate base trade values
-            const { totalShares, remainingShares, entryPrice, exitPrice } = calculateTradeBaseValues(tradeDetails.actions);
+            const { totalShares, remainingShares, entryPrice, exitPrice, avgCost, totalCost, trimmedPercentage } = calculateTradeBaseValues(tradeDetails.actions);
 
             // Calculate metrics
             const metrics = await calculateMetrics(
                 tradeDetails,
                 entryPrice,
+                avgCost,
                 exitPrice,
                 totalShares,
                 remainingShares
@@ -844,9 +823,9 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 created_at: new Date().toISOString(),
                 entry_datetime: tradeDetails.actions[0].date.toISOString(),
                 exit_datetime: exitPrice ? tradeDetails.actions[tradeDetails.actions.length - 1].date.toISOString() : null,
-                entry_price: entryPrice,
+                entry_price: avgCost,
                 total_shares: totalShares,
-                total_cost: entryPrice * totalShares,
+                total_cost: avgCost * totalShares,
                 remaining_shares: remainingShares,
                 status: remainingShares > 0 ? TRADE_STATUS.OPEN : TRADE_STATUS.CLOSED,
 
@@ -900,66 +879,68 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 action_shares: tradeDetails.actions.map(a => parseFloat(a.shares))
             };
 
-            console.log('Trade Record Before Save:', {
-                id: existingTrade?.id,
-                ticker: updatedTrade.ticker,
-                direction: updatedTrade.direction,
-                entryPrice: updatedTrade.entry_price,
-                exitPrice: updatedTrade.exit_datetime ?
-                    updatedTrade.action_prices[updatedTrade.action_prices.length - 1] : 'N/A',
-                totalShares: updatedTrade.total_shares,
-                holdingPeriod: updatedTrade.holding_period,
-                remainingShares: updatedTrade.remaining_shares,
-                metrics: {
-                    MAE: {
-                        price: updatedTrade.mae_price,
-                        R: updatedTrade.mae_r,
-                        dollars: updatedTrade.mae_dollars,
-                        ticks: updatedTrade.mae_ticks,
-                    },
-                    MFE: {
-                        price: updatedTrade.mfe_price,
-                        R: updatedTrade.mfe_r,
-                        dollars: updatedTrade.mfe_dollars,
-                        ticks: updatedTrade.mfe_ticks,
-                    },
-                    RDT: {
-                        dollars: updatedTrade.rdt_dollars,
-                        R: updatedTrade.rdt_r,
-                        ticks: updatedTrade.rdt_ticks,
-                    },
-                    RDS: {
-                        dollars: updatedTrade.rds_dollars,
-                        R: updatedTrade.rds_r,
-                        ticks: updatedTrade.rds_ticks,
-                    },
-                    ETD: {
-                        dollars: updatedTrade.etd_dollars,
-                        R: updatedTrade.etd_r,
-                        ticks: updatedTrade.etd_ticks,
-                    },
+            // console.log('Trade Record Before Save:', {
+            //     id: existingTrade?.id,
+            //     ticker: updatedTrade.ticker,
+            //     direction: updatedTrade.direction,
+            //     entryPrice: updatedTrade.entry_price,
+            //     exitPrice: updatedTrade.exit_datetime ?
+            //         updatedTrade.action_prices[updatedTrade.action_prices.length - 1] : 'N/A',
+            //     totalShares: updatedTrade.total_shares,
+            //     holdingPeriod: updatedTrade.holding_period,
+            //     remainingShares: updatedTrade.remaining_shares,
+            //     metrics: {
+            //         MAE: {
+            //             price: updatedTrade.mae_price,
+            //             R: updatedTrade.mae_r,
+            //             dollars: updatedTrade.mae_dollars,
+            //             ticks: updatedTrade.mae_ticks,
+            //         },
+            //         MFE: {
+            //             price: updatedTrade.mfe_price,
+            //             R: updatedTrade.mfe_r,
+            //             dollars: updatedTrade.mfe_dollars,
+            //             ticks: updatedTrade.mfe_ticks,
+            //         },
+            //         RDT: {
+            //             dollars: updatedTrade.rdt_dollars,
+            //             R: updatedTrade.rdt_r,
+            //             ticks: updatedTrade.rdt_ticks,
+            //         },
+            //         RDS: {
+            //             dollars: updatedTrade.rds_dollars,
+            //             R: updatedTrade.rds_r,
+            //             ticks: updatedTrade.rds_ticks,
+            //         },
+            //         ETD: {
+            //             dollars: updatedTrade.etd_dollars,
+            //             R: updatedTrade.etd_r,
+            //             ticks: updatedTrade.etd_ticks,
+            //         },
 
-                    efficiency: {
-                        entry: updatedTrade.entry_efficiency,
-                        exit: updatedTrade.exit_efficiency,
-                        total: updatedTrade.total_efficiency,
-                    },
-                    realized: {
-                        target: updatedTrade.r_target_5,
-                        gain: updatedTrade.realized_pnl,
-                        percentage: updatedTrade.realized_pnl_percentage,
-                        rrr: updatedTrade.risk_reward_ratio,
-                    }
-                },
-                notes: updatedTrade.notes,
-                createdAt: updatedTrade.created_at,
-            });
+            //         efficiency: {
+            //             entry: updatedTrade.entry_efficiency,
+            //             exit: updatedTrade.exit_efficiency,
+            //             total: updatedTrade.total_efficiency,
+            //         },
+            //         realized: {
+            //             target: updatedTrade.r_target_5,
+            //             gain: updatedTrade.realized_pnl,
+            //             percentage: updatedTrade.realized_pnl_percentage,
+            //             rrr: updatedTrade.risk_reward_ratio,
+            //         }
+            //     },
+            //     notes: updatedTrade.notes,
+            //     createdAt: updatedTrade.created_at,
+            // });
 
             let result: any;
             // Save to database
             if (existingTrade) {
-                console.log('Existing Trade ID:', existingTrade.id);
-                console.log('Full Existing Trade:', JSON.stringify(existingTrade, null, 2));
+                // console.log('Existing Trade ID:', existingTrade.id);
+                // console.log('Full Existing Trade:', JSON.stringify(existingTrade, null, 2));
+
+                console.log("Trade to be upserted: ", updatedTrade);
                 const { data, error } = await supabase
                     .from('trades')
                     .update(updatedTrade)
@@ -978,7 +959,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 result = data;
 
                 // Recalculate metrics after modifying an existing trade
-                await metricsService.handleTradeModification(user.id);
+                await metricsService.handleTradeModification(user.id, result[0]);
 
                 toast.success('Trade updated successfully!');
             } else {
@@ -1018,14 +999,11 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                     const performanceMetrics = await metricsService.calculateTradePerformanceMetrics(closedTrades);
                     console.log('Performance Metrics:', performanceMetrics);
 
-                    const streakMetrics = metricsService.calculateStreakMetrics(closedTrades);
-                    console.log('🚗🚗🚗🚗🚗🚗🚗🚗🚗🚗🚗 Streak Metrics:', streakMetrics);
-
                     const combinedMetrics = {
                         ...performanceMetrics,
-                        currentStreak: streakMetrics.currentStreak,
-                        longestWinStreak: streakMetrics.longestWinStreak,
-                        longestLossStreak: streakMetrics.longestLossStreak
+                        currentStreak: performanceMetrics.currentStreak,
+                        longestWinStreak: performanceMetrics.longestWinStreak,
+                        longestLossStreak: performanceMetrics.longestLossStreak
                     };
 
                     await metricsService.upsertPerformanceMetrics(user.id, combinedMetrics);
@@ -1047,34 +1025,42 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         let totalShares = 0;
         let remainingShares = 0;
         let totalCost = 0;
-        let entryPrice = 0;
+        let entryPrice = 0; // New variable for the opening price
+        let avgCost = 0; // Renamed from entryPrice to avgCost
+        let trimmedPercentage = 0;
         let exitPrice = null;
-
+    
         for (const action of actions) {
             const shares = parseFloat(action.shares);
             const price = parseFloat(action.price);
-
+    
             if (action.type === 'BUY') {
                 totalShares += shares;
                 remainingShares += shares;
                 totalCost += shares * price;
                 if (totalShares > 0) {
-                    entryPrice = totalCost / totalShares;
+                    avgCost = totalCost / totalShares; // Calculate average cost
+                    if (entryPrice === 0) {
+                        entryPrice = price; // Set opening price only once
+                    }
                 }
             } else {
                 remainingShares -= shares;
+                trimmedPercentage = (remainingShares / totalShares) * 100;
                 if (remainingShares === 0) {
                     exitPrice = price;
                 }
             }
         }
-
+    
         return {
             totalShares,
             remainingShares,
-            entryPrice,
+            entryPrice, // Return the opening price
             exitPrice,
-            totalCost
+            avgCost, // Return the average cost
+            totalCost,
+            trimmedPercentage
         };
     };
 

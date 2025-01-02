@@ -210,7 +210,7 @@ const RiskAnalysis = () => {
                 `MFE: ${point.mfe?.toFixed(2)}% / ${point.mfeR?.toFixed(2)}R / $${point.mfeDollars?.toFixed(2)}`,
                 `PnL: ${point.pnlPercent?.toFixed(2)}% / $${point.pnl?.toFixed(2)}`,
                 `Hold Time: ${point.holdingPeriod} days`,
-                point.initialRisk ? `Initial Risk: $${point.initialRisk.toFixed(2)}` : '',
+                point.slPercentage ? `Initial Risk: $${point.slPercentage.toFixed(2)}` : '',
               ].filter(Boolean);
             }
           }
@@ -244,7 +244,7 @@ const RiskAnalysis = () => {
                 mfeDollars: t.mfe_dollars || 0,
                 pnl: t.realized_pnl || 0,
                 pnlPercent: t.realized_pnl_percentage || 0,
-                initialRisk: t.initial_risk_amount || 0,
+                openRisk: t.initial_risk_amount || 0,
               })),
             backgroundColor: '#34d399',
             borderColor: '#34d399',
@@ -333,7 +333,7 @@ const RiskAnalysis = () => {
                 mfeDollars: t.mfe_dollars || 0,
                 pnl: t.realized_pnl || 0,
                 pnlPercent: t.realized_pnl_percentage || 0,
-                initialRisk: t.initial_risk_amount || 0,
+                slDistance: t.open_risk || 0,
               })),
             backgroundColor: '#34d399',
             borderColor: '#34d399',
@@ -358,7 +358,7 @@ const RiskAnalysis = () => {
                 mfeDollars: t.mfe_dollars || 0,
                 pnl: t.realized_pnl || 0,
                 pnlPercent: t.realized_pnl_percentage || 0,
-                initialRisk: t.initial_risk_amount || 0,
+                slDistance: t.open_risk || 0,
               })),
             backgroundColor: '#fb7185',
             borderColor: '#fb7185',
@@ -418,10 +418,7 @@ const RiskAnalysis = () => {
                 mae: t.mae,
                 maeR: t.mae_r,
                 maeDollars: t.mae_dollars,
-                initialRisk: t.initial_risk_amount,
                 rr: t.risk_reward_ratio,
-                stop33: t.stop_loss_33_percent,
-                stop66: t.stop_loss_66_percent,
               })),
             backgroundColor: '#34d399',
             borderColor: '#34d399',
@@ -442,10 +439,7 @@ const RiskAnalysis = () => {
                 mae: t.mae,
                 maeR: t.mae_r,
                 maeDollars: t.mae_dollars,
-                initialRisk: t.initial_risk_amount,
                 rr: t.risk_reward_ratio,
-                stop33: t.stop_loss_33_percent,
-                stop66: t.stop_loss_66_percent,
               })),
             backgroundColor: '#fb7185',
             borderColor: '#fb7185',
@@ -509,7 +503,7 @@ const RiskAnalysis = () => {
                 mfeDollars: t.mfe_dollars || 0,
                 pnl: t.realized_pnl || 0,
                 pnlPercent: t.realized_pnl_percentage || 0,
-                initialRisk: t.initial_risk_amount || 0,
+                slDistance: t.open_risk || 0,
               })),
             backgroundColor: '#34d399',
             borderColor: '#34d399',
@@ -534,7 +528,7 @@ const RiskAnalysis = () => {
                 mfeDollars: t.mfe_dollars || 0,
                 pnl: t.realized_pnl || 0,
                 pnlPercent: t.realized_pnl_percentage || 0,
-                initialRisk: t.initial_risk_amount || 0,
+                slDistance: t.open_risk || 0,
               })),
             backgroundColor: '#fb7185',
             borderColor: '#fb7185',
@@ -652,13 +646,13 @@ const RiskAnalysis = () => {
           className={`tab ${activeTab === 'mae-outcome' ? 'tab-active' : ''}`}
           onClick={() => setActiveTab('mae-outcome')}
         >
-          MAE vs Outcome
+          MAE vs Trade Outcome (R)
         </a>
         <a 
           className={`tab ${activeTab === 'mae-holding' ? 'tab-active' : ''}`}
           onClick={() => setActiveTab('mae-holding')}
         >
-          MAE vs Holding
+          MAE vs Holding Period
         </a>
         <a 
           className={`tab ${activeTab === 'stop-analysis' ? 'tab-active' : ''}`}
@@ -670,7 +664,7 @@ const RiskAnalysis = () => {
           className={`tab ${activeTab === 'mfe-outcome' ? 'tab-active' : ''}`}
           onClick={() => setActiveTab('mfe-outcome')}
         >
-          MFE vs Outcome
+          MFE vs Trade Outcome (R)
         </a>
       </div>
 

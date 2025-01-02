@@ -104,6 +104,14 @@ interface Quote {
     lastUpdate: string;
 }
 
+interface FetchTradesOptions {
+    status?: TRADE_STATUS;
+    fromDate?: string;
+    columns?: string[];
+    includeActions?: boolean;
+    userId?: string;  // Make userId optional since we can get it from auth
+}
+
 export class MetricsService {
     private metricsCache: {
         data: any;
@@ -136,31 +144,51 @@ export class MetricsService {
         });
     }
 
-    async fetchTrades(): Promise<Trade[]> {
+    async fetchTrades(options: FetchTradesOptions = {}): Promise<Trade[]> {
 
         console.log('-------- 🔄 Attempting to fetch trades --------');
         try {            
-            const { data } = await supabase.auth.getUser();
-            if (!data.user) {
-                log('error', 'No authenticated user found');
-                return []; // Return empty array instead of throwing
+            // Get user if not provided
+            let userId = options.userId;
+            if (!userId) {
+                const { data } = await supabase.auth.getUser();
+                if (!data.user) {
+                    log('error', 'No authenticated user found');
+                    return [];
+                }
+                userId = data.user.id;
             }
 
-            // Fetch trades directly using Supabase query
-            const { data: trades, error } = await supabase
+            // Start building query
+            let query = supabase
                 .from('trades')
-                .select('*')
-                .eq('user_id', data.user.id)
-                .order('entry_datetime', { ascending: false });
+                .select(options.columns?.join(',') || '*')
+                .eq('user_id', userId);
+
+            // Apply filters if provided
+            if (options.status) {
+                query = query.eq('status', options.status);
+            }
+            if (options.fromDate) {
+                query = query.gte('entry_datetime', options.fromDate);
+            }
+
+            // Execute query
+            const { data: trades, error } = await query.order('entry_datetime', { ascending: false });
 
             if (error) throw error;
 
             log('info', 'Trades fetched successfully', { 
-                tradesCount: trades.length,
-                tradeStatuses: trades.map(trade => trade.status)
+                tradesCount: trades?.length || 0,
+                filters: {
+                    status: options.status,
+                    fromDate: options.fromDate,
+                    columns: options.columns
+                }
             });
 
             return trades || [];
+
         } catch (error) {
             log('error', 'Error fetching trades', { 
                 errorMessage: (error as Error).message,
@@ -382,70 +410,70 @@ export class MetricsService {
     }
 
     ///////// Compute using Closed Trades Only ////////
-    public calculateStreakMetrics(trades: Trade[]): StreakMetrics {
-        const closedTrades = trades
-            .filter(t => t.status === TRADE_STATUS.CLOSED)
-            .sort((a, b) => new Date(b.exit_datetime!).getTime() - new Date(a.exit_datetime!).getTime()); // Sort by most recent first
+    // public calculateStreakMetrics(trades: Trade[]): StreakMetrics {
+    //     const closedTrades = trades
+    //         .filter(t => t.status === TRADE_STATUS.CLOSED)
+    //         .sort((a, b) => new Date(b.exit_datetime!).getTime() - new Date(a.exit_datetime!).getTime()); // Sort by most recent first
     
-        let currentStreak = 0;
-        let longestWinStreak = 0;
-        let longestLossStreak = 0;
-        let currentStreakType: 'win' | 'loss' | null = null;
+    //     let currentStreak = 0;
+    //     let longestWinStreak = 0;
+    //     let longestLossStreak = 0;
+    //     let currentStreakType: 'win' | 'loss' | null = null;
     
-        // Process trades from most recent to oldest
-        for (const trade of closedTrades) {
-            const isWin = trade.realized_pnl > 0;
+    //     // Process trades from most recent to oldest
+    //     for (const trade of closedTrades) {
+    //         const isWin = trade.realized_pnl > 0;
             
-            if (currentStreakType === null) {
-                // First trade sets the streak
-                currentStreakType = isWin ? 'win' : 'loss';
-                currentStreak = isWin ? 1 : -1;
-            } else if ((isWin && currentStreakType === 'win') || (!isWin && currentStreakType === 'loss')) {
-                // Continuing the streak
-                currentStreak = currentStreakType === 'win' ? currentStreak + 1 : currentStreak - 1;
-            } else {
-                // Streak broken, update longest streaks
-                if (currentStreakType === 'win') {
-                    longestWinStreak = Math.max(longestWinStreak, currentStreak);
-                } else {
-                    longestLossStreak = Math.max(longestLossStreak, Math.abs(currentStreak));
-                }
-                // Start new streak
-                currentStreakType = isWin ? 'win' : 'loss';
-                currentStreak = isWin ? 1 : -1;
-            }
-        }
+    //         if (currentStreakType === null) {
+    //             // First trade sets the streak
+    //             currentStreakType = isWin ? 'win' : 'loss';
+    //             currentStreak = isWin ? 1 : -1;
+    //         } else if ((isWin && currentStreakType === 'win') || (!isWin && currentStreakType === 'loss')) {
+    //             // Continuing the streak
+    //             currentStreak = currentStreakType === 'win' ? currentStreak + 1 : currentStreak - 1;
+    //         } else {
+    //             // Streak broken, update longest streaks
+    //             if (currentStreakType === 'win') {
+    //                 longestWinStreak = Math.max(longestWinStreak, currentStreak);
+    //             } else {
+    //                 longestLossStreak = Math.max(longestLossStreak, Math.abs(currentStreak));
+    //             }
+    //             // Start new streak
+    //             currentStreakType = isWin ? 'win' : 'loss';
+    //             currentStreak = isWin ? 1 : -1;
+    //         }
+    //     }
     
-        // Don't forget to update longest streaks one final time for the last streak
-        if (currentStreakType === 'win') {
-            longestWinStreak = Math.max(longestWinStreak, currentStreak);
-        } else if (currentStreakType === 'loss') {
-            longestLossStreak = Math.max(longestLossStreak, Math.abs(currentStreak));
-        }
+    //     // Don't forget to update longest streaks one final time for the last streak
+    //     if (currentStreakType === 'win') {
+    //         longestWinStreak = Math.max(longestWinStreak, currentStreak);
+    //     } else if (currentStreakType === 'loss') {
+    //         longestLossStreak = Math.max(longestLossStreak, Math.abs(currentStreak));
+    //     }
     
-        // For display, currentStreak should be positive for wins, negative for losses
-        const displayCurrentStreak = currentStreakType === 'loss' ? -Math.abs(currentStreak) : Math.abs(currentStreak);
+    //     // For display, currentStreak should be positive for wins, negative for losses
+    //     const displayCurrentStreak = currentStreakType === 'loss' ? -Math.abs(currentStreak) : Math.abs(currentStreak);
     
-        console.log("Streak Calculation:", {
-            closedTrades: closedTrades.map(t => ({
-                ticker: t.ticker,
-                exitDate: t.exit_datetime,
-                pnl: t.realized_pnl,
-                isWin: t.realized_pnl > 0
-            })),
-            rawCurrentStreak: currentStreak,
-            displayCurrentStreak,
-            currentStreakType,
-            longestWinStreak,
-            longestLossStreak
-        });
+    //     console.log("Streak Calculation:", {
+    //         closedTrades: closedTrades.map(t => ({
+    //             ticker: t.ticker,
+    //             exitDate: t.exit_datetime,
+    //             pnl: t.realized_pnl,
+    //             isWin: t.realized_pnl > 0
+    //         })),
+    //         rawCurrentStreak: currentStreak,
+    //         displayCurrentStreak,
+    //         currentStreakType,
+    //         longestWinStreak,
+    //         longestLossStreak
+    //     });
     
-        return {
-            currentStreak: displayCurrentStreak,
-            longestWinStreak,
-            longestLossStreak
-        };
-    }
+    //     return {
+    //         currentStreak: displayCurrentStreak,
+    //         longestWinStreak,
+    //         longestLossStreak
+    //     };
+    // }
 
     // Calculate performance metrics for trades
     public calculateTradePerformanceMetrics(trades: Trade[]): PerformanceMetrics {
@@ -455,88 +483,124 @@ export class MetricsService {
             trade.status === TRADE_STATUS.CLOSED
         );
 
-        const profitableTrades = closedTrades.filter(trade => 
-            this.safeNumeric(trade.realized_pnl) > 0
-        );
-    
-        const lossTrades = closedTrades.filter(trade => 
-            this.safeNumeric(trade.realized_pnl) < 0
-        );
-    
-        const breakEvenTrades = closedTrades.filter(trade => 
-            this.safeNumeric(trade.realized_pnl) === 0
+        // Sort trades by exit date for streak calculation
+        const sortedTrades = [...closedTrades].sort((a, b) => 
+            new Date(b.exit_datetime!).getTime() - new Date(a.exit_datetime!).getTime()
         );
 
+        // Initialize streak tracking
+        let currentStreak = 0;
+        let longestWinStreak = 0;
+        let longestLossStreak = 0;
+        let currentStreakType: 'win' | 'loss' | null = null;
+
+        // Initialize performance tracking
         let totalProfits = 0;
         let totalLosses = 0;
         let totalGainPercentage = 0;
         let totalLossPercentage = 0;
+        let profitableTrades = 0;
+        let lossTrades = 0;
+        let breakEvenTrades = 0;
 
-        profitableTrades.forEach(trade => {
+        // Single pass through trades for both streak and performance metrics
+        for (const trade of sortedTrades) {
             const pnl = this.safeNumeric(trade.realized_pnl);
             const pnlPercentage = this.safeNumeric(trade.realized_pnl_percentage);
-            totalProfits += pnl;
-            totalGainPercentage += pnlPercentage;
-        });
+            const isWin = pnl > 0;
 
-        lossTrades.forEach(trade => {
-            const pnl = this.safeNumeric(trade.realized_pnl);
-            const pnlPercentage = this.safeNumeric(trade.realized_pnl_percentage);
-            totalLosses += pnl;
-            totalLossPercentage += pnlPercentage;
-        });
+            // Performance metrics
+            if (isWin) {
+                profitableTrades++;
+                totalProfits += pnl;
+                totalGainPercentage += pnlPercentage;
+            } else if (pnl < 0) {
+                lossTrades++;
+                totalLosses += pnl;
+                totalLossPercentage += pnlPercentage;
+            } else {
+                breakEvenTrades++;
+            }
+
+            // Streak calculation
+            if (currentStreakType === null) {
+                currentStreakType = isWin ? 'win' : 'loss';
+                currentStreak = isWin ? 1 : -1;
+            } else if ((isWin && currentStreakType === 'win') || (!isWin && currentStreakType === 'loss')) {
+                currentStreak = currentStreakType === 'win' ? currentStreak + 1 : currentStreak - 1;
+            } else {
+                if (currentStreakType === 'win') {
+                    longestWinStreak = Math.max(longestWinStreak, currentStreak);
+                } else {
+                    longestLossStreak = Math.max(longestLossStreak, Math.abs(currentStreak));
+                }
+                currentStreakType = isWin ? 'win' : 'loss';
+                currentStreak = isWin ? 1 : -1;
+            }
+        }
+
+        // Update longest streaks one final time
+        if (currentStreakType === 'win') {
+            longestWinStreak = Math.max(longestWinStreak, currentStreak);
+        } else if (currentStreakType === 'loss') {
+            longestLossStreak = Math.max(longestLossStreak, Math.abs(currentStreak));
+        }
 
         const totalTrades = closedTrades.length;
-        const winRate = totalTrades > 0 ? (profitableTrades.length / totalTrades) * 100 : 0;
+        const winRate = totalTrades > 0 ? (profitableTrades / totalTrades) * 100 : 0;
 
-        const avgWin = profitableTrades.length > 0
-            ? profitableTrades.reduce((sum, trade) => 
-                sum + this.safeNumeric(trade.realized_pnl), 0) / profitableTrades.length
-            : 0;
-    
-        const avgLoss = lossTrades.length > 0
-            ? Math.abs(lossTrades.reduce((sum, trade) => 
-                sum + this.safeNumeric(trade.realized_pnl), 0) / lossTrades.length)
-            : 0;
-    
-        const profitFactor = totalLosses !== 0 
-            ? totalProfits / totalLosses
-            : totalProfits > 0 ? Number.POSITIVE_INFINITY : 0;
-    
-        const payoffRatio = avgLoss !== 0
-            ? avgWin / avgLoss
-            : avgWin > 0 ? Number.POSITIVE_INFINITY : 0;
-    
+        const avgWin = profitableTrades > 0 ? totalProfits / profitableTrades : 0;
+        const avgLoss = lossTrades > 0 ? Math.abs(totalLosses / lossTrades) : 0;
+        const profitFactor = totalLosses !== 0 ? totalProfits / Math.abs(totalLosses) : totalProfits > 0 ? Number.POSITIVE_INFINITY : 0;
+        const payoffRatio = avgLoss !== 0 ? avgWin / avgLoss : avgWin > 0 ? Number.POSITIVE_INFINITY : 0;
         const expectancy = (winRate / 100 * avgWin) - ((1 - winRate / 100) * avgLoss);
-    
+
+        // Helper function to calculate R value for a trade
+        const calculateTradeR = (trade: Trade): number => {
+            const openingPrice = this.safeNumeric(trade.action_prices?.[0]);
+            const stopLossPrice = this.safeNumeric(trade.stop_loss_price);
+            const totalShares = this.safeNumeric(trade.total_shares);
+            
+            if (!openingPrice || !stopLossPrice || !totalShares) {
+                return 0;
+            }
+
+            const riskPerShare = Math.abs(openingPrice - stopLossPrice);
+            if (riskPerShare === 0) {
+                return 0;
+            }
+
+            const totalRisk = riskPerShare * totalShares;
+            return this.safeNumeric(trade.realized_pnl) / totalRisk;
+        };
+
+        const avgWinR = profitableTrades > 0
+            ? sortedTrades.filter(trade => this.safeNumeric(trade.realized_pnl) > 0)
+                .reduce((sum, trade) => sum + calculateTradeR(trade), 0) / profitableTrades
+            : 0;
+
+        const avgLossR = lossTrades > 0
+            ? sortedTrades.filter(trade => this.safeNumeric(trade.realized_pnl) < 0)
+                .reduce((sum, trade) => sum + Math.abs(calculateTradeR(trade)), 0) / lossTrades
+            : 0;
+
         const avgRRR = closedTrades.length > 0
-            ? closedTrades.reduce((sum, trade) => 
-                sum + (trade.risk_reward_ratio || 0), 0) / closedTrades.length
-            : 0;
-    
-        const avgWinR = profitableTrades.length > 0
-            ? profitableTrades.reduce((sum, trade) => 
-                sum + this.safeNumeric(trade.realized_pnl) / this.safeNumeric(trade.initial_risk_amount!), 0) / profitableTrades.length
-            : 0;
-    
-        const avgLossR = lossTrades.length > 0
-            ? Math.abs(lossTrades.reduce((sum, trade) => 
-                sum + this.safeNumeric(trade.realized_pnl) / this.safeNumeric(trade.initial_risk_amount!), 0) / lossTrades.length)
+            ? closedTrades.reduce((sum, trade) => sum + calculateTradeR(trade), 0) / closedTrades.length
             : 0;
 
-        const avgGainPercentage = profitableTrades.length > 0 ? totalGainPercentage / profitableTrades.length : 0;
-        const avgLossPercentage = lossTrades.length > 0 ? totalLossPercentage / lossTrades.length : 0;
+        const avgGainPercentage = profitableTrades > 0 ? totalGainPercentage / profitableTrades : 0;
+        const avgLossPercentage = lossTrades > 0 ? totalLossPercentage / lossTrades : 0;
 
-        // Calculate largest win/loss
-        const largestWin = profitableTrades.length > 0
-            ? Math.max(...profitableTrades.map(t => this.safeNumeric(t.realized_pnl)))
-            : 0;
-    
-        const largestLoss = lossTrades.length > 0
-            ? Math.abs(Math.min(...lossTrades.map(t => this.safeNumeric(t.realized_pnl))))
+        const largestWin = profitableTrades > 0
+            ? Math.max(...sortedTrades.filter(t => this.safeNumeric(t.realized_pnl) > 0).map(t => this.safeNumeric(t.realized_pnl)))
             : 0;
 
-        const streakMetrics = this.calculateStreakMetrics(trades);
+        const largestLoss = lossTrades > 0
+            ? Math.abs(Math.min(...sortedTrades.filter(t => this.safeNumeric(t.realized_pnl) < 0).map(t => this.safeNumeric(t.realized_pnl))))
+            : 0;
+
+        // For display, currentStreak should be positive for wins, negative for losses
+        const displayCurrentStreak = currentStreakType === 'loss' ? -Math.abs(currentStreak) : Math.abs(currentStreak);
 
         return {
             winRate,
@@ -546,9 +610,9 @@ export class MetricsService {
             expectancy,
             payoffRatio,
             totalTrades,
-            profitableTradesCount: profitableTrades.length,
-            lossTradesCount: lossTrades.length,
-            breakEvenTradesCount: breakEvenTrades.length,
+            profitableTradesCount: profitableTrades,
+            lossTradesCount: lossTrades,
+            breakEvenTradesCount: breakEvenTrades,
             totalProfits,
             totalLosses,
             largestWin,
@@ -556,9 +620,9 @@ export class MetricsService {
             avgWinR,
             avgLossR,
             avgRRR,
-            currentStreak: streakMetrics.currentStreak,
-            longestWinStreak: streakMetrics.longestWinStreak,
-            longestLossStreak: streakMetrics.longestLossStreak,
+            currentStreak: displayCurrentStreak,
+            longestWinStreak,
+            longestLossStreak,
             avgGainPercentage,
             avgLossPercentage
         };
@@ -704,8 +768,12 @@ export class MetricsService {
                 currentCapital,
                 performanceMetrics,
                 exposureMetrics,
-                streakMetrics: this.calculateStreakMetrics(validatedTrades)
-        };
+                streakMetrics: {
+                    currentStreak: performanceMetrics.currentStreak,
+                    longestWinStreak: performanceMetrics.longestWinStreak,
+                    longestLossStreak: performanceMetrics.longestLossStreak
+                }
+            };
         } catch (error) {
             log('error', 'Portfolio metrics calculation failed', { error });
             throw error;
@@ -1036,61 +1104,101 @@ export class MetricsService {
         console.log('🔴 Metrics cache invalidated');
     }
 
-    // Handle trade modifications (edit/delete)
-    async handleTradeModification(userId: string): Promise<void> {
-
+    async handleTradeModification(userId: string, modifiedTrade: Trade): Promise<void> {
         try {
-            // Get all trades and recalculate metrics
-            const allTrades = await this.fetchTrades();
-            const closedTrades = allTrades.filter(t => t.status === TRADE_STATUS.CLOSED);
-            
-            // Calculate fresh metrics
-            const performanceMetrics = await this.calculateTradePerformanceMetrics(closedTrades);
-            const streakMetrics = this.calculateStreakMetrics(closedTrades);
-            
-            // Update database
-            const combinedMetrics = {
-                ...performanceMetrics,
-                currentStreak: streakMetrics.currentStreak,
-                longestWinStreak: streakMetrics.longestWinStreak,
-                longestLossStreak: streakMetrics.longestLossStreak
-            };
-            
-            await this.upsertPerformanceMetrics(userId, combinedMetrics);
-            this.invalidateMetricsCache();
-
-            // Calculate fresh capital
-            const freshCapital = await capitalService.calculateCurrentCapital();
-            await capitalService.recordCapitalChange(freshCapital, {});
-
-            // Process historical trades to ensure capital metrics are correct
-            await capitalService.processHistoricalTrades(userId);
-
-            log('info', 'Trade metrics and capital recalculated after modification', { 
-                closedTradesCount: closedTrades.length,
-                metrics: combinedMetrics,
-                capital: freshCapital
+            log('info', 'Handling trade modification', { 
+                tradeId: modifiedTrade.id,
+                status: modifiedTrade.status,
+                hasRealizedPnL: !!modifiedTrade.realized_pnl
             });
+
+        // Find last SELL action index if any
+        const lastSellAction = modifiedTrade.action_types
+            ?.findLastIndex(type => type === 'SELL');
+            
+            // Different handling based on trade status
+            if (modifiedTrade.status === TRADE_STATUS.CLOSED) {
+                log('info', 'Processing closed trade');
+                
+                // For closed trades: Only fetch closed trades with necessary columns
+                const closedTrades = await this.fetchTrades({
+                    userId,
+                    status: TRADE_STATUS.CLOSED,
+                    columns: [
+                        'id', 'realized_pnl', 'realized_pnl_percentage', 'exit_datetime',
+                        'action_prices', 'stop_loss_price', 'total_shares'
+                    ]
+                });
+
+                const performanceMetrics = this.calculateTradePerformanceMetrics(closedTrades);
+                
+                // Update performance metrics
+                await this.upsertPerformanceMetrics(userId, {
+                    ...performanceMetrics,
+                    currentStreak: performanceMetrics.currentStreak,
+                    longestWinStreak: performanceMetrics.longestWinStreak,
+                    longestLossStreak: performanceMetrics.longestLossStreak
+                });
+
+                // Record capital change on exit date
+                const exitDate = dayjs(modifiedTrade.exit_datetime).format('YYYY-MM-DD');
+                await capitalService.recordCapitalChange(
+                    modifiedTrade.realized_pnl || 0,
+                    {
+                        type: 'TRADE_PNL',
+                        tradeId: modifiedTrade.id,
+                        tag: `trade_${modifiedTrade.id}_close`
+                    },
+                    exitDate
+                );
+                
+            } else {
+                // Process open trades (with or without SELL actions)
+                log('info', 'Processing open trade', {
+                    hasSellAction: !!lastSellAction
+                });
+                
+                // Fetch trades with all necessary columns
+                const allTrades = await this.fetchTrades({
+                    userId,
+                    columns: ['id', 'ticker', 'position_size', 'entry_price', 'realized_pnl', 'realized_pnl_percentage']
+                });
+
+                const currentCapital = await capitalService.getCurrentCapital();
+                const exposureMetrics = await this.calculateExposureMetrics(
+                    allTrades, 
+                    currentCapital
+                );
+
+                // Update exposure metrics
+                await this.upsertExposureMetrics(userId, exposureMetrics);
+
+                // Handle realized P&L if there are SELL actions
+                if (lastSellAction) {
+                    const date = dayjs(modifiedTrade.action_datetimes?.[lastSellAction]).format('YYYY-MM-DD');
+                    
+                    // Record capital change for the realized P&L
+                    await capitalService.recordCapitalChange(
+                        modifiedTrade.realized_pnl || 0,
+                        {
+                            type: 'TRADE_PNL',
+                            tradeId: modifiedTrade.id,
+                            tag: `trade_${modifiedTrade.id}_sell`
+                        },
+                        date
+                    );
+                }
+            }
+
+            // Always invalidate cache
+            this.invalidateMetricsCache();
+            
+            log('info', 'Trade modification handled successfully');
         } catch (error) {
             log('error', 'Failed to handle trade modification', error);
             throw error;
         }
     }
-
-    // // Add this function to fetch historical trades
-    // async fetchHistoricalTrades(userId: string, start?: Date, end?: Date) {
-    //     try {
-    //         const queryParams = new URLSearchParams();
-    //         if (start) queryParams.append('start', start.toISOString());
-    //         if (end) queryParams.append('end', end.toISOString());
-            
-    //         const response = await axios.get(`${API_URL}/trades/historical/${userId}?${queryParams}`);
-    //         return response.data;
-    //     } catch (error) {
-    //         console.error('Error fetching historical trades:', error);
-    //         return [];
-    //     }
-    // }
 }
 
 // Export an instance of the service
