@@ -268,12 +268,11 @@ function TradeLog() {
         let intervalId;
         if (isAutoRefresh) {
             const fetchData = async () => {
-                const updatedTrades = await updateMarketData(); // Fetch market data
-                setTrades(updatedTrades); // Update state with the new trades
+                await fetchTrades(); // Fetch all trades first
             };
 
             fetchData(); // Initial fetch
-            intervalId = setInterval(fetchData, 900000); // 30 minutes
+            intervalId = setInterval(fetchData, 900000); // 15 minutes
         }
         return () => {
             if (intervalId) clearInterval(intervalId);
@@ -282,7 +281,7 @@ function TradeLog() {
 
     // Add useEffect for initial data fetch
     useEffect(() => {
-        fetchTrades()
+        fetchTrades();
     }, [])
 
     // Keep your existing UI handlers

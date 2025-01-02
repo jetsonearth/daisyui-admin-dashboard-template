@@ -13,24 +13,26 @@ import { TradeReplayChart } from '../../../../components/TradeReplayChart';
 import { useDispatch, useSelector } from 'react-redux';
 import { fetchOHLCVData, selectOHLCVData } from '../../../marketData/ohlcvSlice';
 import { AppDispatch } from '../../../../app/store';
-import { motion, AnimatePresence } from 'framer-motion';
+import { motion, AnimatePresence, useMotionValue, useTransform, animate } from 'framer-motion';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { Tab } from '@headlessui/react';
 import { ChevronUpDownIcon, CheckIcon } from '@heroicons/react/20/solid';
 import { TrashIcon } from '@heroicons/react/24/outline';
 import { Combobox } from '@headlessui/react';
+import { ArrowTrendingUpIcon, ArrowTrendingDownIcon, ArrowsPointingOutIcon, 
+         ChartBarIcon, ExclamationTriangleIcon, ShieldCheckIcon } from '@heroicons/react/24/outline';
 
 // Interfaces
 interface MetricsState {
     mae: {
         price: number;
-        ticks: number;
+        // ticks: number;
         r: number;
         dollars: number;
     };
     mfe: {
         price: number;
-        ticks: number;
+        // ticks: number;
         r: number;
         dollars: number;
     };
@@ -41,7 +43,7 @@ interface MetricsState {
     };
     atr: {
         dollars: number;
-        ticks: number;
+        // ticks: number;
         r: number;
     };
     etd: {
@@ -51,7 +53,7 @@ interface MetricsState {
     };
     rdt: {
         dollars: number;
-        ticks: number;
+        // ticks: number;
         r: number;
     };
     rds: {
@@ -65,6 +67,7 @@ interface MetricsState {
         distance: number;
     };
     realized: {
+        target: number;
         gain: number;
         percentage: number;
         rrr: number;
@@ -115,7 +118,7 @@ const initialMetricsState: MetricsState = {
     rdt: { dollars: 0, ticks: 0, r: 0 },
     rds: { dollars: 0, ticks: 0, r: 0 },
     risk: { perShare: 0, total: 0, distance: 0 },
-    realized: { gain: 0, percentage: 0, rrr: 0 }
+    realized: { target: 0, gain: 0, percentage: 0, rrr: 0 }
 };
 
 const defaultTradeDetails: TradeDetails = {
@@ -198,13 +201,97 @@ const convertActionsToChartFormat = (actions: Action[]) => {
     }));
 };
 
+const AnimatedEfficiency: React.FC<{ value: number; label: string; icon?: React.ReactNode }> = ({ value, label, icon }) => {
+    const count = useMotionValue(0);
+    const rounded = useTransform(count, latest => (latest * 100).toFixed(2));
+    
+    useEffect(() => {
+        const animation = animate(count, value, {
+            duration: 1,
+            ease: "easeOut",
+            onComplete: () => {
+                count.set(value);
+            }
+        });
+        
+        return animation.stop;
+    }, [value]);
+
+    const isPositive = value >= 0;
+    const textColorClass = isPositive ? 'text-green-400' : 'text-red-400';
+
+    return (
+        <div className="bg-gray-800 p-6 rounded-xl shadow-lg">
+            <div className="flex items-center gap-3 mb-3">
+                {icon}
+                <div className="text-sm text-gray-400">{label}</div>
+            </div>
+            <div className={`text-3xl font-bold ${textColorClass}`}>
+                <motion.span>{rounded}</motion.span>%
+            </div>
+        </div>
+    );
+};
+
 // Component Implementation
 const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, onTradeAdded, onSave, existingTrade }) => {
     // Core state
     const [tradeDetails, setTradeDetails] = useState<TradeDetails>(
         existingTrade ? initializeTradeDetails(existingTrade) : defaultTradeDetails
     );
-    const [metrics, setMetrics] = useState<MetricsState>(initialMetricsState);
+    const [metrics, setMetrics] = useState<MetricsState>(
+        existingTrade ? {
+            ...initialMetricsState,
+            efficiency: {
+                entry: existingTrade.entry_efficiency || 0,
+                exit: existingTrade.exit_efficiency || 0,
+                total: existingTrade.total_efficiency || 0
+            },
+            mae: {
+                price: existingTrade.mae_price || 0,
+                // ticks: existingTrade.mae_ticks || 0,
+                r: existingTrade.mae_r || 0,
+                dollars: existingTrade.mae_dollars || 0
+            },
+            mfe: {
+                price: existingTrade.mfe_price || 0,
+                // ticks: existingTrade.mfe_ticks || 0,
+                r: existingTrade.mfe_r || 0,
+                dollars: existingTrade.mfe_dollars || 0
+            },
+            etd: {
+                dollars: existingTrade.etd_dollars || 0,
+                // ticks: existingTrade.etd_ticks || 0,
+                r: existingTrade.etd_r || 0
+            },
+            rdt: {
+                dollars: existingTrade.rdt_dollars || 0,
+                // ticks: existingTrade.rdt_ticks || 0,
+                r: existingTrade.rdt_r || 0
+            },
+            rds: {
+                dollars: existingTrade.rds_dollars || 0,
+                // ticks: existingTrade.rds_ticks || 0,
+                r: existingTrade.rds_r || 0
+            },
+            // atr: {
+            //     dollars: 0,
+            //     ticks: 0,
+            //     r: 0
+            // },
+            // risk: {
+            //     perShare: 0,
+            //     total: 0,
+            //     distance: 0
+            // },
+            realized: {
+                target: existingTrade.r_target_5 || 0,
+                gain: existingTrade.realized_pnl || 0,
+                percentage: existingTrade.realized_pnl_percentage || 0,
+                rrr: existingTrade.risk_reward_ratio || 0
+            }
+        } : initialMetricsState
+    );
     const [referenceDateTime, setReferenceDateTime] = useState<Date | null>(null);
 
     // UI state
@@ -241,6 +328,61 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             setTradeDetails(initializeTradeDetails(existingTrade));
         }
     }, [existingTrade?.id, isOpen]);
+
+    useEffect(() => {
+        if (existingTrade) {
+            setMetrics({
+                ...initialMetricsState,
+                efficiency: {
+                    entry: existingTrade.entry_efficiency || 0,
+                    exit: existingTrade.exit_efficiency || 0,
+                    total: existingTrade.total_efficiency || 0
+                },
+                mae: {
+                    price: existingTrade.mae_price || 0,
+                    // ticks: existingTrade.mae_ticks || 0,
+                    r: existingTrade.mae_r || 0,
+                    dollars: existingTrade.mae_dollars || 0
+                },
+                mfe: {
+                    price: existingTrade.mfe_price || 0,
+                    // ticks: existingTrade.mfe_ticks || 0,
+                    r: existingTrade.mfe_r || 0,
+                    dollars: existingTrade.mfe_dollars || 0
+                },
+                etd: {
+                    dollars: existingTrade.etd_dollars || 0,
+                    // ticks: existingTrade.etd_ticks || 0,
+                    r: existingTrade.etd_r || 0
+                },
+                rdt: {
+                    dollars: existingTrade.rdt_dollars || 0,
+                    // ticks: existingTrade.rdt_ticks || 0,
+                    r: existingTrade.rdt_r || 0
+                },
+                rds: {
+                    dollars: existingTrade.rds_dollars || 0,
+                    // ticks: existingTrade.rds_ticks || 0,
+                    r: existingTrade.rds_r || 0
+                },
+                // atr: {
+                //     dollars: 0,
+                //     ticks: 0,
+                //     r: 0
+                // },
+                // risk: {
+                //     perShare: 0,
+                //     total: 0,
+                //     distance: 0
+                // },
+                realized: {
+                    gain: existingTrade.realized_pnl || 0,
+                    percentage: existingTrade.realized_pnl_percentage || 0,
+                    rrr: existingTrade.risk_reward_ratio || 0
+                }
+            });
+        }
+    }, [existingTrade]);
 
     useEffect(() => {
         if (!isOpen || !existingTrade?.id || !existingTrade.ticker || !existingTrade.entry_datetime) {
@@ -374,7 +516,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             const atr = Math.abs(maxPrice - minPrice);
             newMetrics.atr = {
                 dollars: atr * totalShares,
-                ticks: Math.round(atr / tickSize),
+                // ticks: Math.round(atr / tickSize),
                 r: atr / riskPerShare
             };
 
@@ -438,7 +580,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         const maeDiff = Math.max(0, entryPrice - effectiveMinPrice);
         metrics.mae = {
             price: effectiveMinPrice,
-            ticks: Math.round(maeDiff / tickSize),
+            // ticks: Math.round(maeDiff / tickSize),
             r: maeDiff / riskPerShare,
             dollars: maeDiff * totalShares
         };
@@ -447,7 +589,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         const mfeDiff = Math.max(0, maxPrice - entryPrice);
         metrics.mfe = {
             price: maxPrice,
-            ticks: Math.round(mfeDiff / tickSize),
+            // ticks: Math.round(mfeDiff / tickSize),
             r: mfeDiff / riskPerShare,
             dollars: mfeDiff * totalShares
         };
@@ -465,7 +607,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         const rdtDiff = target - maxPrice;
         metrics.rdt = {
             dollars: rdtDiff * totalShares,
-            ticks: Math.round(rdtDiff / tickSize),
+            // ticks: Math.round(rdtDiff / tickSize),
             r: rdtDiff / riskPerShare
         };
 
@@ -473,7 +615,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         const rdsDiff = Math.max(0, effectiveMinPrice - stopLossPrice);
         metrics.rds = {
             dollars: rdsDiff * totalShares,
-            ticks: Math.round(rdsDiff / tickSize),
+            // ticks: Math.round(rdsDiff / tickSize),
             r: rdsDiff / riskPerShare
         };
 
@@ -487,6 +629,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         // Realized gain calculations
         const realizedDiff = exitPrice - entryPrice;   
         metrics.realized = {
+            target: target,
             gain: realizedDiff * totalShares,
             percentage: (realizedDiff / entryPrice) * 100,
             rrr: realizedDiff / riskPerShare
@@ -507,19 +650,25 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     ) => {
         const { entryPrice, exitPrice, minPrice, maxPrice, totalShares, tickSize, riskPerShare } = params;
 
-        // For short trades, the calculations are inverted
-        const maeDiff = Math.max(0, maxPrice - entryPrice);
+        // For short trades, stop loss is our ceiling
+        const stopLossPrice = parseFloat(tradeDetails.stopLossPrice);
+        const effectiveMaxPrice = stopLossPrice && maxPrice > stopLossPrice 
+            ? stopLossPrice  // If price went above stop loss, use stop loss as MAE
+            : maxPrice;     // Otherwise use actual highest price
+
+        // MAE calculations - use stop loss if price went above it
+        const maeDiff = Math.max(0, effectiveMaxPrice - entryPrice);
         metrics.mae = {
-            price: maxPrice,
-            ticks: Math.round(maeDiff / tickSize),
+            price: effectiveMaxPrice,
             r: maeDiff / riskPerShare,
             dollars: maeDiff * totalShares
         };
 
+        // MFE calculations
         const mfeDiff = Math.max(0, entryPrice - minPrice);
         metrics.mfe = {
             price: minPrice,
-            ticks: Math.round(mfeDiff / tickSize),
+            // ticks: Math.round(mfeDiff / tickSize),
             r: mfeDiff / riskPerShare,
             dollars: mfeDiff * totalShares
         };
@@ -528,7 +677,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         const etdDiff = Math.max(0, exitPrice - minPrice);
         metrics.etd = {
             dollars: etdDiff * totalShares,
-            ticks: Math.round(etdDiff / tickSize),
+            // ticks: Math.round(etdDiff / tickSize),
             r: etdDiff / riskPerShare
         };
 
@@ -537,28 +686,29 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         const rdtDiff = minPrice - target;
         metrics.rdt = {
             dollars: rdtDiff * totalShares,
-            ticks: Math.round(rdtDiff / tickSize),
+            // ticks: Math.round(rdtDiff / tickSize),
             r: rdtDiff / riskPerShare
         };
 
         // RDS calculations for shorts
-        const rdsDiff = Math.max(0, parseFloat(tradeDetails.stopLossPrice) - maxPrice);
+        const rdsDiff = Math.max(0, parseFloat(tradeDetails.stopLossPrice) - effectiveMaxPrice);
         metrics.rds = {
             dollars: rdsDiff * totalShares,
-            ticks: Math.round(rdsDiff / tickSize),
+            // ticks: Math.round(rdsDiff / tickSize),
             r: rdsDiff / riskPerShare
         };
 
-        // Efficiency calculations for shorts 
+        // Efficiency calculations for short trades
         metrics.efficiency = {
-            entry: 1 - (entryPrice - minPrice) / (maxPrice - minPrice),  // How much of the move we captured from entry
-            exit: (exitPrice - minPrice) / (maxPrice - minPrice),  // How much we captured to exit
-            total: (entryPrice - exitPrice) / (maxPrice - minPrice)  // Total efficiency of the trade
+            entry: 1 - (entryPrice - minPrice) / (effectiveMaxPrice - minPrice),  // How much of the move we captured from entry
+            exit: (exitPrice - minPrice) / (effectiveMaxPrice - minPrice),  // How much we captured to exit
+            total: (entryPrice - exitPrice) / (effectiveMaxPrice - minPrice)  // Total efficiency of the trade
         };
 
         // Realized gain calculations for shorts
         const realizedDiff = entryPrice - exitPrice;
         metrics.realized = {
+            target: target,
             gain: realizedDiff * totalShares,
             percentage: (realizedDiff / entryPrice) * 100,
             rrr: realizedDiff / riskPerShare
@@ -651,6 +801,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 // etd_ticks: metrics.etd.ticks,
                 etd_r: metrics.etd.r,
 
+                r_target_5: metrics.realized.target,
                 realized_pnl: metrics.realized.gain,
                 realized_pnl_percentage: metrics.realized.percentage,
                 risk_reward_ratio: metrics.realized.rrr,
@@ -713,6 +864,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                         total: updatedTrade.total_efficiency,
                     },
                     realized: {
+                        target: updatedTrade.r_target_5,
                         gain: updatedTrade.realized_pnl,
                         percentage: updatedTrade.realized_pnl_percentage,
                         rrr: updatedTrade.risk_reward_ratio,
@@ -1135,93 +1287,89 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                             </div>
 
                                             {/* Right Column - Trade Analytics */}
-                                            <div className="space-y-6">
+                                            <div className="space-y-8">
                                                 {/* Efficiency Metrics */}
-                                                <div className="grid grid-cols-3 gap-4">
-                                                    <div className="bg-base-200 p-4 rounded-lg">
-                                                        <div className="text-sm opacity-70 mb-2">Entry Efficiency</div>
-                                                        <div className="text-2xl font-bold text-primary">
-                                                            {entryEfficiency.toFixed(2)} ticks
-                                                        </div>
-                                                    </div>
-                                                    <div className="bg-base-200 p-4 rounded-lg">
-                                                        <div className="text-sm opacity-70 mb-2">Exit Efficiency</div>
-                                                        <div className="text-2xl font-bold text-primary">
-                                                            {/* {exitEfficiency.toFixed(2)} ticks */}
-                                                        </div>
-                                                    </div>
-                                                    <div className="bg-base-200 p-4 rounded-lg">
-                                                        <div className="text-sm opacity-70 mb-2">Total Efficiency</div>
-                                                        <div className="text-2xl font-bold text-primary">
-                                                            {/* {totalEfficiency.toFixed(2)} ticks */}
-                                                        </div>
-                                                    </div>
+                                                <div className="grid grid-cols-3 gap-6">
+                                                    <AnimatedEfficiency 
+                                                        value={metrics.efficiency.entry} 
+                                                        label="Entry Efficiency"
+                                                        // icon={<ArrowTrendingUpIcon className="w-5 h-5 text-blue-400" />}
+                                                    />
+                                                    <AnimatedEfficiency 
+                                                        value={metrics.efficiency.exit} 
+                                                        label="Exit Efficiency"
+                                                        // icon={<ArrowTrendingDownIcon className="w-5 h-5 text-purple-400" />}
+                                                    />
+                                                    <AnimatedEfficiency 
+                                                        value={metrics.efficiency.total} 
+                                                        label="Total Efficiency"
+                                                        // icon={<ChartBarIcon className="w-5 h-5 text-yellow-400" />}
+                                                    />
                                                 </div>
 
                                                 {/* Trade Metrics */}
-                                                <div className="space-y-4">
-                                                    <div className="bg-base-200 p-4 rounded-lg">
-                                                        <div className="flex justify-between items-center">
-                                                            <span className="text-sm opacity-70">Available Trade Range (ATR)</span>
-                                                            <div className="text-right">
-                                                                {/* <div>{atrTicks.toFixed(2)} ticks</div>
-                                                                <div>{atrR.toFixed(2)}R</div>
-                                                                <div className="text-sm opacity-70">${atrDollars.toFixed(2)}</div> */}
+                                                <div className="grid grid-cols-2 gap-6">
+                                                    {/* ATR Card */}
+                                                    <div className="bg-gray-800 p-6 rounded-xl shadow-lg">
+                                                        <div className="flex items-center gap-3 mb-3">
+                                                            {/* <ArrowsPointingOutIcon className="w-5 h-5 text-blue-400" /> */}
+                                                            <div className="text-sm text-gray-400">Available Trade Range (ATR)</div>
+                                                        </div>
+                                                        <div className="text-2xl font-bold text-white">
+                                                            {metrics.mae.dollars && metrics.mfe.dollars? `$${metrics.mae.dollars + metrics.mfe.dollars}` : 'N/A'}
+                                                        </div>
+                                                    </div>
+
+                                                    {/* ETD Card */}
+                                                    <div className="bg-gray-800 p-6 rounded-xl shadow-lg">
+                                                        <div className="flex items-center gap-3 mb-3">
+                                                            {/* <ExclamationTriangleIcon className="w-5 h-5 text-yellow-400" /> */}
+                                                            <div className="text-sm text-gray-400">End Trade Drawdown (ETD)</div>
+                                                        </div>
+                                                        <div className="grid grid-cols-2 gap-4">
+                                                            <div>
+                                                                <div className="text-sm text-gray-400">R Multiple</div>
+                                                                <div className="text-xl font-bold text-white">{metrics.etd.r.toFixed(2)}R</div>
+                                                            </div>
+                                                            <div>
+                                                                <div className="text-sm text-gray-400">Amount</div>
+                                                                <div className="text-xl font-bold text-white">${metrics.etd.dollars.toFixed(2)}</div>
                                                             </div>
                                                         </div>
                                                     </div>
 
-                                                    <div className="bg-base-200 p-4 rounded-lg">
-                                                        <div className="flex justify-between items-center">
-                                                            <span className="text-sm opacity-70">End Trade Drawdown (ETD)</span>
-                                                            <div className="text-right">
-                                                                {/* <div>{etdTicks.toFixed(2)} ticks</div>
-                                                                <div>{etdR.toFixed(2)}R</div>
-                                                                <div className="text-sm opacity-70">${etdDollars.toFixed(2)}</div> */}
+                                                    {/* RDT Card */}
+                                                    <div className="bg-gray-800 p-6 rounded-xl shadow-lg">
+                                                        <div className="flex items-center gap-3 mb-3">
+                                                            {/* <ArrowTrendingUpIcon className="w-5 h-5 text-green-400" /> */}
+                                                            <div className="text-sm text-gray-400">Remaining Distance to Target (RDT)</div>
+                                                        </div>
+                                                        <div className="grid grid-cols-2 gap-4">
+                                                            <div>
+                                                                <div className="text-sm text-gray-400">R Multiple</div>
+                                                                <div className="text-xl font-bold text-white">{metrics.rdt.r.toFixed(2)}R</div>
+                                                            </div>
+                                                            <div>
+                                                                <div className="text-sm text-gray-400">Amount</div>
+                                                                <div className="text-xl font-bold text-white">${metrics.rdt.dollars.toFixed(2)}</div>
                                                             </div>
                                                         </div>
                                                     </div>
 
-                                                    <div className="bg-base-200 p-4 rounded-lg">
-                                                        <div className="flex justify-between items-center">
-                                                            <span className="text-sm opacity-70">Remaining Distance to Target (RDT)</span>
-                                                            <div className="text-right">
-                                                                {/* <div>{rdtTicks.toFixed(2)} ticks</div>
-                                                                <div>{rdtR.toFixed(2)}R</div>
-                                                                <div className="text-sm opacity-70">${rdtDollars.toFixed(2)}</div> */}
-                                                            </div>
+                                                    {/* RDS Card */}
+                                                    <div className="bg-gray-800 p-6 rounded-xl shadow-lg">
+                                                        <div className="flex items-center gap-3 mb-3">
+                                                            {/* <ShieldCheckIcon className="w-5 h-5 text-red-400" /> */}
+                                                            <div className="text-sm text-gray-400">Remaining Distance to Stop (RDS)</div>
                                                         </div>
-                                                    </div>
-
-                                                    <div className="bg-base-200 p-4 rounded-lg">
-                                                        <div className="flex justify-between items-center">
-                                                            <span className="text-sm opacity-70">Maximum Favorable Excursion (MFE)</span>
-                                                            <div className="text-right">
-                                                                {/* <div>{mfe_ticks.toFixed(2)} ticks</div>
-                                                                <div>{mfe_r.toFixed(2)}R</div>
-                                                                <div className="text-sm opacity-70">${mfe_dollars.toFixed(2)}</div> */}
+                                                        <div className="grid grid-cols-2 gap-4">
+                                                            <div>
+                                                                <div className="text-sm text-gray-400">R Multiple</div>
+                                                                <div className="text-xl font-bold text-white">{metrics.rds.r.toFixed(2)}R</div>
                                                             </div>
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="bg-base-200 p-4 rounded-lg">
-                                                        <div className="flex justify-between items-center">
-                                                            <span className="text-sm opacity-70">Maximum Adverse Excursion (MAE)</span>
-                                                            <div className="text-right">
-                                                                {/* <div>{mae_ticks.toFixed(2)} ticks</div>
-                                                                <div>{mae_r.toFixed(2)}R</div>
-                                                                <div className="text-sm opacity-70">${mae_dollars.toFixed(2)}</div> */}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-
-                                                    <div className="bg-base-200 p-4 rounded-lg">
-                                                        <div className="flex justify-between items-center">
-                                                            <span className="text-sm opacity-70">Remaining Distance to Stop (RDS)</span>
-                                                            <div className="text-right">
-                                                                {/* <div>{rdsTicks.toFixed(2)} ticks</div>
-                                                                <div>{rdsR.toFixed(2)}R</div>
-                                                                <div className="text-sm opacity-70">${rdsDollars.toFixed(2)}</div> */}
+                                                            <div>
+                                                                <div className="text-sm text-gray-400">Amount</div>
+                                                                <div className="text-xl font-bold text-white">${metrics.rds.dollars.toFixed(2)}</div>
                                                             </div>
                                                         </div>
                                                     </div>
