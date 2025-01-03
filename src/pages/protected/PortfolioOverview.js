@@ -232,7 +232,23 @@ function PortfolioOverview() {
 
             const { data, error } = await supabase
                 .from('trades')
-                .select('*')
+                .select(`
+                    id,
+                    ticker,
+                    entry_price,
+                    remaining_shares,
+                    status,
+                    direction,
+                    stop_loss_price,
+                    initial_risk_amount,
+                    unrealized_pnl,
+                    realized_pnl,
+                    entry_datetime,
+                    total_shares,
+                    strategy,
+                    trimmed_percentage,
+                    action_prices
+                `)
                 .eq('user_id', user.id)
                 .order('entry_datetime', { ascending: false });
 
@@ -341,7 +357,23 @@ function PortfolioOverview() {
                     capitalService.getCurrentCapital(),
                     supabase
                         .from('trades')
-                        .select('*')
+                        .select(`
+                            id,
+                            ticker,
+                            entry_price,
+                            remaining_shares,
+                            status,
+                            direction,
+                            stop_loss_price,
+                            initial_risk_amount,
+                            unrealized_pnl,
+                            realized_pnl,
+                            entry_datetime,
+                            total_shares,
+                            strategy,
+                            trimmed_percentage,
+                            action_prices
+                        `)
                         .eq('user_id', user.id)
                         .eq('status', 'Open')  // Match the enum value exactly
                         .order('entry_datetime', { ascending: false }),
@@ -431,19 +463,21 @@ function PortfolioOverview() {
 
                         const unrealizedPnL = (quote.price - trade.entry_price) * trade.remaining_shares;
                         const unrealizedPnLPercent = (unrealizedPnL / (trade.entry_price * trade.remaining_shares)) * 100;
+                        const currentValue = quote.price * trade.remaining_shares;
 
                         return {
                             ...trade,
                             currentPrice: quote.price,
                             lastUpdate: quote.lastUpdate,
                             unrealized_pnl: unrealizedPnL,
-                            unrealized_pnl_percent: unrealizedPnLPercent
+                            unrealized_pnl_percent: unrealizedPnLPercent,
+                            current_value: currentValue
                         };
                     });
 
                     // Calculate portfolio allocation
                     const totalAllocation = updatedTrades.reduce((sum, trade) => {
-                        return sum + (trade.currentPrice * trade.remaining_shares);
+                        return sum + (trade.current_value || 0);
                     }, 0);
 
                     const portfolioAllocation = (totalAllocation / currentCapital) * 100;
@@ -554,18 +588,21 @@ function PortfolioOverview() {
                 supabase
                     .from('trades')
                     .select(`
-                        id, 
+                        id,
                         ticker,
                         entry_price,
                         remaining_shares,
                         status,
-                        atr,
                         direction,
                         stop_loss_price,
-                        initial_position_risk,
+                        initial_risk_amount,
                         unrealized_pnl,
                         realized_pnl,
-                        entry_datetime
+                        entry_datetime,
+                        total_shares,
+                        strategy,
+                        trimmed_percentage,
+                        action_prices
                     `)
                     .eq('user_id', user.id)
                     .eq('status', 'Open')
@@ -573,18 +610,21 @@ function PortfolioOverview() {
                 supabase
                     .from('trades')
                     .select(`
-                        id, 
+                        id,
                         ticker,
                         entry_price,
                         remaining_shares,
                         status,
-                        atr,
                         direction,
                         stop_loss_price,
-                        initial_position_risk,
+                        initial_risk_amount,
                         unrealized_pnl,
                         realized_pnl,
-                        entry_datetime
+                        entry_datetime,
+                        total_shares,
+                        strategy,
+                        trimmed_percentage,
+                        action_prices
                     `)
                     .eq('user_id', user.id)
                     .gte('entry_datetime', dayjs().subtract(7, 'days').toISOString())
@@ -656,19 +696,35 @@ function PortfolioOverview() {
             }));
 
             // Update active trades state
-            setActiveTrades(tradesWithMetrics);
-            setLastUpdate(new Date().toLocaleTimeString());
+            const updatedTrades = tradesWithMetrics.map(trade => {
+                const quote = quotes[trade.ticker];
+                if (!quote) return trade;
+
+                const unrealizedPnL = (quote.price - trade.entry_price) * trade.remaining_shares;
+                const unrealizedPnLPercent = (unrealizedPnL / (trade.entry_price * trade.remaining_shares)) * 100;
+                const currentValue = quote.price * trade.remaining_shares;
+
+                return {
+                    ...trade,
+                    currentPrice: quote.price,
+                    lastUpdate: quote.lastUpdate,
+                    unrealized_pnl: unrealizedPnL,
+                    unrealized_pnl_percent: unrealizedPnLPercent,
+                    current_value: currentValue
+                };
+            });
 
             // Calculate portfolio allocation
-            const totalAllocation = tradesWithMetrics.reduce((sum, trade) => {
-                return sum + (trade.currentPrice * trade.remaining_shares);
-            }, 0);
+            const totalValue = updatedTrades.reduce((sum, trade) => sum + (trade.current_value || 0), 0);
+            const portfolioAllocation = (totalValue / currentCapital) * 100;
 
-            const portfolioAllocation = (totalAllocation / currentCapital) * 100;
             setMetrics(prevMetrics => ({
                 ...prevMetrics,
                 portfolioAllocation
             }));
+
+            setActiveTrades(updatedTrades);
+            setLastUpdate(new Date().toLocaleTimeString());
 
         } catch (error) {
             console.error('Error updating market data:', error);
@@ -1409,7 +1465,7 @@ function PortfolioOverview() {
                             <div className="flex items-center gap-4">
                                 <h2 className="text-2xl top-2 font-semibold mb-1">Active Trades</h2>
                                 <div className="badge badge-primary badge-lg">
-                                    {metrics.portfolioAllocation.toFixed(1)}% Allocated
+                                    {(metrics?.portfolioAllocation || 0).toFixed(1)}% Allocated
                                 </div>
                             </div>
                             <div className="absolute top-6 right-5 flex items-center gap-4">
@@ -1542,7 +1598,8 @@ function PortfolioOverview() {
                                                     </td> */}
 
                                                     <td className="text-center font-semibold tabular-nums">
-                                                        {trade.initial_position_risk > 0 ? '-' : ''}{safeToFixed(trade.initial_position_risk, 3)}%
+                                                        {trade.initial_risk_amount > 0 ? '-' : ''}{safeToFixed((trade.initial_risk_amount / currentCapital) * 100, 3)}%
+                                                        {/* {safeToFixed(trade.initial_position_risk, 2)} */}
                                                     </td>
 
                                                     <td className={`text-center font-semibold tabular-nums ${trade.current_var > 0 ? 'text-rose-400' : ''}`}>

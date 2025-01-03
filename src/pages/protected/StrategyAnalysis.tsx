@@ -113,14 +113,14 @@ const StrategyAnalysis = () => {
   };
 
   const calculateTargetAchievement = (trades: Trade[]): number => {
-    const tradesWithTargets = trades.filter(t => t.r_target_2);
+    const tradesWithTargets = trades.filter(t => t.r_target_5);
     if (tradesWithTargets.length === 0) return 0;
     
-    const achievedTargets = tradesWithTargets.filter(t => 
-      (t.mfe_r || 0) >= (t.r_target_2 || 0)
+    const hitTargetCount = tradesWithTargets.filter(t =>
+      (t.mfe_r || 0) >= (t.r_target_5 || 0)
     ).length;
     
-    return (achievedTargets / tradesWithTargets.length) * 100;
+    return (hitTargetCount / tradesWithTargets.length) * 100;
   };
 
   const calculateAvgTimeToExtreme = (trades: Trade[], isMfe: boolean): number => {

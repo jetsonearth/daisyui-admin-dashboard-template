@@ -224,30 +224,45 @@ export const capitalService = {
     // Handle a historical trade (called when a trade is closed or has partial TP)
     async handleRealizedPnL(trade: Trade): Promise<void> {
         try {
+            console.log('Processing trade for capital changes:', {
+                ticker: trade.ticker,
+                status: trade.status,
+                exit_datetime: trade.exit_datetime,
+                realized_pnl: trade.realized_pnl
+            });
+
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) throw new Error('User not authenticated');
 
             // For closed trades - update capital from exit date
             if (trade.status === TRADE_STATUS.CLOSED && trade.exit_datetime) {
                 const effectiveDate = dayjs(trade.exit_datetime).format('YYYY-MM-DD');
+                console.log('Updating capital for closed trade:', {
+                    effectiveDate,
+                    pnl: trade.realized_pnl
+                });
                 await this.updateCapitalFromDate(effectiveDate, trade.realized_pnl || 0);
                 return;
             }
 
             // For trades with sell actions - handle each sell order chronologically
             if (trade.action_types?.includes('SELL')) {
-                const sellOrders = trade.action_types.map((action, index) => {
-                    if (action === 'SELL') {
+                const sellOrders = trade.action_types.map((type, index) => {
+                    if (type === 'SELL') {
                         return {
                             date: dayjs(trade.action_datetimes![index]).format('YYYY-MM-DD'),
                             pnl: (trade.action_prices![index] - trade.entry_price) * trade.action_shares![index]
                         };
                     }
-                }).filter(Boolean);  // Remove undefined entries
+                    return null;
+                }).filter((order): order is NonNullable<typeof order> => order !== null);
             
+                console.log('Processing sell orders:', sellOrders);
+
                 // Update capital for each sell order chronologically
-                for (const order of sellOrders.sort((a, b) => dayjs(a!.date).diff(dayjs(b!.date)))) {
-                    await this.updateCapitalFromDate(order!.date, order!.pnl);
+                for (const order of sellOrders.sort((a, b) => dayjs(a.date).diff(dayjs(b.date)))) {
+                    console.log('Updating capital for sell order:', order);
+                    await this.updateCapitalFromDate(order.date, order.pnl);
                 }
             }
         } catch (error) {
@@ -257,17 +272,18 @@ export const capitalService = {
 
     // Helper method to update capital from a specific date onwards
     async updateCapitalFromDate(date: string, pnlToAdd: number): Promise<void> {
-        const { data: { user } } = await supabase.auth.getUser();
-        if (!user) return;
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) return;
 
         // Get all capital records from this date onwards
         const { data: affectedRecords } = await supabase
-            .from('capital_changes')
-            .select('*')
-            .eq('user_id', user.id)
-            .gte('date', date)
-            .order('date', { ascending: true });
+                .from('capital_changes')
+                .select('*')
+                .eq('user_id', user.id)
+                .gte('date', date)
+                .order('date', { ascending: true });
 
+        console.log("Capital Record affected, in Capital Service: ", affectedRecords);
         // Update each affected record
         const updates = affectedRecords?.map(record => ({
             ...record,
@@ -286,23 +302,23 @@ export const capitalService = {
         // Create a new record for this date if it doesn't exist
         if (!affectedRecords?.some(r => r.date === date)) {
             const startingCash = await this.getStartingCapital();
-            
+                
             // Get the latest capital record before this date
             const { data: latestRecord } = await supabase
-                .from('capital_changes')
+                    .from('capital_changes')
                 .select('realized_pnl')
-                .eq('user_id', user.id)
-                .lt('date', date)
-                .order('date', { ascending: false })
-                .limit(1);
-        
+                    .eq('user_id', user.id)
+                    .lt('date', date)
+                    .order('date', { ascending: false })
+                    .limit(1);
+
             const previousRealizedPnL = latestRecord?.[0]?.realized_pnl || 0;
-        
-            await supabase
-                .from('capital_changes')
-                .insert({
-                    user_id: user.id,
-                    date,
+
+                await supabase
+                    .from('capital_changes')
+                    .insert({
+                        user_id: user.id,
+                        date,
                     capital_amount: startingCash + previousRealizedPnL + pnlToAdd,
                     realized_pnl: previousRealizedPnL + pnlToAdd,
                     updated_at: new Date().toISOString()

@@ -131,9 +131,7 @@ export interface Trade {
     risk_reward_ratio?: number;
   
     // Additional Metrics
-    r_target_2?: number;
-    r_target_3?: number;
-    r_target_5?: number;  // 5R target price
+    r_target_5?: number;
     pnl?: number;
     r_multiple?: number;
     commission?: number;
@@ -180,5 +178,5 @@ export interface WatchlistTrade {
     notes?: string;
     created_at: string;
     status: string;
-    r_target_2?: number;
+    r_target_5?: number;
 }

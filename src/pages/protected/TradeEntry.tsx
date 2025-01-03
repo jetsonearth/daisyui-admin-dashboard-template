@@ -142,12 +142,8 @@ const SystemAccordion = ({
                                 <div className="text-base-content mb-1">Targets</div>
                                 <div className="grid grid-cols-2 gap-4">
                                     <div>
-                                        <div className="text-base-content/60 text-sm">2R</div>
-                                        <div className="font-bold text-xl text-emerald-400">{formatCurrency(metrics.target2R)}</div>
-                                    </div>
-                                    <div>
-                                        <div className="text-base-content/60 text-sm">3R</div>
-                                        <div className="font-bold text-xl text-emerald-400">{formatCurrency(metrics.target3R)}</div>
+                                        <div className="text-base-content/60 text-sm">5R</div>
+                                        <div className="font-bold text-xl text-emerald-400">{formatCurrency(metrics.r_target_5)}</div>
                                     </div>
                                 </div>
                             </div>
@@ -222,8 +218,7 @@ interface TieredRiskPositionMetrics {
     openRisk: number;
     initialRiskAmount: number;
     positionSize: number;
-    target2R: number;
-    target3R: number;
+    r_target_5: number;
     portfolioWeight: number;
     dollarExposure: number;
 }
@@ -233,8 +228,7 @@ interface SingleRiskPositionMetrics {
     openRisk: number;
     initialRiskAmount: number;
     positionSize: number;
-    target2R: number;
-    target3R: number;
+    r_target_5: number;
     portfolioWeight: number;
     dollarExposure: number;
 }
@@ -485,8 +479,7 @@ const TradePlanner: React.FC = () => {
             openRisk: 0,
             initialRiskAmount: 0,
             positionSize: 0,
-            target2R: 0,
-            target3R: 0,
+            r_target_5: 0,
             portfolioWeight: 0,
             dollarExposure: 0,
         },
@@ -495,8 +488,7 @@ const TradePlanner: React.FC = () => {
             openRisk: 0,
             initialRiskAmount: 0,
             positionSize: 0,
-            target2R: 0,
-            target3R: 0,
+            r_target_5: 0,
             portfolioWeight: 0,
             dollarExposure: 0,
         },
@@ -663,16 +655,14 @@ const TradePlanner: React.FC = () => {
         const tieredPositionSize = Math.max(1, Math.floor(initialRiskAmount / tieredRiskPerShare));
         const tieredDollarExposure = tieredPositionSize * entryPrice;
         const tieredPortfolioWeight = tieredDollarExposure / currentCapital * 100;
-        const tieredTarget2R = entryPrice * (1 + 2 * (tieredOpenRisk / 100));
-        const tieredTarget3R = entryPrice * (1 + 3 * (tieredOpenRisk / 100));
+        const tieredTarget5R = entryPrice + (5 * (entryPrice - fullStopPrice));
 
         // Single system calculations
         const singleRiskPerShare = entryPrice * (singleOpenRisk / 100);
         const singlePositionSize = Math.max(1, Math.floor(initialRiskAmount / singleRiskPerShare));
         const singleDollarExposure = singlePositionSize * entryPrice;
         const singlePortfolioWeight = singleDollarExposure / currentCapital * 100;
-        const singleTarget2R = entryPrice * (1 + 2 * (singleOpenRisk / 100));
-        const singleTarget3R = entryPrice * (1 + 3 * (singleOpenRisk / 100));
+        const singleTarget5R = entryPrice + (5 * (entryPrice - fullStopPrice));
 
         const hsmFomoRatio = calculateHSMFomoRatio(entryPrice, lowOfDay, atr);
 
@@ -684,8 +674,7 @@ const TradePlanner: React.FC = () => {
                 openRisk: tieredOpenRisk,
                 initialRiskAmount,
                 positionSize: tieredPositionSize,
-                target2R: tieredTarget2R,
-                target3R: tieredTarget3R,
+                r_target_5: tieredTarget5R,
                 portfolioWeight: tieredPortfolioWeight,
                 dollarExposure: tieredDollarExposure
             },
@@ -694,8 +683,7 @@ const TradePlanner: React.FC = () => {
                 openRisk: singleOpenRisk,
                 initialRiskAmount,
                 positionSize: singlePositionSize,
-                target2R: singleTarget2R,
-                target3R: singleTarget3R,
+                r_target_5: singleTarget5R,
                 portfolioWeight: singlePortfolioWeight,
                 dollarExposure: singleDollarExposure
             },
@@ -816,8 +804,8 @@ const TradePlanner: React.FC = () => {
                 entry_datetime: new Date().toISOString(),
                 unrealized_pnl: 0,
                 unrealized_pnl_percentage: 0,
-                r_target_2: metrics.target2R,
-                r_target_3: metrics.target3R,
+                risk_per_share: Math.abs(Number(inputs.entryPrice) - Number(metrics.fullStopPrice)),
+                r_target_5: metrics.r_target_5,
                 risk_reward_ratio: 0,
                 initial_risk_amount: metrics.initialRiskAmount,
                 notes: inputs.notes ? [inputs.notes] : undefined, // Only add notes array if there are notes

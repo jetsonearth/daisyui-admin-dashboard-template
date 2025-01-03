@@ -5,12 +5,12 @@ function PriceLadder({
     fullStop = 0, 
     stop33 = 0, 
     stop66 = 0, 
-    target2R = 0,
-    target3R = 0,
+    r_target_5 = 0,
+    direction = 'LONG',
     showLegend = true
 }) {
     // Calculate the range to show
-    const priceRange = Math.max(target3R - fullStop, 0.01) // Prevent zero or negative range
+    const priceRange = Math.max(r_target_5 - fullStop, 0.01) // Prevent zero or negative range
     const numSteps = 20 // Number of price levels to show
     const stepSize = priceRange / numSteps
 
@@ -101,26 +101,14 @@ function PriceLadder({
                     <div className="flex-1 border-t border-blue-500"></div>
                 </div>
 
-                {/* 2R Target */}
+                {/* 5R Target */}
                 <div 
-                    className="absolute left-0 right-0 h-6 -ml-2 flex items-center"
-                    style={{ bottom: `${getRelativePosition(target2R)}%` }}
+                    className="absolute left-0 w-full text-emerald-400 text-sm"
+                    style={{ bottom: `${getRelativePosition(r_target_5)}%` }}
                 >
-                    <div className="bg-green-500 text-white text-sm px-2 py-1 rounded">
-                        2R ${formatPrice(target2R)}
+                    <div className="relative -left-24">
+                        5R ${formatPrice(r_target_5)}
                     </div>
-                    <div className="flex-1 border-t border-green-500 border-dashed"></div>
-                </div>
-
-                {/* 3R Target */}
-                <div 
-                    className="absolute left-0 right-0 h-6 -ml-2 flex items-center"
-                    style={{ bottom: `${getRelativePosition(target3R)}%` }}
-                >
-                    <div className="bg-green-600 text-white text-sm px-2 py-1 rounded">
-                        3R ${formatPrice(target3R)}
-                    </div>
-                    <div className="flex-1 border-t border-green-600 border-dashed"></div>
                 </div>
             </div>
 

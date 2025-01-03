@@ -5,9 +5,9 @@ const StopLossVisualizer = ({
     stop33, 
     stop66, 
     fullStop,
-    target2R,
-    target3R,
-    direction = 'LONG'
+    r_target_5,
+    direction = 'LONG',
+    showLegend = true
 }) => {
     // Guard against invalid inputs
     if (!currentPrice || currentPrice <= 0) return null
@@ -17,13 +17,12 @@ const StopLossVisualizer = ({
     const safeStop33 = Math.max(0.01, parseFloat(stop33) || 0)
     const safeStop66 = Math.max(0.01, parseFloat(stop66) || 0)
     const safeFullStop = Math.max(0.01, parseFloat(fullStop) || 0)
-    const safeTarget2R = Math.max(safeCurrentPrice, parseFloat(target2R) || 0)
-    const safeTarget3R = Math.max(safeTarget2R, parseFloat(target3R) || 0)
+    const safeTarget5R = Math.max(safeCurrentPrice, parseFloat(r_target_5) || 0)
     
     // Calculate price range for visualization
     const priceRange = direction === 'LONG' 
-        ? Math.max(safeTarget3R - safeFullStop, safeCurrentPrice - safeFullStop, 0.01) 
-        : Math.max(safeFullStop - safeTarget3R, safeFullStop - safeCurrentPrice, 0.01)
+        ? Math.max(safeTarget5R - safeFullStop, safeCurrentPrice - safeFullStop, 0.01) 
+        : Math.max(safeFullStop - safeTarget5R, safeFullStop - safeCurrentPrice, 0.01)
     
     // Calculate percentages for positioning
     const getPosition = (price) => {
@@ -37,8 +36,7 @@ const StopLossVisualizer = ({
     const currentPos = getPosition(safeCurrentPrice)
     const stop33Pos = getPosition(safeStop33)
     const stop66Pos = getPosition(safeStop66)
-    const target2RPos = getPosition(safeTarget2R)
-    const target3RPos = getPosition(safeTarget3R)
+    const target5RPos = getPosition(safeTarget5R)
 
     return (
         <div className="w-full p-4">
@@ -73,14 +71,9 @@ const StopLossVisualizer = ({
                         <div className="absolute -top-6 -left-10 text-xs text-blue-500">${safeCurrentPrice.toFixed(2)}</div>
                     </div>
 
-                    {/* Target 2R */}
-                    <div className="absolute top-0 bottom-0 border-l-2 border-green-500" style={{ left: `${target2RPos}%` }}>
-                        <div className="absolute -top-6 -left-10 text-xs text-green-500">${safeTarget2R.toFixed(2)}</div>
-                    </div>
-
-                    {/* Target 3R */}
-                    <div className="absolute top-0 bottom-0 border-l-2 border-emerald-500" style={{ left: `${target3RPos}%` }}>
-                        <div className="absolute -top-6 -left-10 text-xs text-emerald-500">${safeTarget3R.toFixed(2)}</div>
+                    {/* 5R Target */}
+                    <div className="absolute top-0 bottom-0 border-l-2 border-emerald-500" style={{ left: `${target5RPos}%` }}>
+                        <div className="absolute -top-6 -left-10 text-xs text-emerald-500">${safeTarget5R.toFixed(2)}</div>
                     </div>
                 </div>
 
@@ -90,8 +83,7 @@ const StopLossVisualizer = ({
                     <span>33% Stop</span>
                     <span>66% Stop</span>
                     <span>Current</span>
-                    <span>2R Target</span>
-                    <span>3R Target</span>
+                    <span>5R Target</span>
                 </div>
             </div>
         </div>

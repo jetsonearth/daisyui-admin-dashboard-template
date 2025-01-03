@@ -73,8 +73,7 @@ export const TradeSchema = {
     stop_loss_price: 'decimal', // 100% stop loss
     stop_loss_33_percent: 'decimal',
     stop_loss_66_percent: 'decimal',
-    r_target_2: 'decimal', // 2R target
-    r_target_3: 'decimal', // 3R target
+    r_target_5: 'decimal', // 5R target
     
     // Risk and Performance Metrics
     risk_reward_ratio: 'decimal',
@@ -135,8 +134,7 @@ export const SAMPLE_TRADES = [
         stop_loss_price: 145.00,
         stop_loss_33_percent: 146.00,
         stop_loss_66_percent: 147.50,
-        r_target_2: 165.00,
-        r_target_3: 180.00,
+        r_target_5: 180.00,
         risk_reward_ratio: 3.5,
         risk_amount: 2.5,
         open_risk: 2.5,
@@ -178,8 +176,7 @@ export const SAMPLE_TRADES = [
         stop_loss_price: 450.00,
         stop_loss_33_percent: 455.00,
         stop_loss_66_percent: 460.00,
-        r_target_2: 505.00,
-        r_target_3: 545.00,
+        r_target_5: 545.00,
         risk_reward_ratio: 3.2,
         risk_amount: 3.0,
         open_risk: 3.0,

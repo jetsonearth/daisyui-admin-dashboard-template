@@ -151,8 +151,8 @@ const TradePlansDrawer: React.FC<TradePlansDrawerProps> = ({
                                                     <div className="font-semibold text-rose-400">${trade.initial_risk_amount?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                                                 </div>
                                                 <div className="bg-emerald-400/10 p-3 rounded-lg">
-                                                    <div className="text-base-content/60 text-sm mb-1">2R Target</div>
-                                                    <div className="font-semibold text-emerald-400">${trade.r_target_2?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
+                                                    <div className="text-base-content/60 text-sm mb-1">5R Target</div>
+                                                    <div className="font-semibold text-emerald-400">${trade.r_target_5?.toLocaleString(undefined, { minimumFractionDigits: 2, maximumFractionDigits: 2 })}</div>
                                                 </div>
                                             </div>
 

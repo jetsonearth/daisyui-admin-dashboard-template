@@ -266,16 +266,16 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     const stopLossPrice = existingTrade?.stop_loss_price || 0;
     const totalShares = existingTrade?.total_shares || 0;
 
-    console.log('Initializing metrics with existing trade:', {
-        existingTrade,
-        mae: existingTrade?.mae_price,
-        mfe: existingTrade?.mfe_price,
-        efficiency: {
-            entry: existingTrade?.entry_efficiency,
-            exit: existingTrade?.exit_efficiency,
-            total: existingTrade?.total_efficiency
-        }
-    });
+    // console.log('Initializing metrics with existing trade:', {
+    //     existingTrade,
+    //     mae: existingTrade?.mae_price,
+    //     mfe: existingTrade?.mfe_price,
+    //     efficiency: {
+    //         entry: existingTrade?.entry_efficiency,
+    //         exit: existingTrade?.exit_efficiency,
+    //         total: existingTrade?.total_efficiency
+    //     }
+    // });
 
     // Calculate risk per share based on entry and stop loss only
     const riskPerShare = actualEntryPrice && stopLossPrice ?
@@ -404,10 +404,10 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         }
     }, [existingTrade]);
 
-    useEffect(() => {
-        console.log('Initial Metrics State:', metrics);
-        console.log('Existing Trade:', existingTrade);
-    }, []);
+    // useEffect(() => {
+    //     console.log('Initial Metrics State:', metrics);
+    //     console.log('Existing Trade:', existingTrade);
+    // }, []);
 
     // UI state
     const [notes, setNotes] = useState(existingTrade?.notes || '');
@@ -822,12 +822,14 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 user_id: user.id,
                 created_at: new Date().toISOString(),
                 entry_datetime: tradeDetails.actions[0].date.toISOString(),
-                exit_datetime: exitPrice ? tradeDetails.actions[tradeDetails.actions.length - 1].date.toISOString() : null,
+                exit_datetime: tradeDetails.actions[tradeDetails.actions.length - 1].date.toISOString(),
                 entry_price: avgCost,
                 total_shares: totalShares,
                 total_cost: avgCost * totalShares,
                 remaining_shares: remainingShares,
+                trimmed_percentage: trimmedPercentage,
                 status: remainingShares > 0 ? TRADE_STATUS.OPEN : TRADE_STATUS.CLOSED,
+                risk_per_share: Math.abs(entryPrice - parseFloat(tradeDetails.stopLossPrice)),
 
                 // Calculate holding period in days
                 holding_period: exitPrice ?
@@ -980,6 +982,12 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 }
                 result = data;
                 toast.success('Trade added successfully!');
+            }
+
+            // Handle capital changes for historical trades
+            if (result[0].status === TRADE_STATUS.CLOSED) {
+                console.log('Handling capital changes for closed trade:', result[0]);
+                await capitalService.handleRealizedPnL(result[0]);
             }
 
             // And for the metrics update when trade is closed:
@@ -1608,9 +1616,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                             />
                                                         </div>
                                                     </div>
-
-
-
                                                 </div>
 
                                                 {/* Risk & Profit Metrics */}

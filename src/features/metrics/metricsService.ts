@@ -242,6 +242,7 @@ export class MetricsService {
         try {
             if (!trade.action_prices || !trade.action_prices.length || !trade.stop_loss_price || !trade.total_shares) {
                 console.log('Missing required fields for RRR calculation:', {
+                    trade,
                     ticker: trade.ticker,
                     action_prices: trade.action_prices,
                     stop_loss_price: trade.stop_loss_price,
@@ -687,9 +688,15 @@ export class MetricsService {
             const recentTrades = activeTrades.filter(trade => 
                 dayjs(trade.entry_datetime).isAfter(dayjs().subtract(7, 'days')));
             
-            const ner = recentTrades.reduce((sum, trade) => 
-                sum + (trade.initial_position_risk ?? 0), 0);
-            
+            const ner = recentTrades.reduce((sum, trade) => {
+                // Calculate risk_per_share if not available
+                const riskPerShare = trade.risk_per_share ?? 
+                    Math.abs(trade.entry_price - trade.stop_loss_price);
+                const riskAmount = riskPerShare * trade.remaining_shares;
+                const riskPercentage = (riskAmount / currentCapital) * 100;
+                return sum + riskPercentage;
+            }, 0);
+
             const nep = recentTrades.reduce((sum, trade) => {
                 const unrealizedPnL = trade.unrealized_pnl ?? 0;
                 return sum + (unrealizedPnL / currentCapital * 100);
@@ -742,46 +749,46 @@ export class MetricsService {
     }
 
     ///////// Compute using Closed Trades Only ////////
-    public async calculatePortfolioMetrics(
-        trades: Trade[] | null = null, 
-        startingCapital: number | null = null
-    ): Promise<PortfolioMetrics> {
-        try {
-            // 1. Get and validate trades
-            const validatedTrades = this.validateTrades(trades || await this.fetchTrades());
+    // public async calculatePortfolioMetrics(
+    //     trades: Trade[] | null = null, 
+    //     startingCapital: number | null = null
+    // ): Promise<PortfolioMetrics> {
+    //     try {
+    //         // 1. Get and validate trades
+    //         const validatedTrades = this.validateTrades(trades || await this.fetchTrades());
             
-            // 2. Get starting capital (could be moved to app initialization)
-            const actualStartingCapital = startingCapital ?? 
-                (await userSettingsService.getUserSettings()).starting_cash ?? 
-                25000;
+    //         // 2. Get starting capital (could be moved to app initialization)
+    //         const actualStartingCapital = startingCapital ?? 
+    //             (await userSettingsService.getUserSettings()).starting_cash ?? 
+    //             25000;
     
-            // 3. Calculate current portfolio state
-            const currentCapital = await capitalService.calculateCurrentCapital();
+    //         // 3. Calculate current portfolio state
+    //         const currentCapital = await capitalService.calculateCurrentCapital();
 
-            // 4. Calculate actual metrics
-            const performanceMetrics = this.calculateTradePerformanceMetrics(validatedTrades);
+    //         // 4. Calculate actual metrics
+    //         const performanceMetrics = this.calculateTradePerformanceMetrics(validatedTrades);
 
-            const exposureMetrics = await this.calculateExposureMetrics(
-                validatedTrades, 
-                currentCapital
-            );
+    //         const exposureMetrics = await this.calculateExposureMetrics(
+    //             validatedTrades, 
+    //             currentCapital
+    //         );
     
-            return {
-                startingCapital: actualStartingCapital,
-                currentCapital,
-                performanceMetrics,
-                exposureMetrics,
-                streakMetrics: {
-                    currentStreak: performanceMetrics.currentStreak,
-                    longestWinStreak: performanceMetrics.longestWinStreak,
-                    longestLossStreak: performanceMetrics.longestLossStreak
-                }
-            };
-        } catch (error) {
-            log('error', 'Portfolio metrics calculation failed', { error });
-            throw error;
-        }
-    }
+    //         return {
+    //             startingCapital: actualStartingCapital,
+    //             currentCapital,
+    //             performanceMetrics,
+    //             exposureMetrics,
+    //             streakMetrics: {
+    //                 currentStreak: performanceMetrics.currentStreak,
+    //                 longestWinStreak: performanceMetrics.longestWinStreak,
+    //                 longestLossStreak: performanceMetrics.longestLossStreak
+    //             }
+    //         };
+    //     } catch (error) {
+    //         log('error', 'Portfolio metrics calculation failed', { error });
+    //         throw error;
+    //     }
+    // }
 
     private async getTradesForDate(userId: string, date: string): Promise<Trade[]> {
         try {
@@ -887,49 +894,49 @@ export class MetricsService {
         }
     }
 
-    public async calculateMaxDrawdownAndRunup(trades: Trade[]): Promise<{maxDrawdown: number, maxRunup: number}> {
-        try {
-            // Get capital changes data
-            const { data: capitalChanges } = await supabase
-                .from('capital_changes')
-                .select('*')
-                .order('date', { ascending: true });
+    // public async calculateMaxDrawdownAndRunup(trades: Trade[]): Promise<{maxDrawdown: number, maxRunup: number}> {
+    //     try {
+    //         // Get capital changes data
+    //         const { data: capitalChanges } = await supabase
+    //             .from('capital_changes')
+    //             .select('*')
+    //             .order('date', { ascending: true });
     
-            if (!capitalChanges || capitalChanges.length === 0) {
-                return { maxDrawdown: 0, maxRunup: 0 };
-            }
+    //         if (!capitalChanges || capitalChanges.length === 0) {
+    //             return { maxDrawdown: 0, maxRunup: 0 };
+    //         }
     
-            let highWaterMark = -Infinity;
-            let maxDrawdown = 0;
-            let maxRunup = 0;
-            let lastValue: number | null = null; // Explicitly define the type
+    //         let highWaterMark = -Infinity;
+    //         let maxDrawdown = 0;
+    //         let maxRunup = 0;
+    //         let lastValue: number | null = null; // Explicitly define the type
     
-            capitalChanges.forEach(change => {
-                const metadata = JSON.parse(change.metadata);
-                const totalValue = change.capital_amount;
-                const dayHigh = metadata.day_high || totalValue;
-                const dayLow = metadata.day_low || totalValue;
+    //         capitalChanges.forEach(change => {
+    //             const metadata = JSON.parse(change.metadata);
+    //             const totalValue = change.capital_amount;
+    //             const dayHigh = metadata.day_high || totalValue;
+    //             const dayLow = metadata.day_low || totalValue;
     
-                if (dayHigh > highWaterMark) {
-                    highWaterMark = dayHigh;
-                    if (lastValue !== null) {
-                        const runup = ((dayHigh - lastValue) / lastValue) * 100;
-                        maxRunup = Math.max(maxRunup, runup);
-                    }
-                }
+    //             if (dayHigh > highWaterMark) {
+    //                 highWaterMark = dayHigh;
+    //                 if (lastValue !== null) {
+    //                     const runup = ((dayHigh - lastValue) / lastValue) * 100;
+    //                     maxRunup = Math.max(maxRunup, runup);
+    //                 }
+    //             }
     
-                const drawdown = ((highWaterMark - dayLow) / highWaterMark) * 100;
-                maxDrawdown = Math.max(maxDrawdown, drawdown);
+    //             const drawdown = ((highWaterMark - dayLow) / highWaterMark) * 100;
+    //             maxDrawdown = Math.max(maxDrawdown, drawdown);
     
-                lastValue = totalValue; // Use EOD value for next day's comparison
-            });
+    //             lastValue = totalValue; // Use EOD value for next day's comparison
+    //         });
     
-            return { maxDrawdown, maxRunup };
-        } catch (error) {
-            log('error', 'Error calculating max drawdown and runup:', error);
-            return { maxDrawdown: 0, maxRunup: 0 };
-        }
-    }
+    //         return { maxDrawdown, maxRunup };
+    //     } catch (error) {
+    //         log('error', 'Error calculating max drawdown and runup:', error);
+    //         return { maxDrawdown: 0, maxRunup: 0 };
+    //     }
+    // }
 
     async updateTradesWithDetailedMetrics(quotes: Record<string, Quote>, trades: Trade[]): Promise<Trade[]> {
         log('info', '[MetricsService] Updating trades with detailed metrics');
