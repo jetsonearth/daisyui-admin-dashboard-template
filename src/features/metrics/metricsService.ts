@@ -240,19 +240,19 @@ export class MetricsService {
 
     public calculateRiskRewardRatio(trade: Trade): number {
         try {
-            if (!trade.action_prices || !trade.action_prices.length || !trade.stop_loss_price || !trade.total_shares) {
-                console.log('Missing required fields for RRR calculation:', {
-                    trade,
-                    ticker: trade.ticker,
-                    action_prices: trade.action_prices,
-                    stop_loss_price: trade.stop_loss_price,
-                    total_shares: trade.total_shares
-                });
-                return 0;
-            }
+            // if (!trade.action_prices || !trade.action_prices.length || !trade.stop_loss_price || !trade.total_shares) {
+            //     // console.log('Missing required fields for RRR calculation:', {
+            //     //     trade,
+            //     //     ticker: trade.ticker,
+            //     //     action_prices: trade.action_prices,
+            //     //     stop_loss_price: trade.stop_loss_price,
+            //     //     total_shares: trade.total_shares
+            //     // });
+            //     // return 0;
+            // }
 
             // Get opening price from first action price
-            const openingPrice = trade.action_prices[0];
+            const openingPrice = trade.action_prices![0];
 
             // Calculate risk per share as difference between opening price and stop loss
             const riskPerShare = Math.abs(openingPrice - trade.stop_loss_price);
@@ -263,15 +263,15 @@ export class MetricsService {
             // For closed trades, use realized PnL
             if (trade.status === TRADE_STATUS.CLOSED) {
                 const rrr = trade.realized_pnl / totalRisk;
-                console.log('RRR Calculation (Closed Trade):', {
-                    ticker: trade.ticker,
-                    opening_price: openingPrice,
-                    stop_loss_price: trade.stop_loss_price,
-                    risk_per_share: riskPerShare,
-                    total_risk: totalRisk,
-                    realized_pnl: trade.realized_pnl,
-                    rrr
-                });
+                // console.log('RRR Calculation (Closed Trade):', {
+                //     ticker: trade.ticker,
+                //     opening_price: openingPrice,
+                //     stop_loss_price: trade.stop_loss_price,
+                //     risk_per_share: riskPerShare,
+                //     total_risk: totalRisk,
+                //     realized_pnl: trade.realized_pnl,
+                //     rrr
+                // });
                 return rrr;
             }
 
@@ -279,17 +279,17 @@ export class MetricsService {
             const totalPnL = (trade.realized_pnl || 0) + (trade.unrealized_pnl || 0);
             const rrr = totalPnL / totalRisk;
             
-            console.log('RRR Calculation (Open Trade):', {
-                ticker: trade.ticker,
-                opening_price: openingPrice,
-                stop_loss_price: trade.stop_loss_price,
-                risk_per_share: riskPerShare,
-                total_risk: totalRisk,
-                realized_pnl: trade.realized_pnl,
-                unrealized_pnl: trade.unrealized_pnl,
-                total_pnl: totalPnL,
-                rrr
-            });
+            // console.log('RRR Calculation (Open Trade):', {
+            //     ticker: trade.ticker,
+            //     opening_price: openingPrice,
+            //     stop_loss_price: trade.stop_loss_price,
+            //     risk_per_share: riskPerShare,
+            //     total_risk: totalRisk,
+            //     realized_pnl: trade.realized_pnl,
+            //     unrealized_pnl: trade.unrealized_pnl,
+            //     total_pnl: totalPnL,
+            //     rrr
+            // });
             
             return rrr;
         } catch (error) {

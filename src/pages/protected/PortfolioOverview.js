@@ -49,6 +49,7 @@ function PortfolioOverview() {
     const [capitalHistory, setCapitalHistory] = useState([])
     const [isTradeModalOpen, setIsTradeModalOpen] = useState(false)
     const [selectedDayTrades, setSelectedDayTrades] = useState([])
+    const [allTradesForCalendar, setAllTradesForCalendar] = useState([]);
     const [capitalComposition, setCapitalComposition] = useState({
         startingCapital: 0,
         realizedPnL: 0,
@@ -60,6 +61,10 @@ function PortfolioOverview() {
     const compositionChartInstance = useRef(null);
     const winRateChartRef = useRef(null);
     const winRateChartInstance = useRef(null);
+
+    // Trade cache management
+    const [memoryTradeCache, setMemoryTradeCache] = useState({});
+    const [loadingTradeId, setLoadingTradeId] = useState(null);
 
     const [compositionChartOptions] = useState({
         chart: {
@@ -181,113 +186,209 @@ function PortfolioOverview() {
         avgLossR: 0
     });
 
-    const handleCalendarDateClick = (date, trades) => {
-        console.log('Calendar date clicked:', date, trades);
-        setSelectedDayTrades(trades);
-        setIsTradeModalOpen(true);
+    const handleCalendarDateClick = (date) => {
+        // Filter trades for the clicked date
+        const tradesForDate = allTradesForCalendar.filter(trade => 
+            dayjs(trade.entry_datetime).format('YYYY-MM-DD') === dayjs(date).format('YYYY-MM-DD')
+        );
+        
+        if (tradesForDate.length > 0) {
+            setSelectedDayTrades(tradesForDate);
+            setIsTradeModalOpen(true);
+        }
+    };
+
+    // Function to get trade from localStorage cache
+    const getTradeCache = (tradeId) => {
+        try {
+            const cachedTrade = localStorage.getItem(`trade_${tradeId}`);
+            if (cachedTrade) {
+                return JSON.parse(cachedTrade);
+            }
+        } catch (error) {
+            console.error('Error reading from trade cache:', error);
+        }
+        return null;
+    };
+
+    // Function to set trade in localStorage cache
+    const setTradeCache = (tradeId, trade) => {
+        try {
+            localStorage.setItem(`trade_${tradeId}`, JSON.stringify(trade));
+        } catch (error) {
+            console.error('Error setting trade cache:', error);
+        }
+    };
+
+    const fetchTradeDetails = async (tradeId) => {
+        setLoadingTradeId(tradeId);
+
+        // Check memory cache first
+        if (memoryTradeCache[tradeId]) {
+            console.log('Retrieved trade from memory cache:', tradeId);
+            setSelectedTrade(memoryTradeCache[tradeId]);
+            setLoadingTradeId(null);
+            return;
+        }
+
+        // Check localStorage cache
+        const cachedTrade = getTradeCache(tradeId);
+        if (cachedTrade) {
+            console.log('Retrieved trade from localStorage cache:', tradeId);
+            setMemoryTradeCache(prev => ({
+                ...prev,
+                [tradeId]: cachedTrade
+            }));
+            setSelectedTrade(cachedTrade);
+            setLoadingTradeId(null);
+            return;
+        }
+
+        try {
+            const { data: trade, error } = await supabase
+                .from('trades')
+                .select(`
+                    *,
+                    action_types,
+                    action_datetimes,
+                    action_prices,
+                    action_shares,
+                    notes,
+                    mistakes,
+                    mae_price,
+                    mae_r,
+                    mae_dollars,
+                    mfe_price,
+                    mfe_r,
+                    mfe_dollars,
+                    entry_efficiency,
+                    exit_efficiency,
+                    total_efficiency,
+                    etd_dollars,
+                    etd_r,
+                    rdt_dollars,
+                    rdt_r,
+                    rds_dollars,
+                    rds_r,
+                    realized_pnl,
+                    realized_pnl_percentage,
+                    risk_reward_ratio,
+                    r_target_5
+                `)
+                .eq('id', tradeId)
+                .single();
+
+            if (error) {
+                console.error('Error fetching trade details:', error);
+                toast.error('Failed to fetch trade details');
+                setLoadingTradeId(null);
+                return;
+            }
+
+            // Update both memory cache and localStorage
+            setMemoryTradeCache(prev => ({
+                ...prev,
+                [tradeId]: trade
+            }));
+            setTradeCache(tradeId, trade);
+
+            console.log('Fetched trade details:', trade);
+            setSelectedTrade(trade);
+        } catch (error) {
+            console.error('Error fetching trade details:', error);
+            toast.error('Failed to fetch trade details');
+        } finally {
+            setLoadingTradeId(null);
+        }
     };
 
     const handleTradeClick = useCallback(
         debounce(async (trade) => {
-            // Check cache
-            const cachedTrade = tradeDetails[trade.id];
-            
-            // If we have cached data and it's less than 5 minutes old, use it
-            const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
-            if (cachedTrade?.data && Date.now() - cachedTrade.lastUpdated < CACHE_TTL) {
-                setSelectedTrade(cachedTrade.data);
+            setLoadingTradeId(trade.id);
+
+            // Check memory cache first
+            if (memoryTradeCache[trade.id]) {
+                console.log('Retrieved trade from memory cache:', trade.id);
+                setSelectedTrade(memoryTradeCache[trade.id]);
+                setLoadingTradeId(null);
+                setIsTradeModalOpen(true);
+                return;
+            }
+
+            // Check localStorage cache
+            const cachedTrade = getTradeCache(trade.id);
+            if (cachedTrade) {
+                console.log('Retrieved trade from localStorage cache:', trade.id);
+                setMemoryTradeCache(prev => ({
+                    ...prev,
+                    [trade.id]: cachedTrade
+                }));
+                setSelectedTrade(cachedTrade);
+                setLoadingTradeId(null);
                 setIsTradeModalOpen(true);
                 return;
             }
 
             try {
-                const resultAction = await dispatch(fetchTradeDetails(trade.id));
-                if (fetchTradeDetails.fulfilled.match(resultAction)) {
-                    setSelectedTrade(resultAction.payload);
-                    setIsTradeModalOpen(true);
-                } else if (fetchTradeDetails.rejected.match(resultAction)) {
-                    toast.error('Failed to load trade details. Please try again.');
+                const { data: trade, error } = await supabase
+                    .from('trades')
+                    .select(`
+                        *,
+                        action_types,
+                        action_datetimes,
+                        action_prices,
+                        action_shares,
+                        notes,
+                        mistakes,
+                        mae_price,
+                        mae_r,
+                        mae_dollars,
+                        mfe_price,
+                        mfe_r,
+                        mfe_dollars,
+                        entry_efficiency,
+                        exit_efficiency,
+                        total_efficiency,
+                        etd_dollars,
+                        etd_r,
+                        rdt_dollars,
+                        rdt_r,
+                        rds_dollars,
+                        rds_r,
+                        realized_pnl,
+                        realized_pnl_percentage,
+                        risk_reward_ratio,
+                        r_target_5
+                    `)
+                    .eq('id', trade.id)
+                    .single();
+
+                if (error) {
+                    console.error('Error fetching trade details:', error);
+                    toast.error('Failed to fetch trade details');
+                    setLoadingTradeId(null);
+                    return;
                 }
+
+                // Update both memory cache and localStorage
+                setMemoryTradeCache(prev => ({
+                    ...prev,
+                    [trade.id]: trade
+                }));
+                setTradeCache(trade.id, trade);
+
+                console.log('Fetched trade details:', trade);
+                setSelectedTrade(trade);
+                setIsTradeModalOpen(true);
             } catch (error) {
                 console.error('Error fetching trade details:', error);
-                toast.error('Failed to load trade details. Please try again.');
+                toast.error('Failed to fetch trade details');
+            } finally {
+                setLoadingTradeId(null);
             }
         }, 300),
-        [dispatch, tradeDetails]
+        []
     );
-
-    // Fetch trades
-    const fetchTrades = useCallback(async () => {
-        setLoading(true)
-        try {
-            const { data: { user }, error: userError } = await supabase.auth.getUser()
-
-            if (userError || !user) {
-                console.error('Authentication error:', userError)
-                toast.error('Authentication required')
-                return
-            }
-
-            console.log('Authenticated User:', user.id)
-
-            const { data, error } = await supabase
-                .from('trades')
-                .select(`
-                    id,
-                    ticker,
-                    entry_price,
-                    remaining_shares,
-                    status,
-                    direction,
-                    stop_loss_price,
-                    initial_risk_amount,
-                    unrealized_pnl,
-                    realized_pnl,
-                    entry_datetime,
-                    total_shares,
-                    strategy,
-                    trimmed_percentage,
-                    action_prices
-                `)
-                .eq('user_id', user.id)
-                .order('entry_datetime', { ascending: false });
-
-            if (error) {
-                console.error('Error fetching trades:', error)
-                toast.error('Failed to fetch trades')
-                return
-            }
-
-            console.log('Trades Fetched:', {
-                count: data.length,
-                trades: data.map(trade => ({
-                    id: trade.id,
-                    ticker: trade.ticker,
-                    status: trade.status,
-                    shares_remaining: trade.remaining_shares,
-                    entry_date: dayjs(trade.entry_datetime).format('YYYY-MM-DD'),
-                    full_entry_datetime: trade.entry_datetime
-                }))
-            });
-
-            if (data.length === 0) {
-                toast.info('No trades found')
-            }
-
-            const active = data.filter(trade => trade.status === 'Open')
-            setActiveTrades(active)
-            setTrades(data || [])
-        } catch (error) {
-            console.error('Unexpected error fetching trades:', error)
-            toast.error('Unexpected error occurred')
-        } finally {
-            setLoading(false)
-        }
-    }, [])
-
-    useEffect(() => {
-        fetchTrades()
-    }, [fetchTrades])
 
     const safeToFixed = (number, decimals = 2) => {
         if (number === undefined || number === null) return '0.00';
@@ -312,6 +413,35 @@ function PortfolioOverview() {
             </div>
         );
     };
+
+    useEffect(() => {
+        const fetchAllTrades = async () => {
+            try {
+                const { data: { user }, error: userError } = await supabase.auth.getUser();
+                if (userError || !user) {
+                    console.error('Authentication error:', userError);
+                    return;
+                }
+
+                const { data, error } = await supabase
+                    .from('trades')
+                    .select('*')
+                    .eq('user_id', user.id)
+                    .order('entry_datetime', { ascending: false });
+
+                if (error) {
+                    console.error('Error fetching trades:', error);
+                    return;
+                }
+
+                setAllTradesForCalendar(data || []);
+            } catch (error) {
+                console.error('Error fetching trades for calendar:', error);
+            }
+        };
+
+        fetchAllTrades();
+    }, []);
 
     // Initial load and auto-refresh
     useEffect(() => {
@@ -967,7 +1097,6 @@ function PortfolioOverview() {
                                 if (context.dataIndex > 0) {
                                     const change = percentageChanges[context.dataIndex];
                                     const changeText = `${change >= 0 ? '▲' : '▼'} ${Math.abs(change).toFixed(2)}%`;
-                                    const changeColor = change >= 0 ? '#34d399' : '#fb7185'; // emerald-400 : rose-400
                                     lines.push(`${changeText} from previous`);
                                     // lines.push(`color: ${changeColor}`);
                                 }
@@ -1164,187 +1293,81 @@ function PortfolioOverview() {
         };
     }, [capitalComposition]);
 
+    // Fetch trades
+    const fetchTrades = useCallback(async () => {
+        setLoading(true);
+        try {
+            const { data: { user }, error: userError } = await supabase.auth.getUser();
+
+            if (userError || !user) {
+                console.error('Authentication error:', userError);
+                toast.error('Authentication required');
+                return;
+            }
+
+            console.log('Authenticated User:', user.id);
+
+            const { data, error } = await supabase
+                .from('trades')
+                .select(`
+                    id,
+                    ticker,
+                    entry_price,
+                    remaining_shares,
+                    status,
+                    direction,
+                    stop_loss_price,
+                    initial_risk_amount,
+                    unrealized_pnl,
+                    realized_pnl,
+                    entry_datetime,
+                    total_shares,
+                    strategy,
+                    trimmed_percentage,
+                    action_prices
+                `)
+                .eq('user_id', user.id)
+                .order('entry_datetime', { ascending: false });
+
+            if (error) {
+                console.error('Error fetching trades:', error);
+                toast.error('Failed to fetch trades');
+                return;
+            }
+
+            console.log('Trades Fetched:', {
+                count: data.length,
+                trades: data.map(trade => ({
+                    id: trade.id,
+                    ticker: trade.ticker,
+                    status: trade.status,
+                    shares_remaining: trade.remaining_shares,
+                    entry_date: dayjs(trade.entry_datetime).format('YYYY-MM-DD'),
+                    full_entry_datetime: trade.entry_datetime
+                }))
+            });
+
+            if (data.length === 0) {
+                toast.info('No trades found');
+            }
+
+            const active = data.filter(trade => trade.status === 'Open');
+            setActiveTrades(active);
+            setTrades(data || []);
+        } catch (error) {
+            console.error('Unexpected error fetching trades:', error);
+            toast.error('Unexpected error occurred');
+        } finally {
+            setLoading(false);
+        }
+    }, []);
+
+    useEffect(() => {
+        fetchTrades();
+    }, [fetchTrades]);
+
     return (
         <div>
-            {/* {selectedTrade && isTradeModalOpen && (
-                <div className="modal modal-open">
-                    <div className="modal-box w-11/12 max-w-7xl bg-base-200">
-                        <div className="flex justify-between items-center mb-4">
-                            <h3 className="font-bold text-lg">
-                                Trades for {selectedDayTrades[0]?.entry_datetime ?
-                                    dayjs(selectedDayTrades[0].entry_datetime).format('MMMM D, YYYY') :
-                                    'Selected Date'}
-                            </h3>
-                            <button className="btn btn-sm btn-circle btn-ghost" onClick={() => {
-                                setIsTradeModalOpen(false);
-                                // Only clear selectedTrade after modal is closed
-                                setTimeout(() => setSelectedTrade(null), 100);
-                            }}>✕</button>
-                        </div>
-
-                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                            {selectedDayTrades.map((trade) => (
-                                <div key={trade.id}
-                                    className={`card bg-base-100 shadow-xl hover:shadow-primary/10 
-                                              ${trade.realized_pnl > 0 ? 'hover:shadow-emerald-500/10' :
-                                            trade.realized_pnl < 0 ? 'hover:shadow-rose-500/10' : ''}`}>
-                                    <div className="card-body p-6">
-
-                                        <div className="flex justify-between items-start mb-4">
-                                            <div>
-                                                <h2 className="card-title text-2xl">{trade.ticker}</h2>
-                                                <div className="flex gap-2 mt-1">
-                                                    <span className="badge badge-outline">{trade.asset_type}</span>
-                                                    <span className="badge badge-primary">{trade.strategy}</span>
-                                                </div>
-                                            </div>
-                                            <div className="flex flex-col items-end">
-                                                <div className={`badge ${trade.direction === 'LONG' ?
-                                                    'badge-primary' : 'badge-secondary'} mb-2`}>
-                                                    {trade.direction}
-                                                </div>
-                                                <div className={`badge ${trade.status === 'OPEN' ?
-                                                    'badge-success' : 'badge-warning'}`}>
-                                                    {trade.status}
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <div className="grid grid-cols-3 gap-4 mb-4">
-                                            <div className="col-span-1 space-y-2">
-                                                <div>
-                                                    <div className="text-xs opacity-70">Average Cost</div>
-                                                    <div className="font-medium">${trade.entry_price}</div>
-                                                </div>
-
-                                            </div>
-
-                                            <div className="col-span-1 space-y-2">
-                                                <div>
-                                                    <div className="text-xs opacity-70">Entry Date</div>
-                                                    <div className="font-medium">
-                                                        {dayjs(trade.entry_datetime).format('MM/DD/YY HH:mm')}
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            <div className="col-span-1 space-y-2">
-                                                <div>
-                                                    <div className="text-xs opacity-70">Total Cost</div>
-                                                    <div className="font-medium">${trade.total_cost?.toLocaleString()}</div>
-                                                </div>
-                                            </div>                                 
-                                        </div>
-
-
-                                        <div className="grid grid-cols-3 gap-4 mb-4">
-                                            <div className="col-span-1 space-y-2">
-                                                <div>
-                                                    <div className="text-xs opacity-70">Exit Price</div>
-                                                    <div className="font-medium">${trade.exit_price}</div>
-                                                </div>
-
-                                            </div>
-
-                                            <div className="col-span-1 space-y-2">
-                                                <div>
-                                                    <div className="text-xs opacity-70">Exit Date</div>
-                                                    <div className="font-medium">
-                                                        {trade.exit_datetime ? 
-                                                            dayjs(trade.exit_datetime).format('MM/DD/YY HH:mm') : '-'}
-                                                    </div>
-                                                </div>
-                                            </div>
-                                
-                                        </div>
-
-                                        <div className="grid grid-cols-3 gap-4 mb-4">
-                                            <div>
-                                                <div className="text-xs opacity-70">SL Distance</div>
-                                                <div className="font-medium text-rose-400">
-                                                    {trade.open_risk > 0 ? '-' : ''}{trade.open_risk?.toFixed(2)}%
-                                                </div>
-                                            </div>
-                                            <div>
-                                                    <div className="text-xs opacity-70">MAE/MFE</div>
-                                                    <div className="flex gap-2">
-                                                        <span className="text-rose-400">{trade.mae?.toFixed(1)}%</span>
-                                                        <span>/</span>
-                                                        <span className="text-emerald-400">{trade.mfe?.toFixed(1)}%</span>
-                                                    </div>
-                                                </div>
-                                                <div>
-                                                    <div className="text-xs opacity-70">MAE/MFE (R)</div>
-                                                    <div className="flex gap-2">
-                                                        <span className="text-rose-400">{trade.mae_r?.toFixed(2)}R</span>
-                                                        <span>/</span>
-                                                        <span className="text-emerald-400">{trade.mfe_r?.toFixed(2)}R</span>
-                                                    </div>
-                                                </div>
-                                        </div>
-
-                                        <div className="grid grid-cols-3 gap-4 mt-4 pt-4 border-t border-base-300">
-                                            <div>
-                                                <div className="text-sm opacity-70">% Since Entry</div>
-                                                <div className={`flex flex-col ${
-                                                    ((trade.exit_price - trade.entry_price) / trade.entry_price * 100) > 0 
-                                                    ? 'text-emerald-400' : 'text-rose-400'
-                                                }`}>
-                                                    <span className="text-lg font-bold">
-                                                        {((trade.exit_price - trade.entry_price) / trade.entry_price * 100)?.toFixed(2)}%
-                                                    </span>
-                                                </div>
-                                            </div>
-
-                                            <div>
-                                                <div className="text-sm opacity-70">Realized RRR</div>
-                                                <div className={`flex flex-col ${trade.risk_reward_ratio > 0 ? 'text-emerald-400' :
-                                                        trade.risk_reward_ratio < 0 ? 'text-rose-400' : ''
-                                                    }`}>
-                                                    <span className="text-lg font-bold">
-                                                        {trade.risk_reward_ratio?.toLocaleString() || '-'}
-                                                    </span>
-                                                </div>
-                                            </div>
-                                            <div>
-                                                <div className="text-sm opacity-70">Realized P&L</div>
-                                                <div className={`flex flex-col ${trade.realized_pnl > 0 ? 'text-emerald-400' :
-                                                        trade.realized_pnl < 0 ? 'text-rose-400' : ''
-                                                    }`}>
-                                                    <span className="text-lg font-bold">
-                                                        ${trade.realized_pnl?.toLocaleString() || '-'}
-                                                    </span>
-                                                    <span className="text-sm">
-                                                        {trade.realized_pnl_percentage > 0 ? '+' : ''}
-                                                        {trade.realized_pnl_percentage?.toFixed(2)}%
-                                                    </span>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        {trade.setups && trade.setups.length > 0 && (
-                                            <div className="mt-4 pt-4 border-t border-base-300">
-                                                <div className="text-xs opacity-70 mb-2">Setups</div>
-                                                <div className="flex flex-wrap gap-2">
-                                                    {trade.setups.map((setup, index) => (
-                                                        <span key={index} className="badge badge-outline badge-sm">
-                                                            {setup}
-                                                        </span>
-                                                    ))}
-                                                </div>
-                                            </div>
-                                        )}
-                                    </div>
-                                </div>
-                            ))}
-                        </div>
-                    </div>
-                </div>
-            )} */}
-
-
-
-            
             {/* Top Header with Date and Time Filters */}
             <div className="flex justify-between items-center mb-6">
                 <div className="text-2xl font-bold">{currentDate}</div>
@@ -1650,17 +1673,12 @@ function PortfolioOverview() {
                         isOpen={isTradeModalOpen}
                         onClose={() => {
                             setIsTradeModalOpen(false);
-                            // Only clear selectedTrade after modal is closed
-                            setTimeout(() => setSelectedTrade(null), 100);
+                            setSelectedTrade(null);
                         }}
-                        onTradeAdded={() => {
-                            setIsTradeModalOpen(false);
-                            setTimeout(() => {
-                                setSelectedTrade(null);
-                                fetchTrades();
-                            }, 100);
-                        }}
-                        existingTrade={selectedTrade}
+                        trades={selectedDayTrades}
+                        onTradeClick={handleTradeClick}
+                        selectedTrade={selectedTrade}
+                        loadingTradeId={loadingTradeId}
                     />
                 </TitleCard>
             </div>
@@ -1676,7 +1694,7 @@ function PortfolioOverview() {
                         </div>
                     </div>
                     <TradeCalendar
-                        trades={trades}
+                        trades={allTradesForCalendar}
                         startingCapital={startingCapital}
                         onDateClick={handleCalendarDateClick}
                     />

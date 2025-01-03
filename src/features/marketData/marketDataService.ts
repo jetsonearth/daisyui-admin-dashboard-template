@@ -206,19 +206,12 @@ class MarketDataService {
         try {
             // Generate cache key
             const cacheKey = generateOHLCVCacheKey(ticker, startTime, endTime);
-            // console.log('🔑 Cache key generated:', {
-            //     ticker,
-            //     startTime: startTime.toISOString(),
-            //     endTime: endTime.toISOString(),
-            //     key: cacheKey
-            // });
             
             // Check cache first
             const cachedData = selectCachedOHLCV(store.getState(), cacheKey);
             if (cachedData) {
-                // console.log('📊 Using cached OHLCV data for:', ticker);
-                // Ensure data is sorted before returning from cache
-                return cachedData.sort((a, b) => a.time - b.time);
+                // Create a new array before sorting to avoid modifying read-only array
+                return [...cachedData].sort((a, b) => a.time - b.time);
             }
 
             const userId = await this.getUserId();
@@ -250,8 +243,8 @@ class MarketDataService {
             
                 console.log('✅ OHLCV data fetched successfully');
 
-                // Ensure data is sorted before caching
-                const sortedData = data.ohlcv.sort((a, b) => a.time - b.time);
+                // Create a new array before sorting
+                const sortedData = [...data.ohlcv].sort((a, b) => a.time - b.time);
 
                 // Cache the data before returning
                 console.log('💾 Caching OHLCV data with key:', cacheKey);

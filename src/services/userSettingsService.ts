@@ -44,23 +44,19 @@ export const userSettingsService = {
     // Fetch user settings
     async getUserSettings(): Promise<UserSettings> {
         try {
-            console.time('supabase_auth_getUser');
+            // console.time('supabase_auth_getUser');
             const { data: { user } } = await supabase.auth.getUser();
-            console.timeEnd('supabase_auth_getUser');
+            // console.timeEnd('supabase_auth_getUser');
             
             if (!user) throw new Error('No authenticated user');
 
-            console.log('------ Inside UserSettingsService, Fetching settings for user ------ :', user.id);
-
-            console.time('supabase_fetch_settings');
+            // console.time('supabase_fetch_settings');
             const { data, error } = await supabase
                 .from('user_settings')
                 .select('*')
                 .eq('user_id', user.id)
                 .single();
-            console.timeEnd('supabase_fetch_settings');
-
-            console.log('Fetch settings response:', { data, error });
+            // console.timeEnd('supabase_fetch_settings');
 
             if (error) {
                 // If no settings exist, create default settings
@@ -102,8 +98,6 @@ export const userSettingsService = {
                 performance_alerts: false
             };
 
-            console.log('Attempting to insert default settings:', defaultSettings);
-
             const { data, error } = await supabase
             .from('user_settings')
             .upsert([defaultSettings], { 
@@ -111,8 +105,6 @@ export const userSettingsService = {
             })
             .select()
             .single();
-
-            console.log('Default settings insert/upsert response:', { data, error });
 
             if (error) {
                 console.error('Error creating default settings:', error);
@@ -166,9 +158,7 @@ export const userSettingsService = {
                 ...settings,
                 updated_at: new Date().toISOString()
             };
-    
-            console.log('Prepared settings for upsert:', settingsToUpsert);
-    
+        
             const { data, error } = await supabase
             .from('user_settings')
             .upsert([settingsToUpsert], { 
@@ -186,9 +176,7 @@ export const userSettingsService = {
             });
             throw error;
         }
-    
-            console.log('Settings saved successfully:', data);
-            return data;
+                return data;
         } catch (error) {
             const typedError = error as ErrorWithCode;
             console.error('Comprehensive error updating user settings:', {
@@ -220,7 +208,6 @@ export const userSettingsService = {
             }
     
             const capitalInfo: CapitalInfo = data[0];
-            console.log('Capital Breakdown:', capitalInfo);
     
             return capitalInfo.current_capital;
         } catch (error) {

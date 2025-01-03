@@ -23,6 +23,7 @@ import {
     ArrowTrendingUpIcon, ArrowTrendingDownIcon, ArrowsPointingOutIcon,
     ChartBarIcon, ExclamationTriangleIcon, ShieldCheckIcon
 } from '@heroicons/react/24/outline';
+import MetricsCalculationProgress from '../../../../components/TradeMetrics/MetricsCalculationProgress';
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
 import { Line } from 'react-chartjs-2';
 import {
@@ -342,6 +343,9 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     );
     const [referenceDateTime, setReferenceDateTime] = useState<Date | null>(null);
     const [showDollars, setShowDollars] = useState(true);
+    const [calculationStage, setCalculationStage] = useState<'fetching' | 'calculating' | 'complete' | null>(null);
+    const [showMetrics, setShowMetrics] = useState(false);
+    const [calculatedMetrics, setCalculatedMetrics] = useState<any>(null);
 
     useEffect(() => {
         if (existingTrade) {
@@ -387,10 +391,10 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                     rrr: existingTrade.risk_reward_ratio || 0
                 },
                 price: {
-                    entry: existingTrade.entry_price || 0,
-                    exit: existingTrade.exit_price || 0,
-                    avgCost: existingTrade.total_cost / existingTrade.total_shares || 0,
-                    stopLoss: existingTrade.stop_loss_price || 0
+                    entry: actualEntryPrice,
+                    exit: actualExitPrice,
+                    avgCost: existingTrade.entry_price || 0,
+                    stopLoss: stopLossPrice
                 },
                 risk: {
                     perShare: Math.abs((existingTrade.entry_price || 0) - (existingTrade.stop_loss_price || 0)),
@@ -553,14 +557,13 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         totalShares: number,
         remainingShares: number
     ): Promise<MetricsState> => {
-        console.log('Calculate Metrics Input:', { tradeDetails, avgCost, entryPrice, exitPrice, totalShares, remainingShares });
-
         const newMetrics = { ...initialMetricsState };
         const isLongTrade = tradeDetails.direction === DIRECTIONS.LONG;
 
         try {
             if (!exitPrice) return newMetrics;
-    
+
+            setCalculationStage('fetching');
             const entryDate = new Date(tradeDetails.actions[0].date);
             const exitDate = exitPrice
                 ? new Date(tradeDetails.actions[tradeDetails.actions.length - 1].date)  // Use actual exit date if closed
@@ -568,15 +571,19 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
 
             const prices = await marketDataService.getHighLowPrices(tradeDetails.ticker, entryDate, exitDate);
             console.log('Market Data Prices:', prices);
-    
-            if (!prices || prices.status !== 'success') return newMetrics;
-    
-            const { minPrice, maxPrice } = prices; // Use fetched prices directly
+
+            if (!prices || prices.status !== 'success') {
+                setCalculationStage(null);
+                return newMetrics;
+            }
+
+            setCalculationStage('calculating');
+            const { minPrice, maxPrice } = prices;
             const riskPerShare = Math.abs(entryPrice - parseFloat(tradeDetails.stopLossPrice));
 
             // Set prices
             newMetrics.price = {
-                entry: entryPrice, // Opening price
+                entry: entryPrice,
                 exit: exitPrice,
                 avgCost: avgCost, // Average cost from trades
                 stopLoss: parseFloat(tradeDetails.stopLossPrice)
@@ -624,9 +631,13 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 };
             }
 
+            setCalculationStage('complete');
+            setCalculatedMetrics(newMetrics);
+
             return newMetrics;
         } catch (error) {
             console.error('Error calculating metrics:', error);
+            setCalculationStage(null);
             return newMetrics;
         }
     };
@@ -778,8 +789,11 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         };
     };
 
-    const handleSubmit = async () => {
+    const handleSubmit = async (e: React.FormEvent) => {
+        e.preventDefault();
         setLoading(true);
+        setCalculationStage('calculating');
+
         try {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) {
@@ -800,17 +814,26 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 remainingShares
             );
 
-            console.log('Calculated Metrics:', {
-                baseValues: {
-                    entryPrice,
-                    exitPrice,
-                    totalShares,
-                    remainingShares
+            // Update metrics state before saving to database
+            const updatedMetrics = {
+                efficiency: {
+                    entry: metrics.efficiency?.entry || 0,
+                    exit: metrics.efficiency?.exit || 0,
+                    total: metrics.efficiency?.total || 0
                 },
-                metrics
-            });
+                mae: metrics.mae || { price: 0, r: 0, dollars: 0, ticks: 0 },
+                mfe: metrics.mfe || { price: 0, r: 0, dollars: 0, ticks: 0 },
+                etd: metrics.etd || { dollars: 0, r: 0, ticks: 0 },
+                rdt: metrics.rdt || { dollars: 0, r: 0, ticks: 0 },
+                rds: metrics.rds || { dollars: 0, r: 0, ticks: 0 },
+                realized: metrics.realized || { target: 0, gain: 0, percentage: 0, rrr: 0 },
+                price: metrics.price || { entry: 0, exit: 0, avgCost: 0, stopLoss: 0 },
+                risk: metrics.risk || { perShare: 0, total: 0 },
+                atr: metrics.atr || { dollars: 0, r: 0 }
+            };
 
-            // Prepare trade record
+            setMetrics(updatedMetrics);
+
             const updatedTrade = {
                 ticker: tradeDetails.ticker,
                 direction: tradeDetails.direction,
@@ -819,7 +842,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 trailing_stoploss: tradeDetails.trailingStopLoss || null,
                 strategy: tradeDetails.strategy || null,
                 setups: tradeDetails.setups.length > 0 ? tradeDetails.setups : null,
-                user_id: user.id,
+                user_id: (await supabase.auth.getUser()).data.user?.id,
                 created_at: new Date().toISOString(),
                 entry_datetime: tradeDetails.actions[0].date.toISOString(),
                 exit_datetime: tradeDetails.actions[tradeDetails.actions.length - 1].date.toISOString(),
@@ -837,40 +860,40 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                         tradeDetails.actions[0].date.getTime()) / (1000 * 60 * 60 * 24)) : 0,
 
                 // Metrics from calculation
-                mae_price: metrics.mae.price,
-                mae_ticks: metrics.mae.ticks,
-                mae_r: metrics.mae.r,
-                mae_dollars: metrics.mae.dollars,
+                mae_price: updatedMetrics.mae.price,
+                mae_ticks: updatedMetrics.mae.ticks,
+                mae_r: updatedMetrics.mae.r,
+                mae_dollars: updatedMetrics.mae.dollars,
 
-                mfe_price: metrics.mfe.price,
-                mfe_ticks: metrics.mfe.ticks,
-                mfe_r: metrics.mfe.r,
-                mfe_dollars: metrics.mfe.dollars,
+                mfe_price: updatedMetrics.mfe.price,
+                mfe_ticks: updatedMetrics.mfe.ticks,
+                mfe_r: updatedMetrics.mfe.r,
+                mfe_dollars: updatedMetrics.mfe.dollars,
 
                 // atr_dollars: metrics.atr.dollars,
                 // atr_ticks: metrics.atr.ticks,
                 // atr_r: metrics.atr.r,
 
-                entry_efficiency: metrics.efficiency.entry,
-                exit_efficiency: metrics.efficiency.exit,
-                total_efficiency: metrics.efficiency.total,
+                entry_efficiency: updatedMetrics.efficiency.entry,
+                exit_efficiency: updatedMetrics.efficiency.exit,
+                total_efficiency: updatedMetrics.efficiency.total,
 
-                rdt_dollars: metrics.rdt.dollars,
-                rdt_ticks: metrics.rdt.ticks,
-                rdt_r: metrics.rdt.r,
+                rdt_dollars: updatedMetrics.rdt.dollars,
+                rdt_ticks: updatedMetrics.rdt.ticks,
+                rdt_r: updatedMetrics.rdt.r,
 
-                rds_dollars: metrics.rds.dollars,
-                rds_ticks: metrics.rds.ticks,
-                rds_r: metrics.rds.r,
+                rds_dollars: updatedMetrics.rds.dollars,
+                rds_ticks: updatedMetrics.rds.ticks,
+                rds_r: updatedMetrics.rds.r,
 
-                etd_dollars: metrics.etd.dollars,
-                etd_ticks: metrics.etd.ticks,
-                etd_r: metrics.etd.r,
+                etd_dollars: updatedMetrics.etd.dollars,
+                etd_ticks: updatedMetrics.etd.ticks,
+                etd_r: updatedMetrics.etd.r,
 
-                r_target_5: metrics.realized.target,
-                realized_pnl: metrics.realized.gain,
-                realized_pnl_percentage: metrics.realized.percentage,
-                risk_reward_ratio: metrics.realized.rrr,
+                r_target_5: updatedMetrics.realized.target,
+                realized_pnl: updatedMetrics.realized.gain,
+                realized_pnl_percentage: updatedMetrics.realized.percentage,
+                risk_reward_ratio: updatedMetrics.realized.rrr,
 
                 notes,
                 mistakes,
@@ -880,61 +903,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 action_prices: tradeDetails.actions.map(a => parseFloat(a.price)),
                 action_shares: tradeDetails.actions.map(a => parseFloat(a.shares))
             };
-
-            // console.log('Trade Record Before Save:', {
-            //     id: existingTrade?.id,
-            //     ticker: updatedTrade.ticker,
-            //     direction: updatedTrade.direction,
-            //     entryPrice: updatedTrade.entry_price,
-            //     exitPrice: updatedTrade.exit_datetime ?
-            //         updatedTrade.action_prices[updatedTrade.action_prices.length - 1] : 'N/A',
-            //     totalShares: updatedTrade.total_shares,
-            //     holdingPeriod: updatedTrade.holding_period,
-            //     remainingShares: updatedTrade.remaining_shares,
-            //     metrics: {
-            //         MAE: {
-            //             price: updatedTrade.mae_price,
-            //             R: updatedTrade.mae_r,
-            //             dollars: updatedTrade.mae_dollars,
-            //             ticks: updatedTrade.mae_ticks,
-            //         },
-            //         MFE: {
-            //             price: updatedTrade.mfe_price,
-            //             R: updatedTrade.mfe_r,
-            //             dollars: updatedTrade.mfe_dollars,
-            //             ticks: updatedTrade.mfe_ticks,
-            //         },
-            //         RDT: {
-            //             dollars: updatedTrade.rdt_dollars,
-            //             R: updatedTrade.rdt_r,
-            //             ticks: updatedTrade.rdt_ticks,
-            //         },
-            //         RDS: {
-            //             dollars: updatedTrade.rds_dollars,
-            //             R: updatedTrade.rds_r,
-            //             ticks: updatedTrade.rds_ticks,
-            //         },
-            //         ETD: {
-            //             dollars: updatedTrade.etd_dollars,
-            //             R: updatedTrade.etd_r,
-            //             ticks: updatedTrade.etd_ticks,
-            //         },
-
-            //         efficiency: {
-            //             entry: updatedTrade.entry_efficiency,
-            //             exit: updatedTrade.exit_efficiency,
-            //             total: updatedTrade.total_efficiency,
-            //         },
-            //         realized: {
-            //             target: updatedTrade.r_target_5,
-            //             gain: updatedTrade.realized_pnl,
-            //             percentage: updatedTrade.realized_pnl_percentage,
-            //             rrr: updatedTrade.risk_reward_ratio,
-            //         }
-            //     },
-            //     notes: updatedTrade.notes,
-            //     createdAt: updatedTrade.created_at,
-            // });
 
             let result: any;
             // Save to database
@@ -947,7 +915,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                     .from('trades')
                     .update(updatedTrade)
                     .eq('id', existingTrade.id)
-                    .eq('user_id', user.id)
+                    .eq('user_id', (await supabase.auth.getUser()).data.user?.id)
                     .select();
 
                 if (error) {
@@ -961,7 +929,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 result = data;
 
                 // Recalculate metrics after modifying an existing trade
-                await metricsService.handleTradeModification(user.id, result[0]);
+                await metricsService.handleTradeModification((await supabase.auth.getUser()).data.user?.id, result[0]);
 
                 toast.success('Trade updated successfully!');
             } else {
@@ -969,7 +937,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 console.log('Trade Record to Insert:', JSON.stringify(updatedTrade, null, 2));
                 const { data, error } = await supabase
                     .from('trades')
-                    .insert([updatedTrade])
+                    .insert(updatedTrade)
                     .select();
 
                 if (error) {
@@ -994,6 +962,10 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             if (remainingShares === 0) {
                 console.log('----------- Computing metrics after trade closure! -----------');
 
+                // Start fetching stage
+                setCalculationStage('fetching');
+                setShowMetrics(true);
+
                 const { data: { user }, error: userError } = await supabase.auth.getUser();
                 if (userError || !user) {
                     throw new Error('User not authenticated');
@@ -1001,6 +973,9 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
 
                 const allTrades = await metricsService.fetchTrades();
                 const closedTrades = allTrades.filter(t => t.status === TRADE_STATUS.CLOSED);
+
+                // Move to calculating stage
+                setCalculationStage('calculating');
 
                 if (closedTrades.length > 0) {
                     // Calculate and update metrics
@@ -1016,14 +991,23 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
 
                     await metricsService.upsertPerformanceMetrics(user.id, combinedMetrics);
                 }
+
+                // Complete stage
+                setCalculationStage('complete');
+                
+                // Update trade list but don't close modal
+                onTradeAdded?.();
+                return;
             }
 
-            onTradeAdded();
+            // For non-closed trades, update list and close modal
+            onTradeAdded?.();
             onClose();
-
         } catch (error) {
             console.error('Error submitting trade:', error);
             toast.error(existingTrade ? 'Failed to update trade' : 'Failed to add trade');
+            setCalculationStage(null);
+            setShowMetrics(false);
         } finally {
             setLoading(false);
         }
@@ -1735,6 +1719,17 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                 </div>
                             </div>
                         </Tab.Group>
+
+                        {/* Add MetricsCalculationProgress */}
+                        <MetricsCalculationProgress
+                            isVisible={calculationStage !== null || showMetrics}
+                            stage={calculationStage || 'complete'}
+                            metrics={metrics}
+                            onClose={() => {
+                                setCalculationStage(null);
+                                setShowMetrics(false);
+                            }}
+                        />
                     </motion.div>
                 </motion.div>
             )}

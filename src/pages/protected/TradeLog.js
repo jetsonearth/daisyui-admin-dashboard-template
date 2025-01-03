@@ -17,6 +17,36 @@ import './TradeLog.css';
 const TRADE_CACHE_KEY = 'edge_app_trade_cache';
 const CACHE_EXPIRY_DAYS = 7;
 
+// Loading bar animation component
+const LoadingBar = ({ tradeId }) => {
+    return (
+        <motion.div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+        >
+            <motion.div
+                className="bg-base-100 rounded-lg shadow-xl p-6 w-96"
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+            >
+                <h3 className="text-lg font-semibold mb-4 text-center">Loading Trade</h3>
+                <div className="w-full h-2 bg-base-200 rounded-full overflow-hidden">
+                    <motion.div
+                        className="h-full bg-primary"
+                        initial={{ width: "0%" }}
+                        animate={{ 
+                            width: "100%",
+                            transition: { duration: 1, ease: "easeInOut" }
+                        }}
+                    />
+                </div>
+            </motion.div>
+        </motion.div>
+    );
+};
+
 const getTradeCache = () => {
     try {
         const cache = localStorage.getItem(TRADE_CACHE_KEY);
@@ -91,6 +121,7 @@ function TradeLog() {
         profitability: 'all' // 'all', 'profitable', 'losing'
     });
     const [tradeCache, setMemoryTradeCache] = useState(getTradeCache());
+    const [loadingTradeId, setLoadingTradeId] = useState(null);
 
     // Filter trades based on search query and filters
     const filteredTrades = useMemo(() => {
@@ -193,6 +224,7 @@ function TradeLog() {
             console.log('Retrieved trade from cache:', tradeId);
             setSelectedTrade(tradeCache[tradeId]);
             setIsModalOpen(true);
+            setLoadingTradeId(null);
             return;
         }
 
@@ -233,6 +265,7 @@ function TradeLog() {
             if (error) {
                 console.error('Error fetching trade details:', error);
                 toast.error('Failed to fetch trade details');
+                setLoadingTradeId(null);
                 return;
             }
 
@@ -252,11 +285,14 @@ function TradeLog() {
         } catch (error) {
             console.error('Error fetching trade details:', error);
             toast.error('Failed to fetch trade details');
+        } finally {
+            setLoadingTradeId(null);
         }
     };
 
     const handleTradeClick = (tradeId) => {
         console.log("Fetching trade with ID:", tradeId);
+        setLoadingTradeId(tradeId);
         fetchTradeDetails(tradeId);
     };
 
@@ -562,7 +598,69 @@ function TradeLog() {
         return summary;
     }, [filteredTrades]);
 
-    // Keep your existing UI handlers
+    // Function to handle trade updates
+    const handleTradeUpdated = async (skipMetrics = false) => {
+        console.log('Trade updated, refreshing list...', skipMetrics ? '(skipping metrics)' : '');
+        try {
+            const { data: { user }, error: userError } = await supabase.auth.getUser();
+            if (userError || !user) {
+                toast.error('Please log in to view trades');
+                return;
+            }
+
+            const { data, error } = await supabase
+                .from('trades')
+                .select('*')
+                .eq('user_id', user.id)
+                .order('entry_datetime', { ascending: false });
+
+            if (error) throw error;
+
+            // Preserve the original data from Supabase for closed trades
+            const tradesWithPreservedValues = data.map(trade => {
+                if (trade.status === TRADE_STATUS.CLOSED) {
+                    return {
+                        ...trade,
+                        unrealized_pnl: 0,
+                        unrealized_pnl_percentage: 0
+                    };
+                }
+                return trade;
+            });
+
+            // Set trades first
+            setTrades(tradesWithPreservedValues);
+
+            // Only update market data for open trades
+            const activeTrades = tradesWithPreservedValues.filter(trade => trade.status === TRADE_STATUS.OPEN);
+            if (activeTrades.length > 0) {
+                const quotes = await marketDataService.getBatchQuotes(activeTrades.map(trade => trade.ticker));
+                const updatedActiveTrades = activeTrades.map(trade => {
+                    const quote = quotes[trade.ticker];
+                    if (!quote) return trade;
+                    return {
+                        ...trade,
+                        currentPrice: quote.price,
+                        lastUpdate: quote.lastUpdate
+                    };
+                });
+
+                // Update only active trades with detailed metrics
+                const tradesWithMetrics = await metricsService.updateTradesWithDetailedMetrics(quotes, updatedActiveTrades);
+                const allUpdatedTrades = tradesWithPreservedValues.map(trade => {
+                    if (trade.status === TRADE_STATUS.CLOSED) return trade;
+                    const updatedTrade = tradesWithMetrics.find(t => t.id === trade.id);
+                    return updatedTrade || trade;
+                });
+
+                setTrades(allUpdatedTrades);
+            }
+        } catch (err) {
+            console.error('Error updating trades:', err);
+            toast.error('Failed to update trades');
+        }
+    };
+
     const toggleAutoRefresh = () => {
         setIsAutoRefresh(!isAutoRefresh);
     };
@@ -610,6 +708,9 @@ function TradeLog() {
 
     return (
         <div className="p-4">
+            <AnimatePresence>
+                {loadingTradeId && <LoadingBar tradeId={loadingTradeId} />}
+            </AnimatePresence>
             <TitleCard title="Trade Log" topMargin="mt-2">
                 <div className="flex flex-col">
                     {/* Top Stats Bar */}
@@ -1147,10 +1248,10 @@ function TradeLog() {
                                         {renderSortableHeader('mfe', 'MFE')}
                                         {renderSortableHeader('mae_dollars', 'MAE $')}
                                         {renderSortableHeader('mfe_dollars', 'MFE $')} */}
-                                        {renderSortableHeader('mae_r', 'MAE-R')}
-                                        {renderSortableHeader('mfe_r', 'MFE-R')}
+                                        {/* {renderSortableHeader('mae_r', 'MAE-R')}
+                                        {renderSortableHeader('mfe_r', 'MFE-R')} */}
                                         {renderSortableHeader('exit_datetime', 'Exit Date')}
-                                        {renderSortableHeader('exit_price', 'Exit Price')}
+                                        {/* {renderSortableHeader('exit_price', 'Exit Price')} */}
                                         {/* {renderSortableHeader('percent_from_entry', '% From Entry')} */}
                                         {/* <th className="text-center whitespace-nowrap">Commission</th> */}
                                         {renderSortableHeader('holding_period', 'Holding Period')}
@@ -1293,26 +1394,28 @@ function TradeLog() {
                                                 </td> */}
 
                                                 {/* Strategy and Setups */}
-                                                <td className="text-center">
-                                                    {trade.strategy ? (
-                                                        <span className="badge badge-pill bg-purple-500 text-white">
-                                                            {trade.strategy}
-                                                        </span>
-                                                    ) : 'N/A'}
+                                                <td className="text-center px-2">
+                                                    <div className="flex gap-1.5 justify-center items-center min-h-[2rem]">
+                                                        {trade.strategy ? (
+                                                            <span className="px-2.5 py-1 rounded-full text-xs font-medium bg-base-content/10 text-base-content">
+                                                                {trade.strategy}
+                                                            </span>
+                                                        ) : 'N/A'}
+                                                    </div>
                                                 </td>
-                                                <td className="text-center">
-                                                    {trade.setups ? (
-                                                        <div className="flex flex-nowrap gap-1 justify-center">
-                                                            {trade.setups.map((setup, index) => (
-                                                                <span
-                                                                    key={index}
-                                                                    className="badge badge-pill bg-indigo-500 text-white"
+                                                <td className="text-center px-2">
+                                                    <div className="flex gap-1.5 justify-center items-center min-h-[2rem]">
+                                                        {trade.setups && trade.setups.length > 0 ? (
+                                                            trade.setups.map((setup, index) => (
+                                                                <span 
+                                                                    key={index} 
+                                                                    className="px-2 py-0.5 rounded-full text-xs font-medium bg-base-content/5 text-base-content"
                                                                 >
                                                                     {setup}
                                                                 </span>
-                                                            ))}
-                                                        </div>
-                                                    ) : 'N/A'}
+                                                            ))
+                                                        ) : 'N/A'}
+                                                    </div>
                                                 </td>
 
                                                 {/* Stop Losses */}
@@ -1413,7 +1516,7 @@ function TradeLog() {
                                                 </td> */}
 
                                                 {/* R-Multiple MAE/MFE */}
-                                                <td className="text-center font-semibold tabular-nums text-rose-400">
+                                                {/* <td className="text-center font-semibold tabular-nums text-rose-400">
                                                     {trade.mae_r === 0 ? (
                                                         <span className="text-white">-</span>
                                                     ) : (
@@ -1427,7 +1530,7 @@ function TradeLog() {
                                                     ) : (
                                                         `${safeToFixed(trade.mfe_r, 2)}R`
                                                     )}
-                                                </td>
+                                                </td> */}
 
                                                 {/* Trade Details */}
                                                 <td className="text-center whitespace-nowrap">
@@ -1435,9 +1538,9 @@ function TradeLog() {
                                                         new Date(trade.exit_datetime).toISOString().split('T')[0] : ''}
                                                 </td>
 
-                                                <td className="text-center">
+                                                {/* <td className="text-center">
                                                     {formatCurrency(trade.exit_price)}
-                                                </td>
+                                                </td> */}
 
                                                 {/* <td className={`
                                                     text-center font-semibold tabular-nums
@@ -1468,10 +1571,7 @@ function TradeLog() {
                 <TradeHistoryModal
                     isOpen={isModalOpen}
                     onClose={closeModal}
-                    onTradeAdded={() => {
-                        closeModal();
-                        fetchTrades();
-                    }}
+                    onTradeAdded={handleTradeUpdated}
                     existingTrade={selectedTrade}
                 />
             </TitleCard>
