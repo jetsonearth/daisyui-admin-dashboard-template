@@ -301,17 +301,8 @@ function TradeLog() {
             // Update only active trades with detailed metrics
             const tradesWithMetrics = await metricsService.updateTradesWithDetailedMetrics(quotes, updatedActiveTrades);
 
-            // Calculate and record capital changes with the updated trade metrics
-            const freshCapital = await capitalService.calculateCurrentCapital();
-            console.log('------ 📈 Calculating capital changes...', freshCapital);
-            await capitalService.recordCapitalChange(freshCapital, {
-                type: 'interim_snapshot',
-                trades_count: activeTrades.length,
-                trade_details: tradesWithMetrics.map(trade => ({
-                    ticker: trade.ticker,
-                    unrealized_pnl: trade.unrealized_pnl
-                }))
-            });
+            // Update capital with unrealized PnL
+            await capitalService.handleUnrealizedPnL(tradesWithMetrics, quotes);
 
             // Combine updated active trades with unchanged closed trades
             const allUpdatedTrades = trades.map(trade => {
@@ -561,50 +552,45 @@ function TradeLog() {
             <TitleCard title="Trade Log" topMargin="mt-2">
                 <div className="flex flex-col">
                     {/* Top Stats Bar */}
-                    <div className="navbar bg-base-200 rounded-box mb-4">
-                        <div className="flex-1 gap-4">
-                            <div className="stats stats-horizontal shadow bg-base-100">
-                                <div className="stat place-items-center p-2">
-                                    <div className="stat-title">Total</div>
-                                    <div className="stat-value text-lg">{tradeStats.total}</div>
-                                </div>
-                                <div className="stat place-items-center p-2">
-                                    <div className="stat-title">Open</div>
-                                    <div className="stat-value text-lg">{tradeStats.open}</div>
-                                </div>
-                                <div className="stat place-items-center p-2">
-                                    <div className="stat-title">Closed</div>
-                                    <div className="stat-value text-lg">{tradeStats.closed}</div>
-                                </div>
-                                <div className="stat place-items-center p-2">
-                                    <div className="stat-title">Win</div>
-                                    <div className="stat-value text-lg text-success">{tradeStats.profitable}</div>
-                                </div>
-                                <div className="stat place-items-center p-2">
-                                    <div className="stat-title">Loss</div>
-                                    <div className="stat-value text-lg text-error">{tradeStats.losing}</div>
-                                </div>
+                    <div className="flex justify-between items-center mb-4">
+                        {/* Trade Stats */}
+                        <div className="flex items-center space-x-8">
+                            <div className="flex items-center space-x-2">
+                                <span className="text-gray-400">Total:</span>
+                                <span className="text-white font-medium">{tradeStats.total}</span>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                                <span className="text-gray-400">Open:</span>
+                                <span className="text-white font-medium">{tradeStats.open}</span>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                                <span className="text-gray-400">Closed:</span>
+                                <span className="text-white font-medium">{tradeStats.closed}</span>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                                <span className="text-gray-400">Win:</span>
+                                <span className="text-emerald-400 font-medium">{tradeStats.profitable}</span>
+                            </div>
+                            <div className="flex items-center space-x-2">
+                                <span className="text-gray-400">Loss:</span>
+                                <span className="text-rose-400 font-medium">{tradeStats.losing}</span>
                             </div>
                         </div>
-                        
-                        <div className="flex-none gap-2">
-                            {/* Sync Controls */}
-                            <div className="join">
-                                <button
-                                    onClick={toggleAutoRefresh}
-                                    className={`btn btn-sm join-item ${isAutoRefresh ? 'btn-error' : 'btn-success'}`}
-                                >
-                                    {isAutoRefresh ? 'Stop Auto-Sync' : 'Start Auto-Sync'}
-                                </button>
-                                <button
-                                    onClick={handleRefreshNow}
-                                    className={`btn btn-sm join-item btn-primary ${updatingMarketData ? 'loading' : ''}`}
-                                >
-                                    {updatingMarketData ? 'Syncing...' : 'Sync Now'}
-                                </button>
-                            </div>
 
-                            {/* Export Button */}
+                        {/* Action Buttons */}
+                        <div className="flex items-center space-x-2">
+                            <button
+                                onClick={() => setIsModalOpen(true)}
+                                className="btn btn-primary btn-sm"
+                            >
+                                Log Trade
+                            </button>
+                            <button
+                                onClick={toggleAutoRefresh}
+                                className={`btn btn-sm ${isAutoRefresh ? 'btn-error' : 'btn-success'}`}
+                            >
+                                {isAutoRefresh ? 'Stop Auto-Sync' : 'Sync Now'}
+                            </button>
                             <button
                                 onClick={exportTrades}
                                 className="btn btn-sm btn-outline"

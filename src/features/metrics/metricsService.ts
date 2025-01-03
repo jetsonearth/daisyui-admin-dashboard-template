@@ -223,13 +223,13 @@ export class MetricsService {
         }
         
         // If no trailing stop, use original stop based on open_risk
-        const stopPrice = trade.direction === 'LONG'
-            ? trade.entry_price * (1 - trade.open_risk)
-            : trade.entry_price * (1 + trade.open_risk);
+        // const stopPrice = trade.direction === 'LONG'
+        //     ? trade.entry_price * (1 - trade.open_risk)
+        //     : trade.entry_price * (1 + trade.open_risk);
         
         const riskAmount = trade.direction === 'LONG'
-            ? (currentPrice - stopPrice) * remainingShares
-            : (stopPrice - currentPrice) * remainingShares;
+            ? (currentPrice - trade.stop_loss_price) * remainingShares
+            : (trade.stop_loss_price - currentPrice) * remainingShares;
             
         // console.log("Risk Amount (Fixed Stop):", {
         //     stopPrice,
@@ -240,18 +240,21 @@ export class MetricsService {
 
     public calculateRiskRewardRatio(trade: Trade): number {
         try {
-            if (!trade.open_risk || !trade.entry_price || !trade.total_shares) {
+            if (!trade.action_prices || !trade.action_prices.length || !trade.stop_loss_price || !trade.total_shares) {
                 console.log('Missing required fields for RRR calculation:', {
                     ticker: trade.ticker,
-                    open_risk: trade.open_risk,
-                    entry_price: trade.entry_price,
+                    action_prices: trade.action_prices,
+                    stop_loss_price: trade.stop_loss_price,
                     total_shares: trade.total_shares
                 });
                 return 0;
             }
 
-            // Calculate risk per share using open_risk percentage and entry price
-            const riskPerShare = trade.entry_price * trade.open_risk;
+            // Get opening price from first action price
+            const openingPrice = trade.action_prices[0];
+
+            // Calculate risk per share as difference between opening price and stop loss
+            const riskPerShare = Math.abs(openingPrice - trade.stop_loss_price);
             
             // Calculate total risk for the position
             const totalRisk = riskPerShare * trade.total_shares;
@@ -261,8 +264,8 @@ export class MetricsService {
                 const rrr = trade.realized_pnl / totalRisk;
                 console.log('RRR Calculation (Closed Trade):', {
                     ticker: trade.ticker,
-                    entry_price: trade.entry_price,
-                    open_risk_percent: trade.open_risk,
+                    opening_price: openingPrice,
+                    stop_loss_price: trade.stop_loss_price,
                     risk_per_share: riskPerShare,
                     total_risk: totalRisk,
                     realized_pnl: trade.realized_pnl,
@@ -277,8 +280,8 @@ export class MetricsService {
             
             console.log('RRR Calculation (Open Trade):', {
                 ticker: trade.ticker,
-                entry_price: trade.entry_price,
-                open_risk_percent: trade.open_risk,
+                opening_price: openingPrice,
+                stop_loss_price: trade.stop_loss_price,
                 risk_per_share: riskPerShare,
                 total_risk: totalRisk,
                 realized_pnl: trade.realized_pnl,
@@ -388,7 +391,7 @@ export class MetricsService {
         // console.log('------------------------ Initial Position Risk:', initialPositionRisk);
 
         const current_var = (currentRiskAmount / currentCapital) * 100;
-        // console.log('------------------------ Current VAR:', current_var);
+        console.log('------------------------ Current VAR:', currentRiskAmount, currentCapital, current_var);
         // Risk reward ratio using current risk amount
         const riskRewardRatio = this.calculateRiskRewardRatio(trade);
 
@@ -476,6 +479,7 @@ export class MetricsService {
     // }
 
     // Calculate performance metrics for trades
+    
     public calculateTradePerformanceMetrics(trades: Trade[]): PerformanceMetrics {
         log('info', 'Calculating trade performance metrics');
     
@@ -668,16 +672,16 @@ export class MetricsService {
             const activeTrades = trades.filter(trade => trade.status === TRADE_STATUS.OPEN);
             
             // 1. Daily Exposure
-            const todaysTrades = activeTrades.filter(trade => 
-                dayjs(trade.entry_datetime).isSame(dayjs(), 'day'));
+            // const todaysTrades = activeTrades.filter(trade => 
+            //     dayjs(trade.entry_datetime).isSame(dayjs(), 'day'));
             
-            const der = todaysTrades.reduce((sum, trade) => 
-                sum + (trade.initial_position_risk ?? 0), 0);
+            // const der = todaysTrades.reduce((sum, trade) => 
+            //     sum + (trade.initial_position_risk ?? 0), 0);
             
-            const dep = todaysTrades.reduce((sum, trade) => {
-                const unrealizedPnL = trade.unrealized_pnl ?? 0;
-                return sum + (unrealizedPnL / currentCapital * 100);
-            }, 0);
+            // const dep = todaysTrades.reduce((sum, trade) => {
+            //     const unrealizedPnL = trade.unrealized_pnl ?? 0;
+            //     return sum + (unrealizedPnL / currentCapital * 100);
+            // }, 0);
     
             // 2. New Exposure (Past Week)
             const recentTrades = activeTrades.filter(trade => 
@@ -692,7 +696,6 @@ export class MetricsService {
             }, 0);
     
             // 3. Open Exposure
-            console.log("Calculating OER with current capital:", currentCapital);
             const oer = activeTrades.reduce((sum, trade) => {
                 const currentPrice = trade.entry_price;
                 const currentRiskAmount = this.calculateCurrentRiskAmount(trade, currentPrice);
@@ -706,25 +709,25 @@ export class MetricsService {
                 // });
                 return sum + positionRisk;
             }, 0);
-
-            // console.log("Final OER:", oer);
+            console.log("🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀");
+            console.log("Final OER:", oer);
 
             const oep = activeTrades.reduce((sum, trade) => {
-                const totalPnL = (trade.unrealized_pnl ?? 0) + (trade.realized_pnl ?? 0);
+                const totalPnL = (trade.unrealized_pnl || 0) + (trade.realized_pnl || 0);
                 return sum + (totalPnL / currentCapital * 100);
             }, 0);
 
-            // console.log("Final OEP:", oep);
+            console.log("Final OEP:", oep);
     
             // Delta calculations
-            const deltaDE = dep - der;
+            // const deltaDE = dep - der;
             const deltaNE = nep - ner;
             const deltaOE = oep - oer;
     
             return {
-                der,
-                dep,
-                deltaDE,
+                // der,
+                // dep,
+                // deltaDE,
                 ner,
                 nep,
                 deltaNE,
@@ -934,8 +937,10 @@ export class MetricsService {
         // Get starting capital
         const startingCapital = await this.retrieveStartingCapital();
 
-        // Calculate current capital using the quotes we already have
-        const currentCapital = await capitalService.calculateCurrentCapital(quotes);
+        // Update capital with unrealized PnL and get current capital
+        const activeTrades = trades.filter(t => t.status === TRADE_STATUS.OPEN);
+        await capitalService.handleUnrealizedPnL(activeTrades, quotes);
+        const currentCapital = await capitalService.getCurrentCapital();
 
         // Process trades with detailed metrics - only update open trades
         const updatedTrades = await Promise.all(trades.map(async (trade) => {
@@ -1140,17 +1145,8 @@ export class MetricsService {
                     longestLossStreak: performanceMetrics.longestLossStreak
                 });
 
-                // Record capital change on exit date
-                const exitDate = dayjs(modifiedTrade.exit_datetime).format('YYYY-MM-DD');
-                await capitalService.recordCapitalChange(
-                    modifiedTrade.realized_pnl || 0,
-                    {
-                        type: 'TRADE_PNL',
-                        tradeId: modifiedTrade.id,
-                        tag: `trade_${modifiedTrade.id}_close`
-                    },
-                    exitDate
-                );
+                // Handle realized PnL for closed trade
+                await capitalService.handleRealizedPnL(modifiedTrade);
                 
             } else {
                 // Process open trades (with or without SELL actions)
@@ -1161,7 +1157,7 @@ export class MetricsService {
                 // Fetch trades with all necessary columns
                 const allTrades = await this.fetchTrades({
                     userId,
-                    columns: ['id', 'ticker', 'position_size', 'entry_price', 'realized_pnl', 'realized_pnl_percentage']
+                    columns: ['id', 'ticker', 'remaining_shares', 'entry_price', 'realized_pnl', 'realized_pnl_percentage']
                 });
 
                 const currentCapital = await capitalService.getCurrentCapital();
@@ -1175,18 +1171,7 @@ export class MetricsService {
 
                 // Handle realized P&L if there are SELL actions
                 if (lastSellAction) {
-                    const date = dayjs(modifiedTrade.action_datetimes?.[lastSellAction]).format('YYYY-MM-DD');
-                    
-                    // Record capital change for the realized P&L
-                    await capitalService.recordCapitalChange(
-                        modifiedTrade.realized_pnl || 0,
-                        {
-                            type: 'TRADE_PNL',
-                            tradeId: modifiedTrade.id,
-                            tag: `trade_${modifiedTrade.id}_sell`
-                        },
-                        date
-                    );
+                    await capitalService.handleRealizedPnL(modifiedTrade);
                 }
             }
 

@@ -259,9 +259,7 @@ function PortfolioOverview() {
             }
 
             const active = data.filter(trade => trade.status === 'Open')
-            const closed = data.filter(trade => trade.status !== 'Open')
             setActiveTrades(active)
-            setClosedTrades(closed)
             setTrades(data || [])
         } catch (error) {
             console.error('Unexpected error fetching trades:', error)
@@ -336,40 +334,36 @@ function PortfolioOverview() {
                 // Parallel fetch of all initial data
                 console.log('----------- Fetching initial data... -----------');
                 const [
-                    currentCapital,
+                    { data: capitalData },
                     { data: openTrades },
-                    { data: allTrades },
                     latestMetrics
                 ] = await Promise.all([
-                    capitalService.calculateCurrentCapital(), // Use calculateCurrentCapital instead of getCurrentCapital
+                    capitalService.getCurrentCapital(),
                     supabase
                         .from('trades')
                         .select('*')
                         .eq('user_id', user.id)
                         .eq('status', 'Open')  // Match the enum value exactly
                         .order('entry_datetime', { ascending: false }),
-                    supabase
-                        .from('trades')
-                        .select('*')
-                        .eq('user_id', user.id)
-                        .order('entry_datetime', { ascending: false }),
                     metricsService.fetchLatestPortfolioMetrics(user.id, false)
                 ]);
+                const currentCapital = capitalData?.[0]?.capital_amount || await capitalService.getStartingCapital();
                 console.log("Initial fetch curr cap:", currentCapital);
-                console.log('----------- Latest Portfolio Metrics Fetched: -----------', latestMetrics);
+                console.log("Initial fetch open trades:", openTrades);
+                console.log("Initial fetch latest metrics:", latestMetrics);
 
                 // Calculate fresh exposure metrics
-                const freshExposureMetrics = await metricsService.calculateExposureMetrics(allTrades || [], currentCapital);
+                const freshExposureMetrics = await metricsService.calculateExposureMetrics(openTrades || [], currentCapital);
                 console.log('----------- Fresh Exposure Metrics Calculated: -----------', freshExposureMetrics);
 
                 // Merge fresh exposure metrics into latestMetrics
                 const updatedLatestMetrics = {
                     ...latestMetrics,
-                    delta_de: freshExposureMetrics.deltaDE,
+                    // delta_de: freshExposureMetrics.deltaDE,
                     delta_ne: freshExposureMetrics.deltaNE,
                     delta_oe: freshExposureMetrics.deltaOE,
-                    dep: freshExposureMetrics.dep,
-                    der: freshExposureMetrics.der,
+                    // dep: freshExposureMetrics.dep,
+                    // der: freshExposureMetrics.der,
                     nep: freshExposureMetrics.nep,
                     ner: freshExposureMetrics.ner,
                     oep: freshExposureMetrics.oep,
@@ -380,7 +374,6 @@ function PortfolioOverview() {
                 // Update all states
                 setCurrentCapital(currentCapital);
                 setActiveTrades(openTrades || []);
-                setTrades(allTrades || []);
 
                 if (latestMetrics) {
                     setMetrics(prevMetrics => ({
@@ -410,11 +403,11 @@ function PortfolioOverview() {
                         avgGainPercentage: updatedLatestMetrics.avg_gain_percentage ?? metrics.avgGainPercentage,
                         avgLossPercentage: updatedLatestMetrics.avg_loss_percentage ?? metrics.avgLossPercentage,
                         // Map exposure metrics to UI structure
-                        dailyExposure: {
-                            risk: freshExposureMetrics.der.toFixed(2),
-                            profit: freshExposureMetrics.dep.toFixed(2),
-                            delta: freshExposureMetrics.deltaDE.toFixed(2)
-                        },
+                        // dailyExposure: {
+                        //     risk: freshExposureMetrics.der.toFixed(2),
+                        //     profit: freshExposureMetrics.dep.toFixed(2),
+                        //     delta: freshExposureMetrics.deltaDE.toFixed(2)
+                        // },
                         newExposure: {
                             risk: freshExposureMetrics.ner.toFixed(2),
                             profit: freshExposureMetrics.nep.toFixed(2),
@@ -462,64 +455,64 @@ function PortfolioOverview() {
 
                     setActiveTrades(updatedTrades);
                     setLastUpdate(new Date().toLocaleTimeString());
-                }
 
-                // Cache the current state
-                const cacheData = {
-                    timestamp: Date.now(),
-                    data: {
-                        currentCapital,
-                        activeTrades: openTrades || [],
-                        metrics: {
-                            ...metrics,
-                            profitFactor: updatedLatestMetrics.profit_factor,
-                            avgWin: updatedLatestMetrics.avg_win,
-                            avgLoss: updatedLatestMetrics.avg_loss,
-                            avgRRR: updatedLatestMetrics.avg_rrr,
-                            winRate: updatedLatestMetrics.win_rate,
-                            expectancy: updatedLatestMetrics.expectancy,
-                            payoffRatio: updatedLatestMetrics.payoff_ratio,
-                            totalTrades: updatedLatestMetrics.total_trades,
-                            profitableTradesCount: updatedLatestMetrics.profitable_trades_count,
-                            lossTradesCount: updatedLatestMetrics.loss_trades_count,
-                            breakEvenTradesCount: updatedLatestMetrics.break_even_trades_count,
-                            largestWin: updatedLatestMetrics.largest_win,
-                            largestLoss: updatedLatestMetrics.largest_loss,
-                            currentStreak: updatedLatestMetrics.current_streak,
-                            longestWinStreak: updatedLatestMetrics.longest_win_streak,
-                            longestLossStreak: updatedLatestMetrics.longest_loss_streak,
-                            maxDrawdown: updatedLatestMetrics.max_drawdown,
-                            maxRunup: updatedLatestMetrics.max_runup,
-                            totalProfits: updatedLatestMetrics.total_profits,
-                            totalLosses: updatedLatestMetrics.total_losses,
-                            avgWinR: updatedLatestMetrics.avg_r_win,
-                            avgLossR: updatedLatestMetrics.avg_r_loss,
-                            avgGainPercentage: updatedLatestMetrics.avg_gain_percentage,
-                            avgLossPercentage: updatedLatestMetrics.avg_loss_percentage,
-                            exposureMetrics: {
-                                dailyExposure: {
-                                    risk: freshExposureMetrics.der.toFixed(2),
-                                    profit: freshExposureMetrics.dep.toFixed(2),
-                                    delta: freshExposureMetrics.deltaDE.toFixed(2)
-                                },
-                                newExposure: {
-                                    risk: freshExposureMetrics.ner.toFixed(2),
-                                    profit: freshExposureMetrics.nep.toFixed(2),
-                                    delta: freshExposureMetrics.deltaNE.toFixed(2)
-                                },
-                                openExposure: {
-                                    risk: freshExposureMetrics.oer.toFixed(2),
-                                    profit: freshExposureMetrics.oep.toFixed(2),
-                                    delta: freshExposureMetrics.deltaOE.toFixed(2)
+                    // Cache the current state
+                    const cacheData = {
+                        timestamp: Date.now(),
+                        data: {
+                            currentCapital,
+                            activeTrades: openTrades || [],
+                            metrics: {
+                                ...metrics,
+                                profitFactor: updatedLatestMetrics.profit_factor,
+                                avgWin: updatedLatestMetrics.avg_win,
+                                avgLoss: updatedLatestMetrics.avg_loss,
+                                avgRRR: updatedLatestMetrics.avg_rrr,
+                                winRate: updatedLatestMetrics.win_rate,
+                                expectancy: updatedLatestMetrics.expectancy,
+                                payoffRatio: updatedLatestMetrics.payoff_ratio,
+                                totalTrades: updatedLatestMetrics.total_trades,
+                                profitableTradesCount: updatedLatestMetrics.profitable_trades_count,
+                                lossTradesCount: updatedLatestMetrics.loss_trades_count,
+                                breakEvenTradesCount: updatedLatestMetrics.break_even_trades_count,
+                                largestWin: updatedLatestMetrics.largest_win,
+                                largestLoss: updatedLatestMetrics.largest_loss,
+                                currentStreak: updatedLatestMetrics.current_streak,
+                                longestWinStreak: updatedLatestMetrics.longest_win_streak,
+                                longestLossStreak: updatedLatestMetrics.longest_loss_streak,
+                                maxDrawdown: updatedLatestMetrics.max_drawdown,
+                                maxRunup: updatedLatestMetrics.max_runup,
+                                totalProfits: updatedLatestMetrics.total_profits,
+                                totalLosses: updatedLatestMetrics.total_losses,
+                                avgWinR: updatedLatestMetrics.avg_r_win,
+                                avgLossR: updatedLatestMetrics.avg_r_loss,
+                                avgGainPercentage: updatedLatestMetrics.avg_gain_percentage,
+                                avgLossPercentage: updatedLatestMetrics.avg_loss_percentage,
+                                exposureMetrics: {
+                                    // dailyExposure: {
+                                    //     risk: freshExposureMetrics.der.toFixed(2),
+                                    //     profit: freshExposureMetrics.dep.toFixed(2),
+                                    //     delta: freshExposureMetrics.deltaDE.toFixed(2)
+                                    // },
+                                    newExposure: {
+                                        risk: freshExposureMetrics.ner.toFixed(2),
+                                        profit: freshExposureMetrics.nep.toFixed(2),
+                                        delta: freshExposureMetrics.deltaNE.toFixed(2)
+                                    },
+                                    openExposure: {
+                                        risk: freshExposureMetrics.oer.toFixed(2),
+                                        profit: freshExposureMetrics.oep.toFixed(2),
+                                        delta: freshExposureMetrics.deltaOE.toFixed(2)
+                                    }
                                 }
-                            }
-                        },
-                        lastUpdate: new Date().toISOString()
-                    }
-                };
+                            },
+                            lastUpdate: new Date().toISOString()
+                        }
+                    };
 
-                console.log('🔵 Caching fresh portfolio metrics:', cacheData);
-                localStorage.setItem('portfolioMetricsCache', JSON.stringify(cacheData));
+                    console.log('🔵 Caching fresh portfolio metrics:', cacheData);
+                    localStorage.setItem('portfolioMetricsCache', JSON.stringify(cacheData));
+                }
             } catch (error) {
                 console.error('Error fetching initial data:', error);
                 toast.error('Error loading portfolio data');
@@ -554,168 +547,162 @@ function PortfolioOverview() {
         try {
             setLoading(true);
             setMetricsLoading(true);
+            const { data: { user } } = await supabase.auth.getUser();
 
-            // Get fresh market data for active trades only
-            const quotes = await marketDataService.getBatchQuotes(activeTrades.map(trade => trade.ticker));
-            
-            // Update market data only for active trades
-            const updatedActiveTrades = await metricsService.updateTradesWithDetailedMetrics(quotes, activeTrades);
-            setActiveTrades(updatedActiveTrades);
+            // Get open trades with minimal columns for PnL and exposure
+            const [{ data: openTrades }, { data: recentTrades }] = await Promise.all([
+                supabase
+                    .from('trades')
+                    .select(`
+                        id, 
+                        ticker,
+                        entry_price,
+                        remaining_shares,
+                        status,
+                        atr,
+                        direction,
+                        stop_loss_price,
+                        initial_position_risk,
+                        unrealized_pnl,
+                        realized_pnl,
+                        entry_datetime
+                    `)
+                    .eq('user_id', user.id)
+                    .eq('status', 'Open')
+                    .order('entry_datetime', { ascending: false }),
+                supabase
+                    .from('trades')
+                    .select(`
+                        id, 
+                        ticker,
+                        entry_price,
+                        remaining_shares,
+                        status,
+                        atr,
+                        direction,
+                        stop_loss_price,
+                        initial_position_risk,
+                        unrealized_pnl,
+                        realized_pnl,
+                        entry_datetime
+                    `)
+                    .eq('user_id', user.id)
+                    .gte('entry_datetime', dayjs().subtract(7, 'days').toISOString())
+                    .order('entry_datetime', { ascending: false })
+            ]);
+
+            // Get trade counts and totals for metrics
+            const { data: tradeCounts } = await supabase
+                .from('trades')
+                .select(`
+                    status,
+                    realized_pnl
+                `)
+                .eq('user_id', user.id)
+                .neq('status', 'Planned');
+
+            if (!openTrades || openTrades.length === 0) {
+                setMetricsLoading(false);
+                setLoading(false);
+                return;
+            }
+
+            // Get quotes for open trades
+            const quotes = await marketDataService.getBatchQuotes(openTrades.map(trade => trade.ticker));
+
+            // Update trades with metrics
+            const tradesWithMetrics = await metricsService.updateTradesWithDetailedMetrics(quotes, openTrades);
+
+            // Update capital with unrealized PnL
+            await capitalService.handleUnrealizedPnL(tradesWithMetrics, quotes);
+
+            // Get updated capital
+            const { data: capitalData } = await capitalService.getCurrentCapital();
+            const currentCapital = capitalData?.[0]?.capital_amount || await capitalService.getStartingCapital();
+            setCurrentCapital(currentCapital);
+
+            // Calculate exposure metrics with both open and recent trades
+            const exposureMetrics = await metricsService.calculateExposureMetrics([...openTrades, ...recentTrades], currentCapital);
+            await metricsService.upsertExposureMetrics(user.id, exposureMetrics);
+
+            // Update metrics state with new exposure metrics and trade counts
+            const closedTrades = tradeCounts.filter(t => t.status === 'Closed');
+            const totalProfits = closedTrades.reduce((sum, t) => sum + (t.realized_pnl > 0 ? t.realized_pnl : 0), 0);
+            const totalLosses = closedTrades.reduce((sum, t) => sum + (t.realized_pnl < 0 ? t.realized_pnl : 0), 0);
+            const winCount = closedTrades.filter(t => t.realized_pnl > 0).length;
+            const winRate = closedTrades.length > 0 ? (winCount / closedTrades.length) * 100 : 0;
+
+            setMetrics(prevMetrics => ({
+                ...prevMetrics,
+                totalTrades: tradeCounts.length,
+                totalProfits,
+                totalLosses,
+                winRate,
+                // dailyExposure: {
+                //     risk: exposureMetrics.der.toFixed(2),
+                //     profit: exposureMetrics.dep.toFixed(2),
+                //     delta: exposureMetrics.deltaDE.toFixed(2)
+                // },
+                newExposure: {
+                    risk: exposureMetrics.ner.toFixed(2),
+                    profit: exposureMetrics.nep.toFixed(2),
+                    delta: exposureMetrics.deltaNE.toFixed(2)
+                },
+                openExposure: {
+                    risk: exposureMetrics.oer.toFixed(2),
+                    profit: exposureMetrics.oep.toFixed(2),
+                    delta: exposureMetrics.deltaOE.toFixed(2)
+                }
+            }));
+
+            // Update active trades state
+            setActiveTrades(tradesWithMetrics);
             setLastUpdate(new Date().toLocaleTimeString());
 
-            // Update metrics with loading state
-            const { data: { user } } = await supabase.auth.getUser();
-            if (user) {
-                // Get fresh capital calculation
-                const freshCapital = await capitalService.calculateCurrentCapital();
-                setCurrentCapital(freshCapital);
+            // Calculate portfolio allocation
+            const totalAllocation = tradesWithMetrics.reduce((sum, trade) => {
+                return sum + (trade.currentPrice * trade.remaining_shares);
+            }, 0);
 
-                // Record capital snapshot with trade details
-                await capitalService.recordCapitalChange(freshCapital, {
-                    type: 'interim_snapshot',
-                    trades_count: updatedActiveTrades.length,
-                    trade_details: updatedActiveTrades.map(trade => ({
-                        ticker: trade.ticker,
-                        unrealized_pnl: trade.unrealized_pnl || 0
-                    })),
-                    high_watermark: freshCapital
-                });
+            const portfolioAllocation = (totalAllocation / currentCapital) * 100;
+            setMetrics(prevMetrics => ({
+                ...prevMetrics,
+                portfolioAllocation
+            }));
 
-                // Combine updated active trades with closed trades for exposure calculation
-                const allUpdatedTrades = [...updatedActiveTrades, ...closedTrades];
-
-                // Calculate exposure metrics with all trades (both active and closed)
-                const exposureMetrics = await metricsService.calculateExposureMetrics(
-                    allUpdatedTrades,
-                    freshCapital
-                );
-
-                // Calculate portfolio allocation
-                const portfolioAllocation = updatedActiveTrades.reduce((sum, trade) =>
-                    sum + (trade.remaining_shares * (quotes[trade.ticker]?.price || trade.currentPrice || 0)), 0) / freshCapital * 100;
-
-                // Upsert exposure metrics
-                await metricsService.upsertExposureMetrics(user.id, exposureMetrics);
-
-                const latestMetrics = await metricsService.fetchLatestPortfolioMetrics(user.id, true);
-
-                console.log('---------------- 🚀🚀 Latest Metrics ------------------ DEBUGGING :', latestMetrics);
-
-                if (latestMetrics) {
-                    const newMetrics = {
-                        ...metrics,
-                        profitFactor: latestMetrics.profit_factor ?? metrics.profitFactor,
-                        avgWin: latestMetrics.avg_win ?? metrics.avgWin,
-                        avgLoss: latestMetrics.avg_loss ?? metrics.avgLoss,
-                        avgRRR: latestMetrics.avg_rrr ?? metrics.avgRRR,
-                        winRate: latestMetrics.win_rate ?? metrics.winRate,
-                        expectancy: latestMetrics.expectancy ?? metrics.expectancy,
-                        payoffRatio: latestMetrics.payoff_ratio ?? metrics.payoffRatio,
-                        totalTrades: latestMetrics.total_trades ?? metrics.totalTrades,
-                        profitableTradesCount: latestMetrics.profitable_trades_count ?? metrics.profitableTradesCount,
-                        lossTradesCount: latestMetrics.loss_trades_count ?? metrics.lossTradesCount,
-                        breakEvenTradesCount: latestMetrics.break_even_trades_count ?? metrics.breakEvenTradesCount,
-                        largestWin: latestMetrics.largest_win ?? metrics.largestWin,
-                        largestLoss: latestMetrics.largest_loss ?? metrics.largestLoss,
-                        currentStreak: latestMetrics.current_streak ?? metrics.currentStreak,
-                        longestWinStreak: latestMetrics.longest_win_streak ?? metrics.longestWinStreak,
-                        longestLossStreak: latestMetrics.longest_loss_streak ?? metrics.longestLossStreak,
-                        maxDrawdown: latestMetrics.max_drawdown ?? metrics.maxDrawdown,
-                        maxRunup: latestMetrics.max_runup ?? metrics.maxRunup,
-                        totalProfits: latestMetrics.total_profits ?? metrics.totalProfits,
-                        totalLosses: latestMetrics.total_losses ?? metrics.totalLosses,
-                        avgWinR: latestMetrics.avg_r_win ?? metrics.avgWinR,
-                        avgLossR: latestMetrics.avg_r_loss ?? metrics.avgLossR,
-                        avgGainPercentage: latestMetrics.avg_gain_percentage ?? metrics.avgGainPercentage,
-                        avgLossPercentage: latestMetrics.avg_loss_percentage ?? metrics.avgLossPercentage,
-                        // Map exposure metrics to UI structure
-                        dailyExposure: {
-                            risk: exposureMetrics.der.toFixed(2),
-                            profit: exposureMetrics.dep.toFixed(2),
-                            delta: exposureMetrics.deltaDE.toFixed(2)
-                        },
-                        newExposure: {
-                            risk: exposureMetrics.ner.toFixed(2),
-                            profit: exposureMetrics.nep.toFixed(2),
-                            delta: exposureMetrics.deltaNE.toFixed(2)
-                        },
-                        openExposure: {
-                            risk: exposureMetrics.oer.toFixed(2),
-                            profit: exposureMetrics.oep.toFixed(2),
-                            delta: exposureMetrics.deltaOE.toFixed(2)
-                        },
-                        portfolioAllocation, // Add portfolio allocation
-                    };
-                    setMetrics(newMetrics);
-
-                    console.log(" ===== Metrics after update ===== :", metrics);
-
-                    // Update cache with new data
-                    const cacheData = {
-                        timestamp: Date.now(),
-                        data: {
-                            currentCapital: freshCapital,
-                            activeTrades: updatedActiveTrades,
-                            metrics: {
-                                ...metrics,
-                                profitFactor: latestMetrics.profit_factor,
-                                avgWin: latestMetrics.avg_win,
-                                avgLoss: latestMetrics.avg_loss,
-                                avgRRR: latestMetrics.avg_rrr,
-                                winRate: latestMetrics.win_rate,
-                                expectancy: latestMetrics.expectancy,
-                                payoffRatio: latestMetrics.payoff_ratio,
-                                totalTrades: latestMetrics.total_trades,
-                                profitableTradesCount: latestMetrics.profitable_trades_count,
-                                lossTradesCount: latestMetrics.loss_trades_count,
-                                breakEvenTradesCount: latestMetrics.break_even_trades_count,
-                                largestWin: latestMetrics.largest_win,
-                                largestLoss: latestMetrics.largest_loss,
-                                currentStreak: latestMetrics.current_streak,
-                                longestWinStreak: latestMetrics.longest_win_streak,
-                                longestLossStreak: latestMetrics.longest_loss_streak,
-                                maxDrawdown: latestMetrics.max_drawdown,
-                                maxRunup: latestMetrics.max_runup,
-                                totalProfits: latestMetrics.total_profits,
-                                totalLosses: latestMetrics.total_losses,
-                                avgWinR: latestMetrics.avg_r_win,
-                                avgLossR: latestMetrics.avg_r_loss,
-                                avgGainPercentage: latestMetrics.avg_gain_percentage,
-                                avgLossPercentage: latestMetrics.avg_loss_percentage,
-                                portfolioAllocation,
-                                exposureMetrics: {
-                                    dailyExposure: {
-                                        risk: exposureMetrics.der.toFixed(2),
-                                        profit: exposureMetrics.dep.toFixed(2),
-                                        delta: exposureMetrics.deltaDE.toFixed(2)
-                                    },
-                                    newExposure: {
-                                        risk: exposureMetrics.ner.toFixed(2),
-                                        profit: exposureMetrics.nep.toFixed(2),
-                                        delta: exposureMetrics.deltaNE.toFixed(2)
-                                    },
-                                    openExposure: {
-                                        risk: exposureMetrics.oer.toFixed(2),
-                                        profit: exposureMetrics.oep.toFixed(2),
-                                        delta: exposureMetrics.deltaOE.toFixed(2)
-                                    }
-                                }
-                            },
-                            lastUpdate: new Date().toISOString()
-                        }
-                    };
-                    localStorage.setItem('portfolioMetricsCache', JSON.stringify(cacheData));
-                    console.log('🔵 Updated portfolio metrics cache');
-                }
-            }
         } catch (error) {
             console.error('Error updating market data:', error);
-            toast.error(error.message || 'Failed to update market data');
+            toast.error('Failed to update market data');
         } finally {
             setLoading(false);
             setMetricsLoading(false);
         }
     };
+
+    // Fetch capital history when lastUpdate changes
+    useEffect(() => {
+        if (lastUpdate) {
+            const fetchCapitalHistory = async () => {
+                try {
+                    const { data: { user } } = await supabase.auth.getUser();
+
+                    const { data, error } = await supabase
+                        .from('capital_changes')
+                        .select('date, capital_amount, realized_pnl, unrealized_pnl')
+                        .eq('user_id', user.id)
+                        .order('date', { ascending: true });
+
+                    if (error) throw error;
+                    setCapitalHistory(data || []);
+                } catch (error) {
+                    console.error('Error fetching capital history:', error);
+                    toast.error('Failed to load capital history');
+                }
+            };
+
+            fetchCapitalHistory();
+        }
+    }, [lastUpdate]);
 
     // Memoize capital calculations to avoid unnecessary recalculations
     const calculateCapitalComposition = useCallback(async () => {
@@ -765,18 +752,42 @@ function PortfolioOverview() {
     useEffect(() => {
         const fetchCapitalHistory = async () => {
             try {
-                const { data: { user } } = await supabase.auth.getUser();
+                const { data: { user }, error: userError } = await supabase.auth.getUser();
+                if (userError || !user) {
+                    toast.error('Please log in to view capital history');
+                    return;
+                }
 
                 const { data, error } = await supabase
                     .from('capital_changes')
-                    .select('date, capital_amount')
+                    .select('date, capital_amount, realized_pnl, unrealized_pnl')
                     .eq('user_id', user.id)
                     .order('date', { ascending: true });
 
                 if (error) throw error;
-                setCapitalHistory(data || []);
+                
+                // If no data, create an initial entry with starting capital
+                if (!data || data.length === 0) {
+                    const { data: settings } = await supabase
+                        .from('user_settings')
+                        .select('starting_cash')
+                        .eq('user_id', user.id)
+                        .single();
+                    
+                    const initialCapital = settings?.starting_cash || 25000;
+                    const initialEntry = {
+                        date: new Date().toISOString().split('T')[0],
+                        capital_amount: initialCapital,
+                        realized_pnl: 0,
+                        unrealized_pnl: 0
+                    };
+                    setCapitalHistory([initialEntry]);
+                } else {
+                    setCapitalHistory(data);
+                }
             } catch (error) {
                 console.error('Error fetching capital history:', error);
+                toast.error('Failed to load capital history');
             }
         };
 
@@ -920,11 +931,12 @@ function PortfolioOverview() {
                         annotations: {
                             latestValue: {
                                 type: 'line',
-                                yMin: capitalHistory[capitalHistory.length - 1].capital_amount,
-                                yMax: capitalHistory[capitalHistory.length - 1].capital_amount,
-                                borderColor: capitalHistory[capitalHistory.length - 1].capital_amount >=
-                                    capitalHistory[capitalHistory.length - 2].capital_amount ?
-                                    'rgba(52, 211, 153, 0.5)' : 'rgba(251, 113, 133, 0.5)', // emerald-400 : rose-400
+                                yMin: capitalHistory.length > 0 ? capitalHistory[capitalHistory.length - 1].capital_amount : 0,
+                                yMax: capitalHistory.length > 0 ? capitalHistory[capitalHistory.length - 1].capital_amount : 0,
+                                borderColor: capitalHistory.length > 1 ? 
+                                    (capitalHistory[capitalHistory.length - 1].capital_amount >=
+                                    capitalHistory[capitalHistory.length - 2].capital_amount ? 
+                                    'rgba(52, 211, 153, 0.5)' : 'rgba(251, 113, 133, 0.5)') : '#10B981',
                                 borderWidth: 1,
                                 borderDash: [5, 5],
                                 label: {
@@ -959,29 +971,6 @@ function PortfolioOverview() {
             }
         };
     }, [capitalHistory]);
-
-    useEffect(() => {
-        if (lastUpdate) {
-            const fetchCapitalHistory = async () => {
-                try {
-                    const { data: { user } } = await supabase.auth.getUser();
-
-                    const { data, error } = await supabase
-                        .from('capital_changes')
-                        .select('date, capital_amount')
-                        .eq('user_id', user.id)
-                        .order('date', { ascending: true });
-
-                    if (error) throw error;
-                    setCapitalHistory(data || []);
-                } catch (error) {
-                    console.error('Error fetching capital history:', error);
-                }
-            };
-
-            fetchCapitalHistory();
-        }
-    }, [lastUpdate]);
 
     useEffect(() => {
         if (!winRateChartRef.current) return;
@@ -1104,7 +1093,7 @@ function PortfolioOverview() {
                     y: {
                         stacked: false,
                         display: false,
-                        grid: {
+                        grid: { 
                             display: false
                         }
                     }
@@ -1121,7 +1110,7 @@ function PortfolioOverview() {
 
     return (
         <div>
-            {selectedTrade && isTradeModalOpen && (
+            {/* {selectedTrade && isTradeModalOpen && (
                 <div className="modal modal-open">
                     <div className="modal-box w-11/12 max-w-7xl bg-base-200">
                         <div className="flex justify-between items-center mb-4">
@@ -1144,7 +1133,7 @@ function PortfolioOverview() {
                                               ${trade.realized_pnl > 0 ? 'hover:shadow-emerald-500/10' :
                                             trade.realized_pnl < 0 ? 'hover:shadow-rose-500/10' : ''}`}>
                                     <div className="card-body p-6">
-                                        {/* Header */}
+
                                         <div className="flex justify-between items-start mb-4">
                                             <div>
                                                 <h2 className="card-title text-2xl">{trade.ticker}</h2>
@@ -1165,9 +1154,7 @@ function PortfolioOverview() {
                                             </div>
                                         </div>
 
-                                        {/* Main Stats Grid */}
                                         <div className="grid grid-cols-3 gap-4 mb-4">
-                                            {/* Entry Section */}
                                             <div className="col-span-1 space-y-2">
                                                 <div>
                                                     <div className="text-xs opacity-70">Average Cost</div>
@@ -1195,7 +1182,6 @@ function PortfolioOverview() {
 
 
                                         <div className="grid grid-cols-3 gap-4 mb-4">
-                                            {/* Exit Section */}
                                             <div className="col-span-1 space-y-2">
                                                 <div>
                                                     <div className="text-xs opacity-70">Exit Price</div>
@@ -1216,7 +1202,6 @@ function PortfolioOverview() {
                                 
                                         </div>
 
-                                        {/* Risk Management */}
                                         <div className="grid grid-cols-3 gap-4 mb-4">
                                             <div>
                                                 <div className="text-xs opacity-70">SL Distance</div>
@@ -1242,7 +1227,6 @@ function PortfolioOverview() {
                                                 </div>
                                         </div>
 
-                                        {/* Bottom Stats */}
                                         <div className="grid grid-cols-3 gap-4 mt-4 pt-4 border-t border-base-300">
                                             <div>
                                                 <div className="text-sm opacity-70">% Since Entry</div>
@@ -1256,7 +1240,6 @@ function PortfolioOverview() {
                                                 </div>
                                             </div>
 
-                                            {/* Unrealized P&L */}
                                             <div>
                                                 <div className="text-sm opacity-70">Realized RRR</div>
                                                 <div className={`flex flex-col ${trade.risk_reward_ratio > 0 ? 'text-emerald-400' :
@@ -1267,7 +1250,6 @@ function PortfolioOverview() {
                                                     </span>
                                                 </div>
                                             </div>
-                                            {/* Realized P&L */}
                                             <div>
                                                 <div className="text-sm opacity-70">Realized P&L</div>
                                                 <div className={`flex flex-col ${trade.realized_pnl > 0 ? 'text-emerald-400' :
@@ -1284,7 +1266,6 @@ function PortfolioOverview() {
                                             </div>
                                         </div>
 
-                                        {/* Setups */}
                                         {trade.setups && trade.setups.length > 0 && (
                                             <div className="mt-4 pt-4 border-t border-base-300">
                                                 <div className="text-xs opacity-70 mb-2">Setups</div>
@@ -1303,7 +1284,11 @@ function PortfolioOverview() {
                         </div>
                     </div>
                 </div>
-            )}
+            )} */}
+
+
+
+            
             {/* Top Header with Date and Time Filters */}
             <div className="flex justify-between items-center mb-6">
                 <div className="text-2xl font-bold">{currentDate}</div>
