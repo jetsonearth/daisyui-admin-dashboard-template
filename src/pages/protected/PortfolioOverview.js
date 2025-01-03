@@ -62,10 +62,6 @@ function PortfolioOverview() {
     const winRateChartRef = useRef(null);
     const winRateChartInstance = useRef(null);
 
-    // Trade cache management
-    const [memoryTradeCache, setMemoryTradeCache] = useState({});
-    const [loadingTradeId, setLoadingTradeId] = useState(null);
-
     const [compositionChartOptions] = useState({
         chart: {
             type: 'bar',
@@ -198,197 +194,107 @@ function PortfolioOverview() {
         }
     };
 
-    // Function to get trade from localStorage cache
-    const getTradeCache = (tradeId) => {
-        try {
-            const cachedTrade = localStorage.getItem(`trade_${tradeId}`);
-            if (cachedTrade) {
-                return JSON.parse(cachedTrade);
-            }
-        } catch (error) {
-            console.error('Error reading from trade cache:', error);
-        }
-        return null;
-    };
-
-    // Function to set trade in localStorage cache
-    const setTradeCache = (tradeId, trade) => {
-        try {
-            localStorage.setItem(`trade_${tradeId}`, JSON.stringify(trade));
-        } catch (error) {
-            console.error('Error setting trade cache:', error);
-        }
-    };
-
-    const fetchTradeDetails = async (tradeId) => {
-        setLoadingTradeId(tradeId);
-
-        // Check memory cache first
-        if (memoryTradeCache[tradeId]) {
-            console.log('Retrieved trade from memory cache:', tradeId);
-            setSelectedTrade(memoryTradeCache[tradeId]);
-            setLoadingTradeId(null);
-            return;
-        }
-
-        // Check localStorage cache
-        const cachedTrade = getTradeCache(tradeId);
-        if (cachedTrade) {
-            console.log('Retrieved trade from localStorage cache:', tradeId);
-            setMemoryTradeCache(prev => ({
-                ...prev,
-                [tradeId]: cachedTrade
-            }));
-            setSelectedTrade(cachedTrade);
-            setLoadingTradeId(null);
-            return;
-        }
-
-        try {
-            const { data: trade, error } = await supabase
-                .from('trades')
-                .select(`
-                    *,
-                    action_types,
-                    action_datetimes,
-                    action_prices,
-                    action_shares,
-                    notes,
-                    mistakes,
-                    mae_price,
-                    mae_r,
-                    mae_dollars,
-                    mfe_price,
-                    mfe_r,
-                    mfe_dollars,
-                    entry_efficiency,
-                    exit_efficiency,
-                    total_efficiency,
-                    etd_dollars,
-                    etd_r,
-                    rdt_dollars,
-                    rdt_r,
-                    rds_dollars,
-                    rds_r,
-                    realized_pnl,
-                    realized_pnl_percentage,
-                    risk_reward_ratio,
-                    r_target_5
-                `)
-                .eq('id', tradeId)
-                .single();
-
-            if (error) {
-                console.error('Error fetching trade details:', error);
-                toast.error('Failed to fetch trade details');
-                setLoadingTradeId(null);
-                return;
-            }
-
-            // Update both memory cache and localStorage
-            setMemoryTradeCache(prev => ({
-                ...prev,
-                [tradeId]: trade
-            }));
-            setTradeCache(tradeId, trade);
-
-            console.log('Fetched trade details:', trade);
-            setSelectedTrade(trade);
-        } catch (error) {
-            console.error('Error fetching trade details:', error);
-            toast.error('Failed to fetch trade details');
-        } finally {
-            setLoadingTradeId(null);
-        }
-    };
-
     const handleTradeClick = useCallback(
         debounce(async (trade) => {
-            setLoadingTradeId(trade.id);
-
-            // Check memory cache first
-            if (memoryTradeCache[trade.id]) {
-                console.log('Retrieved trade from memory cache:', trade.id);
-                setSelectedTrade(memoryTradeCache[trade.id]);
-                setLoadingTradeId(null);
-                setIsTradeModalOpen(true);
-                return;
-            }
-
-            // Check localStorage cache
-            const cachedTrade = getTradeCache(trade.id);
-            if (cachedTrade) {
-                console.log('Retrieved trade from localStorage cache:', trade.id);
-                setMemoryTradeCache(prev => ({
-                    ...prev,
-                    [trade.id]: cachedTrade
-                }));
-                setSelectedTrade(cachedTrade);
-                setLoadingTradeId(null);
+            // Check cache
+            const cachedTrade = tradeDetails[trade.id];
+            
+            // If we have cached data and it's less than 5 minutes old, use it
+            const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
+            if (cachedTrade?.data && Date.now() - cachedTrade.lastUpdated < CACHE_TTL) {
+                setSelectedTrade(cachedTrade.data);
                 setIsTradeModalOpen(true);
                 return;
             }
 
             try {
-                const { data: trade, error } = await supabase
-                    .from('trades')
-                    .select(`
-                        *,
-                        action_types,
-                        action_datetimes,
-                        action_prices,
-                        action_shares,
-                        notes,
-                        mistakes,
-                        mae_price,
-                        mae_r,
-                        mae_dollars,
-                        mfe_price,
-                        mfe_r,
-                        mfe_dollars,
-                        entry_efficiency,
-                        exit_efficiency,
-                        total_efficiency,
-                        etd_dollars,
-                        etd_r,
-                        rdt_dollars,
-                        rdt_r,
-                        rds_dollars,
-                        rds_r,
-                        realized_pnl,
-                        realized_pnl_percentage,
-                        risk_reward_ratio,
-                        r_target_5
-                    `)
-                    .eq('id', trade.id)
-                    .single();
-
-                if (error) {
-                    console.error('Error fetching trade details:', error);
-                    toast.error('Failed to fetch trade details');
-                    setLoadingTradeId(null);
-                    return;
+                const resultAction = await dispatch(fetchTradeDetails(trade.id));
+                if (fetchTradeDetails.fulfilled.match(resultAction)) {
+                    setSelectedTrade(resultAction.payload);
+                    setIsTradeModalOpen(true);
+                } else if (fetchTradeDetails.rejected.match(resultAction)) {
+                    toast.error('Failed to load trade details. Please try again.');
                 }
-
-                // Update both memory cache and localStorage
-                setMemoryTradeCache(prev => ({
-                    ...prev,
-                    [trade.id]: trade
-                }));
-                setTradeCache(trade.id, trade);
-
-                console.log('Fetched trade details:', trade);
-                setSelectedTrade(trade);
-                setIsTradeModalOpen(true);
             } catch (error) {
                 console.error('Error fetching trade details:', error);
-                toast.error('Failed to fetch trade details');
-            } finally {
-                setLoadingTradeId(null);
+                toast.error('Failed to load trade details. Please try again.');
             }
         }, 300),
-        []
+        [dispatch, tradeDetails]
     );
+
+    // Fetch trades
+    const fetchTrades = useCallback(async () => {
+        setLoading(true)
+        try {
+            const { data: { user }, error: userError } = await supabase.auth.getUser()
+
+            if (userError || !user) {
+                console.error('Authentication error:', userError)
+                toast.error('Authentication required')
+                return
+            }
+
+            console.log('Authenticated User:', user.id)
+
+            const { data, error } = await supabase
+                .from('trades')
+                .select(`
+                    id,
+                    ticker,
+                    entry_price,
+                    remaining_shares,
+                    status,
+                    direction,
+                    stop_loss_price,
+                    initial_risk_amount,
+                    unrealized_pnl,
+                    realized_pnl,
+                    entry_datetime,
+                    total_shares,
+                    strategy,
+                    trimmed_percentage,
+                    action_prices
+                `)
+                .eq('user_id', user.id)
+                .order('entry_datetime', { ascending: false });
+
+            if (error) {
+                console.error('Error fetching trades:', error)
+                toast.error('Failed to fetch trades')
+                return
+            }
+
+            console.log('Trades Fetched:', {
+                count: data.length,
+                trades: data.map(trade => ({
+                    id: trade.id,
+                    ticker: trade.ticker,
+                    status: trade.status,
+                    shares_remaining: trade.remaining_shares,
+                    entry_date: dayjs(trade.entry_datetime).format('YYYY-MM-DD'),
+                    full_entry_datetime: trade.entry_datetime
+                }))
+            });
+
+            if (data.length === 0) {
+                toast.info('No trades found')
+            }
+
+            const active = data.filter(trade => trade.status === 'Open')
+            setActiveTrades(active)
+            setTrades(data || [])
+        } catch (error) {
+            console.error('Unexpected error fetching trades:', error)
+            toast.error('Unexpected error occurred')
+        } finally {
+            setLoading(false)
+        }
+    }, [])
+
+    useEffect(() => {
+        fetchTrades()
+    }, [fetchTrades])
 
     const safeToFixed = (number, decimals = 2) => {
         if (number === undefined || number === null) return '0.00';
@@ -989,7 +895,7 @@ function PortfolioOverview() {
 
         const ctx = capitalChartRef.current.getContext('2d');
 
-        // Calculate percentage changes and determine colors
+        // Calculate percentage changes
         const percentageChanges = capitalHistory.map((item, index) => {
             if (index === 0) return 0;
             const prevCapital = capitalHistory[index - 1].capital_amount;
@@ -997,15 +903,15 @@ function PortfolioOverview() {
             return ((currentCapital - prevCapital) / prevCapital) * 100;
         });
 
-        // Generate color array based on price movement
-        const lineColors = capitalHistory.map((item, index) => {
-            if (index === 0) return '#34d399'; // emerald-400 default for first point
-            return item.capital_amount >= capitalHistory[index - 1].capital_amount ? '#34d399' : '#fb7185'; // emerald-400 : rose-400
+        // Generate point colors based on change
+        const pointColors = capitalHistory.map((item, index) => {
+            if (index === 0) return '#94a3b8'; // Default color for first point
+            return item.capital_amount >= capitalHistory[index - 1].capital_amount ? '#10b981' : '#f43f5e';
         });
 
-        // Find highest and lowest points
-        const maxCapital = Math.max(...capitalHistory.map(item => item.capital_amount));
-        const minCapital = Math.min(...capitalHistory.map(item => item.capital_amount));
+        const gradient = ctx.createLinearGradient(0, 0, 0, 400);
+        gradient.addColorStop(0, 'rgba(148, 163, 184, 0.05)');
+        gradient.addColorStop(1, 'rgba(148, 163, 184, 0)');
 
         capitalChartInstance.current = new Chart(ctx, {
             type: 'line',
@@ -1014,41 +920,25 @@ function PortfolioOverview() {
                 datasets: [{
                     label: 'Capital',
                     data: capitalHistory.map(item => item.capital_amount),
-                    segment: {
-                        borderColor: (ctx) => {
-                            if (!ctx.p0.parsed) return '#34d399'; // emerald-400
-                            return ctx.p0.parsed.y <= ctx.p1.parsed.y ? '#34d399' : '#fb7185'; // emerald-400 : rose-400
-                        }
-                    },
-                    pointBackgroundColor: lineColors,
-                    tension: 0.4,
-                    pointRadius: 3,
+                    borderColor: '#94a3b8',
+                    pointBackgroundColor: pointColors,
+                    tension: 0.3,
+                    pointRadius: 4,
                     pointHoverRadius: 6,
                     pointBorderColor: '#fff',
                     pointBorderWidth: 2,
-                    borderWidth: 2.5,
+                    borderWidth: 2,
                     fill: true,
-                    backgroundColor: (context) => {
-                        const ctx = context.chart.ctx;
-                        const gradient = ctx.createLinearGradient(0, 0, 0, 200);
-                        const lastValue = capitalHistory[capitalHistory.length - 1].capital_amount;
-                        const firstValue = capitalHistory[0].capital_amount;
-                        const isOverallPositive = lastValue >= firstValue;
-
-                        if (isOverallPositive) {
-                            gradient.addColorStop(0, 'rgba(52, 211, 153, 0.25)'); // emerald-400
-                            gradient.addColorStop(1, 'rgba(52, 211, 153, 0)');
-                        } else {
-                            gradient.addColorStop(0, 'rgba(251, 113, 133, 0.25)'); // rose-400
-                            gradient.addColorStop(1, 'rgba(251, 113, 133, 0)');
-                        }
-                        return gradient;
-                    }
+                    backgroundColor: gradient
                 }]
             },
             options: {
                 responsive: true,
                 maintainAspectRatio: false,
+                animation: {
+                    duration: 750,
+                    easing: 'easeInOutQuart'
+                },
                 interaction: {
                     intersect: false,
                     mode: 'index'
@@ -1058,26 +948,21 @@ function PortfolioOverview() {
                         display: false
                     },
                     tooltip: {
-                        backgroundColor: 'rgba(0, 0, 0, 0.85)',
-                        padding: {
-                            top: 10,
-                            right: 15,
-                            bottom: 10,
-                            left: 15
-                        },
-                        titleColor: '#fff',
+                        backgroundColor: 'rgba(30, 41, 59, 0.95)',
+                        padding: 12,
+                        titleColor: '#e2e8f0',
                         titleFont: {
                             size: 13,
                             weight: '500',
-                            family: 'Inter, sans-serif'
+                            family: 'Inter, system-ui, sans-serif'
                         },
-                        bodyColor: '#fff',
+                        bodyColor: '#f8fafc',
                         bodyFont: {
-                            size: 15,
+                            size: 14,
                             weight: '600',
-                            family: 'Inter, sans-serif'
+                            family: 'Inter, system-ui, sans-serif'
                         },
-                        bodySpacing: 8,
+                        bodySpacing: 6,
                         displayColors: false,
                         callbacks: {
                             title: (tooltipItems) => {
@@ -1086,64 +971,74 @@ function PortfolioOverview() {
                                 return dayjs(date).format('MMM D, YYYY');
                             },
                             label: (context) => {
-                                const lines = [
-                                    `$${context.raw.toLocaleString(undefined, {
-                                        minimumFractionDigits: 0,
-                                        maximumFractionDigits: 0
-                                    })}`
-                                ];
+                                const value = `$${context.raw.toLocaleString(undefined, {
+                                    minimumFractionDigits: 0,
+                                    maximumFractionDigits: 0
+                                })}`;
 
-                                // Add percentage change with color-coded arrows
                                 if (context.dataIndex > 0) {
                                     const change = percentageChanges[context.dataIndex];
-                                    const changeText = `${change >= 0 ? '▲' : '▼'} ${Math.abs(change).toFixed(2)}%`;
-                                    lines.push(`${changeText} from previous`);
-                                    // lines.push(`color: ${changeColor}`);
+                                    const changeSymbol = change >= 0 ? '▲' : '▼';
+                                    const changeText = `${changeSymbol} ${Math.abs(change).toFixed(2)}%`;
+                                    const changeColor = change >= 0 ? '#10b981' : '#f43f5e';
+                                    return [
+                                        value,
+                                        `${changeText} from previous`
+                                    ];
                                 }
 
-                                // Add all-time high/low indicator
-                                // if (context.raw === maxCapital) {
-                                //     lines.push('All-Time High 🔥');
-                                // } else if (context.raw === minCapital) {
-                                //     lines.push('All-Time Low');
-                                // }
-
-                                return lines;
-                            }
-                        }
-                    },
-                    annotation: {
-                        annotations: {
-                            latestValue: {
-                                type: 'line',
-                                yMin: capitalHistory.length > 0 ? capitalHistory[capitalHistory.length - 1].capital_amount : 0,
-                                yMax: capitalHistory.length > 0 ? capitalHistory[capitalHistory.length - 1].capital_amount : 0,
-                                borderColor: capitalHistory.length > 1 ? 
-                                    (capitalHistory[capitalHistory.length - 1].capital_amount >=
-                                    capitalHistory[capitalHistory.length - 2].capital_amount ? 
-                                    'rgba(52, 211, 153, 0.5)' : 'rgba(251, 113, 133, 0.5)') : '#10B981',
-                                borderWidth: 1,
-                                borderDash: [5, 5],
-                                label: {
-                                    display: true,
-                                    content: 'Current',
-                                    position: 'end'
+                                return [value];
+                            },
+                            labelTextColor: (context) => {
+                                if (context.dataIndex > 0) {
+                                    const change = percentageChanges[context.dataIndex];
+                                    return change >= 0 ? '#10b981' : '#f43f5e';
                                 }
+                                return '#f8fafc';
                             }
                         }
                     }
                 },
                 scales: {
                     x: {
-                        display: false,
                         grid: {
+                            display: false
+                        },
+                        ticks: {
+                            maxTicksLimit: 8,
+                            color: '#64748b',
+                            font: {
+                                size: 11,
+                                family: 'Inter, system-ui, sans-serif'
+                            }
+                        },
+                        border: {
                             display: false
                         }
                     },
                     y: {
-                        display: false,
+                        position: 'right',
                         grid: {
+                            color: 'rgba(148, 163, 184, 0.1)',
+                            drawBorder: false,
+                            lineWidth: 1
+                        },
+                        border: {
                             display: false
+                        },
+                        ticks: {
+                            color: '#64748b',
+                            font: {
+                                size: 11,
+                                family: 'Inter, system-ui, sans-serif'
+                            },
+                            padding: 8,
+                            callback: value => new Intl.NumberFormat('en-US', {
+                                style: 'currency',
+                                currency: 'USD',
+                                minimumFractionDigits: 0,
+                                maximumFractionDigits: 0
+                            }).format(value)
                         }
                     }
                 }
@@ -1292,79 +1187,6 @@ function PortfolioOverview() {
             }
         };
     }, [capitalComposition]);
-
-    // Fetch trades
-    const fetchTrades = useCallback(async () => {
-        setLoading(true);
-        try {
-            const { data: { user }, error: userError } = await supabase.auth.getUser();
-
-            if (userError || !user) {
-                console.error('Authentication error:', userError);
-                toast.error('Authentication required');
-                return;
-            }
-
-            console.log('Authenticated User:', user.id);
-
-            const { data, error } = await supabase
-                .from('trades')
-                .select(`
-                    id,
-                    ticker,
-                    entry_price,
-                    remaining_shares,
-                    status,
-                    direction,
-                    stop_loss_price,
-                    initial_risk_amount,
-                    unrealized_pnl,
-                    realized_pnl,
-                    entry_datetime,
-                    total_shares,
-                    strategy,
-                    trimmed_percentage,
-                    action_prices
-                `)
-                .eq('user_id', user.id)
-                .order('entry_datetime', { ascending: false });
-
-            if (error) {
-                console.error('Error fetching trades:', error);
-                toast.error('Failed to fetch trades');
-                return;
-            }
-
-            console.log('Trades Fetched:', {
-                count: data.length,
-                trades: data.map(trade => ({
-                    id: trade.id,
-                    ticker: trade.ticker,
-                    status: trade.status,
-                    shares_remaining: trade.remaining_shares,
-                    entry_date: dayjs(trade.entry_datetime).format('YYYY-MM-DD'),
-                    full_entry_datetime: trade.entry_datetime
-                }))
-            });
-
-            if (data.length === 0) {
-                toast.info('No trades found');
-            }
-
-            const active = data.filter(trade => trade.status === 'Open');
-            setActiveTrades(active);
-            setTrades(data || []);
-        } catch (error) {
-            console.error('Unexpected error fetching trades:', error);
-            toast.error('Unexpected error occurred');
-        } finally {
-            setLoading(false);
-        }
-    }, []);
-
-    useEffect(() => {
-        fetchTrades();
-    }, [fetchTrades]);
 
     return (
         <div>
@@ -1673,12 +1495,17 @@ function PortfolioOverview() {
                         isOpen={isTradeModalOpen}
                         onClose={() => {
                             setIsTradeModalOpen(false);
-                            setSelectedTrade(null);
+                            // Only clear selectedTrade after modal is closed
+                            setTimeout(() => setSelectedTrade(null), 100);
                         }}
-                        trades={selectedDayTrades}
-                        onTradeClick={handleTradeClick}
-                        selectedTrade={selectedTrade}
-                        loadingTradeId={loadingTradeId}
+                        onTradeAdded={() => {
+                            setIsTradeModalOpen(false);
+                            setTimeout(() => {
+                                setSelectedTrade(null);
+                                fetchTrades();
+                            }, 100);
+                        }}
+                        existingTrade={selectedTrade}
                     />
                 </TitleCard>
             </div>
