@@ -14,6 +14,48 @@ import { motion, AnimatePresence } from 'framer-motion';
 import Papa from 'papaparse';
 import './TradeLog.css';
 
+const TRADE_CACHE_KEY = 'edge_app_trade_cache';
+const CACHE_EXPIRY_DAYS = 7;
+
+const getTradeCache = () => {
+    try {
+        const cache = localStorage.getItem(TRADE_CACHE_KEY);
+        if (!cache) return {};
+        
+        const parsedCache = JSON.parse(cache);
+        const now = new Date().getTime();
+        
+        // Clean expired entries
+        const cleanedCache = Object.entries(parsedCache).reduce((acc, [key, value]) => {
+            if (now - value.timestamp < CACHE_EXPIRY_DAYS * 24 * 60 * 60 * 1000) {
+                acc[key] = value.data;
+            }
+            return acc;
+        }, {});
+        
+        return cleanedCache;
+    } catch (error) {
+        console.error('Error reading trade cache:', error);
+        return {};
+    }
+};
+
+const setTradeCache = (tradeId, tradeData) => {
+    try {
+        const existingCache = JSON.parse(localStorage.getItem(TRADE_CACHE_KEY) || '{}');
+        const updatedCache = {
+            ...existingCache,
+            [tradeId]: {
+                data: tradeData,
+                timestamp: new Date().getTime()
+            }
+        };
+        localStorage.setItem(TRADE_CACHE_KEY, JSON.stringify(updatedCache));
+    } catch (error) {
+        console.error('Error saving to trade cache:', error);
+    }
+};
+
 function TradeLog() {
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedTrade, setSelectedTrade] = useState(null);
@@ -48,6 +90,7 @@ function TradeLog() {
         },
         profitability: 'all' // 'all', 'profitable', 'losing'
     });
+    const [tradeCache, setMemoryTradeCache] = useState(getTradeCache());
 
     // Filter trades based on search query and filters
     const filteredTrades = useMemo(() => {
@@ -145,6 +188,14 @@ function TradeLog() {
     }, [selectedTrade]);
 
     const fetchTradeDetails = async (tradeId) => {
+        // Check cache first
+        if (tradeCache[tradeId]) {
+            console.log('Retrieved trade from cache:', tradeId);
+            setSelectedTrade(tradeCache[tradeId]);
+            setIsModalOpen(true);
+            return;
+        }
+
         try {
             const { data: trade, error } = await supabase
                 .from('trades')
@@ -184,6 +235,16 @@ function TradeLog() {
                 toast.error('Failed to fetch trade details');
                 return;
             }
+
+            // Update both memory cache and localStorage
+            setMemoryTradeCache(prev => {
+                const newCache = {
+                    ...prev,
+                    [tradeId]: trade
+                };
+                return newCache;
+            });
+            setTradeCache(tradeId, trade);
 
             console.log('Fetched trade details:', trade);
             setSelectedTrade(trade);
@@ -1076,10 +1137,10 @@ function TradeLog() {
                                         {renderSortableHeader('total_shares', 'Total Shares')}
                                         {renderSortableHeader('remaining_shares', 'Remaining Shares')}
                                         {renderSortableHeader('total_cost', 'Total Cost')}
-                                        {renderSortableHeader('market_value', 'Market Value')}
+                                        {/* {renderSortableHeader('market_value', 'Market Value')} */}
                                         {/* {renderSortableHeader('portfolio_weight', 'Weight %')} */}
                                         {/* {renderSortableHeader('trimmed_percentage', 'Trimmed %')} */}
-                                        {renderSortableHeader('open_risk', 'SL Distance')}
+                                        {/* {renderSortableHeader('open_risk', 'SL Distance')} */}
                                         {/* {renderSortableHeader('position_risk', 'Position Risk')}
                                         {renderSortableHeader('portfolio_impact', 'Portfolio Impact')} */}
                                         {/* {renderSortableHeader('mae', 'MAE')}
@@ -1090,7 +1151,7 @@ function TradeLog() {
                                         {renderSortableHeader('mfe_r', 'MFE-R')}
                                         {renderSortableHeader('exit_datetime', 'Exit Date')}
                                         {renderSortableHeader('exit_price', 'Exit Price')}
-                                        {renderSortableHeader('percent_from_entry', '% From Entry')}
+                                        {/* {renderSortableHeader('percent_from_entry', '% From Entry')} */}
                                         {/* <th className="text-center whitespace-nowrap">Commission</th> */}
                                         {renderSortableHeader('holding_period', 'Holding Period')}
                                         {/* <th className="text-center whitespace-nowrap">Mistakes</th>
@@ -1273,22 +1334,22 @@ function TradeLog() {
                                                 <td className="text-center">
                                                     {formatCurrency(trade.total_cost)}
                                                 </td>
-                                                <td className="text-center">
+                                                {/* <td className="text-center">
                                                     {formatCurrency(trade.market_value)}
-                                                </td>
+                                                </td> */}
                                                 {/* <td className="text-center">
                                                     {safeToFixed(trade.portfolio_weight)}%
                                                 </td>
                                                 <td className="text-center">
                                                     {safeToFixed(trade.trimmed_percentage)}%
                                                 </td> */}
-
+{/* 
                                                 <td className={`
                                                     text-center font-semibold tabular-nums
                                                     ${trade.open_risk > 0 ? 'text-rose-400' : 'text-emerald-400'}
                                                 `}>
                                                     {trade.open_risk > 0 ? '-' : ''}{safeToFixed(trade.open_risk, 2)}%
-                                                </td>
+                                                </td> */}
 
                                                 {/* <td className={`
                                                     text-center font-semibold tabular-nums
@@ -1378,7 +1439,7 @@ function TradeLog() {
                                                     {formatCurrency(trade.exit_price)}
                                                 </td>
 
-                                                <td className={`
+                                                {/* <td className={`
                                                     text-center font-semibold tabular-nums
                                                     ${trade.percent_from_entry > 0 ? 'text-emerald-400' : 'text-rose-400'}
                                                 `}>
@@ -1390,7 +1451,7 @@ function TradeLog() {
                                                             {safeToFixed(trade.percent_from_entry)}%
                                                         </>
                                                     )}
-                                                </td>
+                                                </td> */}
                                                 {/* Holding Period */}
                                                 <td className="text-center">
                                                     {trade.holding_period ? `${trade.holding_period} days` : 'N/A'}
