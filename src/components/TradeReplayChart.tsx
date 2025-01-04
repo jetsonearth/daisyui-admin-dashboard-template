@@ -11,7 +11,7 @@ import {
     LineStyle
 } from 'lightweight-charts';
 import React, { useEffect, useRef, useMemo } from 'react';
-import { formatInTimeZone } from 'date-fns-tz';
+import { formatInTimeZone, toZonedTime } from 'date-fns-tz';
 import { OHLCVData } from '../features/marketData/marketDataService';
 import { EMA } from '@debut/indicators';
 
@@ -33,7 +33,7 @@ const convertNYMarketTimeToLocal = (nyTimestamp: number): number => {
 
 // Convert local time to NY time and align with trading day
 const alignTradeTimeToNYTradingDay = (timestamp: number): number => {
-    const localDate = new Date(timestamp * 1000);
+    const localDate = new Date(timestamp);
     
     // Convert local time to NY time by subtracting 13 hours
     // If it's 11pm China time on Dec 4, this becomes 10am NY time on Dec 4
@@ -54,22 +54,22 @@ const alignTradeTimeToNYTradingDay = (timestamp: number): number => {
     // Convert back to local display time
     const localDisplayTime = new Date(marketDate.getTime() + 13 * 60 * 60 * 1000);
     
-    // console.log('🎯 Trade time alignment:', {
-    //     localTime: localDate.toISOString(),
-    //     nyTime: nyDate.toISOString(),
-    //     nyHour: nyHours,
-    //     marketDayNY: marketDate.toISOString(),
-    //     displayTime: localDisplayTime.toISOString(),
-    //     timestamp: Math.floor(localDisplayTime.getTime() / 1000)
-    // });
+    console.log('🎯 Trade time alignment:', {
+        localTime: localDate.toISOString(),
+        nyTime: nyDate.toISOString(),
+        nyHour: nyHours,
+        marketDayNY: marketDate.toISOString(),
+        displayTime: localDisplayTime.toISOString(),
+        timestamp: Math.floor(localDisplayTime.getTime() / 1000)
+    });
     
     return Math.floor(localDisplayTime.getTime() / 1000);
 };
 
 interface TradeAction {
     type: 'BUY' | 'SELL';
-    price: number;
-    time: UTCTimestamp;
+    price: string | number;
+    date: string | number;
     shares: number;
 }
 
@@ -144,17 +144,54 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
         // Sort data by time
         const sortedData = [...localData].sort((a, b) => a.time - b.time);
 
-        // Align trade action times with NY trading days
-        const alignedActions = actions.map(action => ({
-            ...action,
-            time: alignTradeTimeToNYTradingDay(action.time)
-        }));
+        // Format actions with proper type conversion
+        const formattedActions = actions.map(action => {
+            console.log('Original Action:', {
+                type: action.type,
+                price: action.price,
+                date: action.date,
+                shares: action.shares
+            });
+            
+            let timestamp;
+            if (typeof action.date === 'string') {
+                timestamp = Math.floor(new Date(action.date).getTime() / 1000);
+            } else {
+                timestamp = action.date as number;
+            }
+            
+            const formatted = {
+                ...action,
+                price: typeof action.price === 'string' ? parseFloat(action.price) : action.price,
+                time: alignTradeTimeToNYTradingDay(timestamp)
+            };
+            
+            console.log('Formatted Action:', {
+                type: formatted.type,
+                price: formatted.price,
+                time: formatted.time,
+                originalDate: action.date,
+                alignedDate: new Date(formatted.time * 1000).toISOString(),
+                shares: formatted.shares
+            });
+            
+            return formatted;
+        });
+
+        // Sort the formatted actions by time
+        formattedActions.sort((a, b) => a.time - b.time);
+
+        console.log('Chart Data Range:', {
+            start: new Date(sortedData[0].time * 1000).toISOString(),
+            end: new Date(sortedData[sortedData.length - 1].time * 1000).toISOString(),
+            dataPoints: sortedData.length
+        });
 
         // console.log('📊 Rendering chart with data:', {
         //     dataPoints: sortedData.length,
         //     firstDate: new Date(sortedData[0].time * 1000).toISOString(),
         //     lastDate: new Date(sortedData[sortedData.length - 1].time * 1000).toISOString(),
-        //     actions: alignedActions.map(a => ({
+        //     actions: formattedActions.map(a => ({
         //         type: a.type,
         //         time: new Date(a.time * 1000).toISOString(),
         //         price: a.price
@@ -193,19 +230,28 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
             color: '#60a5fa',
             lineWidth: 1,
             title: 'EMA 8',
-            priceScaleId: 'right'
+            priceScaleId: 'right',
+            crosshairMarkerVisible: false,
+            lastValueVisible: false,
+            priceLineVisible: false,
         });
         const ema21Series = chart.addLineSeries({ 
             color: '#34d399',
             lineWidth: 1,
             title: 'EMA 21',
-            priceScaleId: 'right'
+            priceScaleId: 'right',
+            crosshairMarkerVisible: false,
+            lastValueVisible: false,
+            priceLineVisible: false,
         });
         const ema50Series = chart.addLineSeries({ 
             color: '#f472b6',
             lineWidth: 1,
             title: 'EMA 50',
-            priceScaleId: 'right'
+            priceScaleId: 'right',
+            crosshairMarkerVisible: false,
+            lastValueVisible: false,
+            priceLineVisible: false,
         });
 
         // Calculate EMAs
@@ -236,12 +282,12 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
         ema50Series.setData(ema50Data);
 
         // Add trade markers
-        const markers = alignedActions.map(action => ({
+        const markers = formattedActions.map(action => ({
             time: action.time,
             position: action.type === 'BUY' ? 'belowBar' : 'aboveBar',
             color: action.type === 'BUY' ? '#34d399' : '#f87171',
             shape: action.type === 'BUY' ? 'arrowUp' : 'arrowDown',
-            text: action.type === 'BUY' ? 'ENTRY' : 'EXIT',
+            text: `${action.type} ${action.shares} shares`,
             size: 2
         }));
         candlestickSeries.setMarkers(markers);
