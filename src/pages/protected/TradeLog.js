@@ -293,7 +293,9 @@ function TradeLog() {
     const handleTradeClick = (tradeId) => {
         console.log("Fetching trade with ID:", tradeId);
         setLoadingTradeId(tradeId);
+        console.time("Fetching Trade Detail Time Log");
         fetchTradeDetails(tradeId);
+        console.timeEnd("Fetching Trade Detail Time Log");
     };
 
     // Function to open modal for new trade
@@ -740,19 +742,28 @@ function TradeLog() {
                         </div>
 
                         {/* Action Buttons */}
-                        <div className="flex items-center space-x-2">
+                        <div className="flex items-center space-x-5">
+                            <button
+                                onClick={() => handleRefreshNow(true)}
+                                className="btn btn-secondary btn-sm"
+                            >
+                                Sync Market Data
+                            </button>
+
                             <button
                                 onClick={() => setIsModalOpen(true)}
                                 className="btn btn-primary btn-sm"
                             >
                                 Log Trade
                             </button>
+
                             <button
                                 onClick={toggleAutoRefresh}
                                 className={`btn btn-sm ${isAutoRefresh ? 'btn-error' : 'btn-success'}`}
                             >
                                 {isAutoRefresh ? 'Stop Auto-Sync' : 'Sync Now'}
                             </button>
+
                             <button
                                 onClick={exportTrades}
                                 className="btn btn-sm btn-outline"
@@ -1206,7 +1217,7 @@ function TradeLog() {
                             <h3 className="text-xl font-semibold mb-2">No Trades Recorded</h3>
                             <p className="text-gray-400 mb-6">Start tracking your trading journey by adding your first trade.</p>
                             <button
-                                onClick={() => navigate('/app/planner')}
+                                onClick={() => setIsModalOpen(true)}
                                 className="btn btn-primary"
                             >
                                 Add First Trade
@@ -1224,8 +1235,8 @@ function TradeLog() {
                                         {renderSortableHeader('entry_datetime', 'Entry Date')}
                                         {renderSortableHeader('avg_cost', 'Avg Cost')}
                                         {/* <th className="text-center whitespace-nowrap">Exit Price</th> */}
-                                        {/* {renderSortableHeader('unrealized_pnl_percentage', 'Unrealized PnL%')}
-                                        {renderSortableHeader('unrealized_pnl', 'Unrealized PnL')} */}
+                                        {renderSortableHeader('unrealized_pnl_percentage', 'Unrealized PnL%')}
+                                        {renderSortableHeader('unrealized_pnl', 'Unrealized PnL')}
                                         {renderSortableHeader('realized_pnl_percentage', 'Realized PnL%')}
                                         {renderSortableHeader('realized_pnl', 'Realized PnL')}
                                         {renderSortableHeader('risk_reward_ratio', 'RRR')}
@@ -1325,7 +1336,7 @@ function TradeLog() {
                                                 </td>
 
                                                 {/* PnL and Metrics */}
-                                                {/* <td className={`
+                                                <td className={`
                                                     text-center font-semibold tabular-nums
                                                     ${trade.unrealized_pnl_percentage > 0 ? 'text-emerald-400' : 'text-rose-400'}
                                                 `}>
@@ -1351,7 +1362,7 @@ function TradeLog() {
                                                     ) : (
                                                         <span className="text-white">-</span>
                                                     )}
-                                                </td> */}
+                                                </td>
 
                                                 <td className={`
                                                     text-center font-semibold tabular-nums

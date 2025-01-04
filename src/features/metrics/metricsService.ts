@@ -671,6 +671,7 @@ export class MetricsService {
     ): Promise<ExposureMetrics> {
         try {
             const activeTrades = trades.filter(trade => trade.status === TRADE_STATUS.OPEN);
+            const allTrades = trades.filter(trade => trade.status === TRADE_STATUS.OPEN || trade.status === TRADE_STATUS.CLOSED);
             
             // 1. Daily Exposure
             // const todaysTrades = activeTrades.filter(trade => 
@@ -685,7 +686,7 @@ export class MetricsService {
             // }, 0);
     
             // 2. New Exposure (Past Week)
-            const recentTrades = activeTrades.filter(trade => 
+            const recentTrades = allTrades.filter(trade => 
                 dayjs(trade.entry_datetime).isAfter(dayjs().subtract(7, 'days')));
             
             const ner = recentTrades.reduce((sum, trade) => {
@@ -1036,9 +1037,9 @@ export class MetricsService {
                 user_id: userId,
                 date: today,
                 // Exposure Metrics only
-                der: exposureMetrics.der,
-                dep: exposureMetrics.dep,
-                delta_de: exposureMetrics.deltaDE,
+                // der: exposureMetrics.der,
+                // dep: exposureMetrics.dep,
+                // delta_de: exposureMetrics.deltaDE,
                 ner: exposureMetrics.ner,
                 nep: exposureMetrics.nep,
                 delta_ne: exposureMetrics.deltaNE,
@@ -1188,6 +1189,53 @@ export class MetricsService {
             log('info', 'Trade modification handled successfully');
         } catch (error) {
             log('error', 'Failed to handle trade modification', error);
+            throw error;
+        }
+    }
+
+    // Handle trade deletion by reversing its capital impact
+    public async handleTradeDelete(trade: Trade): Promise<void> {
+        try {
+            log('info', 'Processing trade deletion for capital changes:', {
+                ticker: trade.ticker,
+                status: trade.status,
+                exit_datetime: trade.exit_datetime,
+                realized_pnl: trade.realized_pnl
+            });
+
+            // For closed trades - reverse capital from exit date
+            if (trade.status === TRADE_STATUS.CLOSED && trade.exit_datetime) {
+                const effectiveDate = dayjs(trade.exit_datetime).format('YYYY-MM-DD');
+                log('info', 'Reversing capital for closed trade:', {
+                    effectiveDate,
+                    pnl: -trade.realized_pnl // Negate the PnL to reverse its effect
+                });
+                await capitalService.updateCapitalFromDate(effectiveDate, -(trade.realized_pnl || 0));
+                return;
+            }
+
+            // For trades with sell actions - reverse each sell order chronologically
+            if (trade.action_types?.includes('SELL')) {
+                const sellOrders = trade.action_types.map((type, index) => {
+                    if (type === 'SELL') {
+                        return {
+                            date: dayjs(trade.action_datetimes![index]).format('YYYY-MM-DD'),
+                            pnl: -((trade.action_prices![index] - trade.entry_price) * trade.action_shares![index]) // Negate the PnL
+                        };
+                    }
+                    return null;
+                }).filter((order): order is NonNullable<typeof order> => order !== null);
+            
+                log('info', 'Reversing sell orders:', sellOrders);
+
+                // Reverse capital for each sell order chronologically
+                for (const order of sellOrders.sort((a, b) => dayjs(a.date).diff(dayjs(b.date)))) {
+                    log('info', 'Reversing capital for sell order:', order);
+                    await capitalService.updateCapitalFromDate(order.date, order.pnl);
+                }
+            }
+        } catch (error) {
+            console.error('Error handling trade deletion:', error);
             throw error;
         }
     }

@@ -19,6 +19,116 @@ import EquityMetricsChart from '../../components/charts/EquityMetricsChart';
 import ReactApexChart from 'react-apexcharts';
 import debounce from 'lodash/debounce';
 import { fetchTradeDetails, selectTradeDetails } from '../../features/trades/tradeDetailsSlice';
+import { motion, AnimatePresence } from 'framer-motion';
+
+const TRADE_CACHE_KEY = 'edge_app_trade_cache';
+const MARKET_DATA_CACHE_KEY = 'edge_app_market_data_cache';
+const CACHE_EXPIRY_DAYS = 7;
+const MARKET_DATA_CACHE_EXPIRY = 15 * 60 * 1000; // 15 minutes in milliseconds
+
+// Loading bar animation component
+const LoadingBar = ({ tradeId }) => {
+    return (
+        <motion.div
+            className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm"
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+        >
+            <motion.div
+                className="bg-base-100 rounded-lg shadow-xl p-6 w-96"
+                initial={{ scale: 0.9, opacity: 0 }}
+                animate={{ scale: 1, opacity: 1 }}
+            >
+                <h3 className="text-lg font-semibold mb-4 text-center">Loading Trade</h3>
+                <div className="w-full h-2 bg-base-200 rounded-full overflow-hidden">
+                    <motion.div
+                        className="h-full bg-primary"
+                        initial={{ width: "0%" }}
+                        animate={{ 
+                            width: "100%",
+                            transition: { duration: 1, ease: "easeInOut" }
+                        }}
+                    />
+                </div>
+            </motion.div>
+        </motion.div>
+    );
+};
+
+const getTradeCache = () => {
+    try {
+        const cache = localStorage.getItem(TRADE_CACHE_KEY);
+        if (!cache) return {};
+        
+        const parsedCache = JSON.parse(cache);
+        const now = new Date().getTime();
+        
+        // Clean expired entries
+        const cleanedCache = Object.entries(parsedCache).reduce((acc, [key, value]) => {
+            if (now - value.timestamp < CACHE_EXPIRY_DAYS * 24 * 60 * 60 * 1000) {
+                acc[key] = value.data;
+            }
+            return acc;
+        }, {});
+        
+        return cleanedCache;
+    } catch (error) {
+        console.error('Error reading trade cache:', error);
+        return {};
+    }
+};
+
+const setTradeCache = (tradeId, tradeData) => {
+    try {
+        const existingCache = JSON.parse(localStorage.getItem(TRADE_CACHE_KEY) || '{}');
+        const updatedCache = {
+            ...existingCache,
+            [tradeId]: {
+                data: tradeData,
+                timestamp: new Date().getTime()
+            }
+        };
+        localStorage.setItem(TRADE_CACHE_KEY, JSON.stringify(updatedCache));
+    } catch (error) {
+        console.error('Error saving to trade cache:', error);
+    }
+};
+
+// Get market data from cache
+const getMarketDataCache = () => {
+    try {
+        const cache = localStorage.getItem(MARKET_DATA_CACHE_KEY);
+        if (!cache) return null;
+        
+        const parsedCache = JSON.parse(cache);
+        const now = new Date().getTime();
+        
+        // Check if cache is expired (15 minutes)
+        if (now - parsedCache.timestamp > MARKET_DATA_CACHE_EXPIRY) {
+            localStorage.removeItem(MARKET_DATA_CACHE_KEY);
+            return null;
+        }
+        
+        return parsedCache.data;
+    } catch (error) {
+        console.error('Error reading market data cache:', error);
+        return null;
+    }
+};
+
+// Set market data to cache
+const setMarketDataCache = (marketData) => {
+    try {
+        const cacheData = {
+            data: marketData,
+            timestamp: new Date().getTime()
+        };
+        localStorage.setItem(MARKET_DATA_CACHE_KEY, JSON.stringify(cacheData));
+    } catch (error) {
+        console.error('Error saving market data cache:', error);
+    }
+};
 
 // Time filter buttons configuration
 const timeFilters = [
@@ -61,6 +171,10 @@ function PortfolioOverview() {
     const compositionChartInstance = useRef(null);
     const winRateChartRef = useRef(null);
     const winRateChartInstance = useRef(null);
+
+    const [tradeCache, setMemoryTradeCache] = useState(getTradeCache());
+    const [loadingTradeId, setLoadingTradeId] = useState(null);
+    const [marketDataCache, setMemoryMarketDataCache] = useState(getMarketDataCache());
 
     const [compositionChartOptions] = useState({
         chart: {
@@ -129,6 +243,9 @@ function PortfolioOverview() {
         }
     });
 
+    // Add cached user state
+    const [cachedUser, setCachedUser] = useState(null);
+
     useEffect(() => {
         const fetchUserSettings = async () => {
             try {
@@ -184,59 +301,70 @@ function PortfolioOverview() {
 
     const handleCalendarDateClick = (date) => {
         // Filter trades for the clicked date
-        const tradesForDate = allTradesForCalendar.filter(trade => 
+        const tradesForDate = allTradesForCalendar.filter(trade =>
             dayjs(trade.entry_datetime).format('YYYY-MM-DD') === dayjs(date).format('YYYY-MM-DD')
         );
-        
+
         if (tradesForDate.length > 0) {
             setSelectedDayTrades(tradesForDate);
             setIsTradeModalOpen(true);
         }
     };
 
-    const handleTradeClick = useCallback(
-        debounce(async (trade) => {
-            // Check cache
-            const cachedTrade = tradeDetails[trade.id];
-            
-            // If we have cached data and it's less than 5 minutes old, use it
-            const CACHE_TTL = 5 * 60 * 1000; // 5 minutes
-            if (cachedTrade?.data && Date.now() - cachedTrade.lastUpdated < CACHE_TTL) {
-                setSelectedTrade(cachedTrade.data);
-                setIsTradeModalOpen(true);
-                return;
-            }
+    const handleTradeClick = async (trade) => {
+        setLoadingTradeId(trade.id);
+        
+        // Check cache first
+        if (tradeCache[trade.id]) {
+            setSelectedTrade(tradeCache[trade.id]);
+            setIsTradeModalOpen(true);
+            setLoadingTradeId(null);
+            return;
+        }
 
-            try {
-                const resultAction = await dispatch(fetchTradeDetails(trade.id));
-                if (fetchTradeDetails.fulfilled.match(resultAction)) {
-                    setSelectedTrade(resultAction.payload);
-                    setIsTradeModalOpen(true);
-                } else if (fetchTradeDetails.rejected.match(resultAction)) {
-                    toast.error('Failed to load trade details. Please try again.');
-                }
-            } catch (error) {
-                console.error('Error fetching trade details:', error);
-                toast.error('Failed to load trade details. Please try again.');
-            }
-        }, 300),
-        [dispatch, tradeDetails]
-    );
+        try {
+            const { data: tradeDetails, error } = await supabase
+                .from('trades')
+                .select('*')
+                .eq('id', trade.id)
+                .single();
+
+            if (error) throw error;
+
+            // Cache the trade data
+            const newCache = {
+                ...tradeCache,
+                [trade.id]: tradeDetails
+            };
+            setMemoryTradeCache(newCache);
+            setTradeCache(trade.id, tradeDetails);
+            
+            setSelectedTrade(tradeDetails);
+            setIsTradeModalOpen(true);
+        } catch (error) {
+            console.error('Error fetching trade:', error);
+            toast.error('Failed to load trade details');
+        } finally {
+            setLoadingTradeId(null);
+        }
+    };
+
+    // Initialize user data once
+    useEffect(() => {
+        const initUser = async () => {
+            const { data: { user } } = await supabase.auth.getUser();
+            setCachedUser(user);
+        };
+        initUser();
+    }, []);
 
     // Fetch trades
     const fetchTrades = useCallback(async () => {
+        if (!cachedUser) return;
+        
         setLoading(true)
         try {
-            const { data: { user }, error: userError } = await supabase.auth.getUser()
-
-            if (userError || !user) {
-                console.error('Authentication error:', userError)
-                toast.error('Authentication required')
-                return
-            }
-
-            console.log('Authenticated User:', user.id)
-
+            console.time();
             const { data, error } = await supabase
                 .from('trades')
                 .select(`
@@ -256,8 +384,9 @@ function PortfolioOverview() {
                     trimmed_percentage,
                     action_prices
                 `)
-                .eq('user_id', user.id)
+                .eq('user_id', cachedUser.id)
                 .order('entry_datetime', { ascending: false });
+            console.timeEnd();
 
             if (error) {
                 console.error('Error fetching trades:', error)
@@ -266,15 +395,7 @@ function PortfolioOverview() {
             }
 
             console.log('Trades Fetched:', {
-                count: data.length,
-                trades: data.map(trade => ({
-                    id: trade.id,
-                    ticker: trade.ticker,
-                    status: trade.status,
-                    shares_remaining: trade.remaining_shares,
-                    entry_date: dayjs(trade.entry_datetime).format('YYYY-MM-DD'),
-                    full_entry_datetime: trade.entry_datetime
-                }))
+                trades: data
             });
 
             if (data.length === 0) {
@@ -282,15 +403,47 @@ function PortfolioOverview() {
             }
 
             const active = data.filter(trade => trade.status === 'Open')
+            console.log('Active trades:', active.length, active.map(t => ({
+                ticker: t.ticker,
+                status: t.status,
+                remaining_shares: t.remaining_shares
+            })))
+            
             setActiveTrades(active)
             setTrades(data || [])
+
+            console.time('updateMarketData');
+
+            // Update market data after setting trades
+            if (active.length > 0) {
+                console.log('Updating market data for active trades...')
+                try {
+                    await updateMarketData();
+                    
+                    // Double check if the cache was set
+                    const cachedData = getMarketDataCache();
+
+                    console.log("Here is our cached data", cachedData);
+                    if (!cachedData) {
+                        console.error('Cache not set after updateMarketData');
+                    } else {
+                        console.log('Cache successfully set after update');
+                    }
+                } catch (error) {
+                    console.error('Error updating market data:', error);
+                }
+            } else {
+                console.log('No active trades to update')
+            }
+            console.timeEnd('updateMarketData');
+
         } catch (error) {
             console.error('Unexpected error fetching trades:', error)
             toast.error('Unexpected error occurred')
         } finally {
             setLoading(false)
         }
-    }, [])
+    }, [cachedUser])
 
     useEffect(() => {
         fetchTrades()
@@ -324,10 +477,6 @@ function PortfolioOverview() {
         const fetchAllTrades = async () => {
             try {
                 const { data: { user }, error: userError } = await supabase.auth.getUser();
-                if (userError || !user) {
-                    console.error('Authentication error:', userError);
-                    return;
-                }
 
                 const { data, error } = await supabase
                     .from('trades')
@@ -349,7 +498,6 @@ function PortfolioOverview() {
         fetchAllTrades();
     }, []);
 
-    // Initial load and auto-refresh
     useEffect(() => {
         const fetchInitialData = async () => {
             try {
@@ -438,7 +586,7 @@ function PortfolioOverview() {
                     oer: freshExposureMetrics.oer
                 };
                 console.log('----------- Updated Latest Metrics: -----------', updatedLatestMetrics);
-
+                    
                 // Update all states
                 setCurrentCapital(currentCapital);
                 setActiveTrades(openTrades || []);
@@ -618,11 +766,11 @@ function PortfolioOverview() {
             setLoading(true);
             setMetricsLoading(true);
             const { data: { user } } = await supabase.auth.getUser();
-
+            
             // Get open trades with minimal columns for PnL and exposure
             const [{ data: openTrades }, { data: recentTrades }] = await Promise.all([
                 supabase
-                    .from('trades')
+                .from('trades')
                     .select(`
                         id,
                         ticker,
@@ -636,6 +784,7 @@ function PortfolioOverview() {
                         realized_pnl,
                         entry_datetime,
                         total_shares,
+                        total_cost,
                         strategy,
                         trimmed_percentage,
                         action_prices
@@ -685,18 +834,18 @@ function PortfolioOverview() {
 
             // Get quotes for open trades
             const quotes = await marketDataService.getBatchQuotes(openTrades.map(trade => trade.ticker));
-
+            
             // Update trades with metrics
             const tradesWithMetrics = await metricsService.updateTradesWithDetailedMetrics(quotes, openTrades);
 
             // Update capital with unrealized PnL
             await capitalService.handleUnrealizedPnL(tradesWithMetrics, quotes);
-
+            
             // Get updated capital
             const { data: capitalData } = await capitalService.getCurrentCapital();
             const currentCapital = capitalData?.[0]?.capital_amount || await capitalService.getStartingCapital();
             setCurrentCapital(currentCapital);
-
+            
             // Calculate exposure metrics with both open and recent trades
             const exposureMetrics = await metricsService.calculateExposureMetrics([...openTrades, ...recentTrades], currentCapital);
             await metricsService.upsertExposureMetrics(user.id, exposureMetrics);
@@ -714,11 +863,6 @@ function PortfolioOverview() {
                 totalProfits,
                 totalLosses,
                 winRate,
-                // dailyExposure: {
-                //     risk: exposureMetrics.der.toFixed(2),
-                //     profit: exposureMetrics.dep.toFixed(2),
-                //     delta: exposureMetrics.deltaDE.toFixed(2)
-                // },
                 newExposure: {
                     risk: exposureMetrics.ner.toFixed(2),
                     profit: exposureMetrics.nep.toFixed(2),
@@ -760,23 +904,84 @@ function PortfolioOverview() {
             }));
 
             setActiveTrades(updatedTrades);
-            setLastUpdate(new Date().toLocaleTimeString());
+            
+            // Get historical metrics and capital data
+            const historicalMetrics = await metricsService.fetchHistoricalExposureMetrics(user.id);
+            const { data: capitalHistory } = await supabase
+                .from('capital_changes')
+                .select('*')
+                .order('date', { ascending: true });
 
+            // Use the latest capital from history
+            console.log(capitalHistory);
+            const latestCapital = capitalHistory[capitalHistory.length - 1].capital_amount;
+            
+            // Calculate capital composition
+            const capitalComposition = {
+                startingCapital: capitalHistory[0].capital_amount,
+                realizedPnL: latestCapital - capitalHistory[0].capital_amount,
+                unrealizedPnL: totalValue - (latestCapital - capitalHistory[0].capital_amount)
+            };
+
+            // Cache the market data
+            const marketData = {
+                currentCapital: latestCapital,
+                historicalMetrics,
+                capitalHistory,
+                capitalComposition,
+                timestamp: new Date().getTime()
+            };
+
+            console.log('Caching market data:', marketData);
+            setMarketDataCache(marketData);
+            
+            // Update UI state with latest data
+            setCurrentCapital(latestCapital);
+            setHistoricalMetrics(historicalMetrics);
+            setCapitalHistory(capitalHistory);
+            setCapitalComposition(capitalComposition);
+            setLastUpdate(dayjs().format('HH:mm:ss'));
         } catch (error) {
             console.error('Error updating market data:', error);
             toast.error('Failed to update market data');
-        } finally {
-            setLoading(false);
-            setMetricsLoading(false);
         }
     };
+
+    // Auto-refresh useEffect
+    useEffect(() => {
+        let intervalId;
+        if (isAutoRefresh) {
+            const fetchData = async () => {
+                const cachedData = getMarketDataCache();
+                const now = new Date().getTime();
+                
+                // Check if cache is expired
+                if (!cachedData || now - cachedData.timestamp > MARKET_DATA_CACHE_EXPIRY) {
+                    await updateMarketData();
+                } else {
+                    // Use cached data
+                    setCurrentCapital(cachedData.currentCapital);
+                    setHistoricalMetrics(cachedData.historicalMetrics);
+                    setCapitalHistory(cachedData.capitalHistory);
+                    setCapitalComposition(cachedData.capitalComposition);
+                    setLastUpdate(dayjs(cachedData.timestamp).format('HH:mm:ss'));
+                }
+            };
+            
+            fetchData(); // Initial fetch
+            intervalId = setInterval(fetchData, MARKET_DATA_CACHE_EXPIRY);
+        }
+        return () => {
+            if (intervalId) clearInterval(intervalId);
+        };
+    }, [isAutoRefresh]);
 
     // Fetch capital history when lastUpdate changes
     useEffect(() => {
         if (lastUpdate) {
             const fetchCapitalHistory = async () => {
                 try {
-                    const { data: { user } } = await supabase.auth.getUser();
+                    const { data: { user }, error: userError } = await supabase.auth.getUser();
 
                     const { data, error } = await supabase
                         .from('capital_changes')
@@ -828,7 +1033,7 @@ function PortfolioOverview() {
     useEffect(() => {
         const fetchHistoricalData = async () => {
             try {
-                const { data: { user } } = await supabase.auth.getUser();
+                const { data: { user }, error: userError } = await supabase.auth.getUser();
                 if (user) {
                     const data = await metricsService.fetchHistoricalExposureMetrics(user.id);
                     setHistoricalMetrics(data);
@@ -857,7 +1062,7 @@ function PortfolioOverview() {
                     .order('date', { ascending: true });
 
                 if (error) throw error;
-                
+
                 // If no data, create an initial entry with starting capital
                 if (!data || data.length === 0) {
                     const { data: settings } = await supabase
@@ -865,7 +1070,7 @@ function PortfolioOverview() {
                         .select('starting_cash')
                         .eq('user_id', user.id)
                         .single();
-                    
+
                     const initialCapital = settings?.starting_cash || 25000;
                     const initialEntry = {
                         date: new Date().toISOString().split('T')[0],
@@ -1173,7 +1378,7 @@ function PortfolioOverview() {
                     y: {
                         stacked: false,
                         display: false,
-                        grid: { 
+                        grid: {
                             display: false
                         }
                     }
@@ -1189,7 +1394,11 @@ function PortfolioOverview() {
     }, [capitalComposition]);
 
     return (
-        <div>
+        <>
+            <AnimatePresence>
+                {loadingTradeId && <LoadingBar tradeId={loadingTradeId} />}
+            </AnimatePresence>
+            <div>
             {/* Top Header with Date and Time Filters */}
             <div className="flex justify-between items-center mb-6">
                 <div className="text-2xl font-bold">{currentDate}</div>
@@ -1321,7 +1530,7 @@ function PortfolioOverview() {
                                     {isAutoRefresh ? 'Stop Auto Update' : 'Start Auto Update'}
                                 </button>
                                 <button
-                                    onClick={updateMarketData}
+                                    onClick={() => updateMarketData()}
                                     className="btn btn-sm btn-info"
                                 >
                                     Update Prices
@@ -1371,7 +1580,6 @@ function PortfolioOverview() {
                                             const unrealizedPnL = trade.unrealized_pnl || 0;
                                             const realizedPnL = trade.realized_pnl || 0;
                                             const isProfitable = (totalCost + unrealizedPnL + realizedPnL) > totalCost;
-
                                             const getPortfolioWeightClass = (weight) => {
                                                 if (weight > 30) {
                                                     return 'text-rose-400';
@@ -1388,7 +1596,7 @@ function PortfolioOverview() {
                                                     <td className="text-center font-medium">
                                                         {trade.ticker || 'N/A'}
                                                         <span
-                                                            className={`indicator ${isProfitable ? 'bg-green-500' : 'bg-red-500'}`}
+                                                            className={`indicator ${isProfitable ? 'bg-emerald-400' : 'bg-rose-400'}`}
                                                             style={{
                                                                 width: '12px',
                                                                 height: '12px',
@@ -1425,16 +1633,39 @@ function PortfolioOverview() {
                                                         {safeToFixed(trade.trimmed_percentage)}%
                                                     </td>
 
-                                                    <td className="text-center font-semibold tabular-nums">
-                                                        {trade.unrealized_pnl_percentage > 0 ? '+' : ''}{safeToFixed(trade.unrealized_pnl_percentage)}%
+                                                    <td className={`
+                                                    text-center font-semibold tabular-nums
+                                                    ${trade.unrealized_pnl_percentage > 0 ? 'text-emerald-400' : 'text-rose-400'}
+                                                `}>
+                                                        {trade.status === TRADE_STATUS.OPEN ? (
+                                                            <>
+                                                                {trade.unrealized_pnl_percentage > 0 ? '+' : ''}
+                                                                {safeToFixed(trade.unrealized_pnl_percentage)}%
+                                                            </>
+                                                        ) : (
+                                                            <span className="text-white">-</span>
+                                                        )}
                                                     </td>
 
 
-                                                    <td className="text-center font-semibold tabular-nums">
-                                                        {trade.realized_pnl_percentage > 0 ? '+' : ''}{safeToFixed(trade.realized_pnl_percentage)}%
+                                                    <td className={`
+                                                    text-center font-semibold tabular-nums
+                                                    ${trade.realized_pnl_percentage > 0 ? 'text-emerald-400' : 'text-rose-400'}
+                                                `}>
+                                                        {trade.status === TRADE_STATUS.CLOSED ? (
+                                                            <>
+                                                                {trade.realized_pnl_percentage > 0 ? '+' : ''}
+                                                                {safeToFixed(trade.realized_pnl_percentage)}%
+                                                            </>
+                                                        ) : (
+                                                            <span className="text-white">-</span>
+                                                        )}
                                                     </td>
 
-                                                    <td className="text-center font-semibold tabular-nums">
+                                                    <td className={`
+                                                    text-center font-semibold tabular-nums
+                                                    ${trade.risk_reward_ratio > 0 ? 'text-emerald-400' : 'text-rose-400'}
+                                                `}>
                                                         {safeToFixed(trade.risk_reward_ratio, 1)}
                                                     </td>
 
@@ -1442,17 +1673,22 @@ function PortfolioOverview() {
                                                             {trade.open_risk > 0 ? '-' : ''}{safeToFixed(trade.open_risk, 2)}%
                                                     </td> */}
 
-                                                    <td className="text-center font-semibold tabular-nums">
-                                                        {trade.initial_risk_amount > 0 ? '-' : ''}{safeToFixed((trade.initial_risk_amount / currentCapital) * 100, 3)}%
-                                                        {/* {safeToFixed(trade.initial_position_risk, 2)} */}
+                                                    <td className="text-center font-semibold tabular-nums text-rose-400">
+                                                        {safeToFixed(((trade.action_prices[0] - trade.stop_loss_price) * trade.remaining_shares / currentCapital) * 100, 2)}%
                                                     </td>
 
                                                     <td className={`text-center font-semibold tabular-nums ${trade.current_var > 0 ? 'text-rose-400' : ''}`}>
-                                                        {trade.current_var > 0 ? `${safeToFixed(trade.current_var, 3)}%` : '-'}
+                                                        {trade.current_var > 0 ? `${safeToFixed(trade.current_var, 2)}%` : '-'}
                                                     </td>
-
+                                                    {/* 
                                                     <td className="text-center font-semibold tabular-nums">
                                                         {trade.portfolio_impact > 0 ? '+' : ''}{safeToFixed(trade.portfolio_impact, 2)}%
+                                                    </td> */}
+                                                    <td className={`
+                                                            text-center font-semibold tabular-nums
+                                                            ${trade.portfolio_impact > 0 ? 'text-emerald-400' : trade.portfolio_impact < 0 ? 'text-rose-400' : 'text-gray-500'}
+                                                        `}>
+                                                        {trade.portfolio_impact > 0 ? '+' : trade.portfolio_impact < 0 ? '-' : ''}{safeToFixed(Math.abs(trade.portfolio_impact), 2)}%
                                                     </td>
 
                                                     {/* <td className="text-center font-semibold tabular-nums text-rose-400">
@@ -1547,13 +1783,13 @@ function PortfolioOverview() {
                                 <div className="space-y-1 mt-auto">
                                     <div className="flex justify-between items-center">
                                         <div className="text-xs">New Risk</div>
-                                        <div className={`text-sm font-bold text-rose-500 ${metricsLoading ? 'opacity-50' : ''}`}>
+                                        <div className={`text-sm font-bold text-rose-400 ${metricsLoading ? 'opacity-50' : ''}`}>
                                             {metrics.newExposure?.risk || '0.00'}%
                                         </div>
                                     </div>
                                     <div className="flex justify-between items-center">
                                         <div className="text-xs">New Profit</div>
-                                        <div className={`text-sm font-bold text-emerald-500 ${metricsLoading ? 'opacity-50' : ''}`}>
+                                        <div className={`text-sm font-bold text-emerald-400 ${metricsLoading ? 'opacity-50' : ''}`}>
                                             {metrics.newExposure?.profit || '0.00'}%
                                         </div>
                                     </div>
@@ -1667,16 +1903,16 @@ function PortfolioOverview() {
                                 </div>
                                 <div className="flex flex-col mt-auto gap-2">
                                     <div className="flex items-center justify-between">
-                                        <span className="text-gray-400 text-xs">Total Profits:</span>
-                                        <span className="text-emerald-400 font-xs">
+                                        <div className="text-gray-400 text-xs">Total Profits:</div>
+                                        <div className="text-emerald-400 font-xs">
                                             ${metrics.totalProfits?.toLocaleString() || '0'}
-                                        </span>
+                                        </div>
                                     </div>
                                     <div className="flex items-center justify-between">
-                                        <span className="text-gray-400 text-xs">Total Losses:</span>
-                                        <span className="text-rose-400 font-xs">
+                                        <div className="text-gray-400 text-xs">Total Losses:</div>
+                                        <div className="text-rose-400 font-xs">
                                             ${Math.abs(metrics.totalLosses)?.toLocaleString() || '0'}
-                                        </span>
+                                        </div>
                                     </div>
                                 </div>
                             </div>
@@ -1733,6 +1969,7 @@ function PortfolioOverview() {
                 </div>
             </div>
         </div>
+        </>
     )
 }
 

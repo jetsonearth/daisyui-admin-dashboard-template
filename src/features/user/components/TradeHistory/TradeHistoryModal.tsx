@@ -484,6 +484,10 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         if (!existingTrade) return;
 
         try {
+            // First reverse the capital impact
+            await metricsService.handleTradeDelete(existingTrade);
+
+            // Then delete the trade from database
             const { error } = await supabase
                 .from('trades')
                 .delete()
@@ -1222,16 +1226,24 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                     <div>
                                                         <label className="label">Setups</label>
                                                         <Combobox
-                                                            value={tradeDetails.setups}
-                                                            onChange={(value) => setTradeDetails(prev => ({ ...prev, setups: Array.isArray(value) ? value : [value] }))}
-                                                            multiple
+                                                            value=""
+                                                            onChange={(value) => {
+                                                                if (!tradeDetails.setups.includes(value)) {
+                                                                    setTradeDetails(prev => ({
+                                                                        ...prev,
+                                                                        setups: [...prev.setups, value]
+                                                                    }));
+                                                                }
+                                                                setSetupsQuery('');
+                                                            }}
                                                         >
                                                             <div className="relative">
                                                                 <div className="relative w-full cursor-default overflow-hidden rounded-lg bg-base-200 text-left focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-opacity-75 focus-visible:ring-offset-2 focus-visible:ring-offset-teal-300 sm:text-sm">
                                                                     <Combobox.Input
                                                                         className="w-full border-none py-2 pl-3 pr-10 text-sm leading-5 bg-base-200 focus:ring-0"
                                                                         onChange={(event) => setSetupsQuery(event.target.value)}
-                                                                        displayValue={(setups: string[]) => setups.join(', ')}
+                                                                        displayValue={() => setupsQuery}
+                                                                        placeholder="Search setups..."
                                                                     />
                                                                     <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
                                                                         <ChevronUpDownIcon
@@ -1241,32 +1253,56 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                     </Combobox.Button>
                                                                 </div>
                                                                 <Combobox.Options className="absolute mt-1 max-h-60 w-full overflow-auto rounded-md bg-base-200 py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm z-50">
-                                                                    {filteredSetups.map((setup) => (
-                                                                        <Combobox.Option
-                                                                            key={setup}
-                                                                            value={setup}
-                                                                            className={({ active }) =>
-                                                                                `relative cursor-default select-none py-2 pl-10 pr-4 ${active ? 'bg-primary text-primary-content' : 'text-base-content'
-                                                                                }`
-                                                                            }
-                                                                        >
-                                                                            {({ selected, active }) => (
-                                                                                <>
-                                                                                    <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
-                                                                                        {setup}
-                                                                                    </span>
-                                                                                    {selected ? (
-                                                                                        <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${active ? 'text-primary-content' : 'text-primary'}`}>
-                                                                                            <CheckIcon className="h-5 w-5" aria-hidden="true" />
+                                                                    {filteredSetups
+                                                                        .filter(setup => !tradeDetails.setups.includes(setup))
+                                                                        .map((setup) => (
+                                                                            <Combobox.Option
+                                                                                key={setup}
+                                                                                value={setup}
+                                                                                className={({ active }) =>
+                                                                                    `relative cursor-default select-none py-2 pl-10 pr-4 ${active ? 'bg-primary text-primary-content' : 'text-base-content'}`
+                                                                                }
+                                                                            >
+                                                                                {({ selected, active }) => (
+                                                                                    <>
+                                                                                        <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
+                                                                                            {setup}
                                                                                         </span>
-                                                                                    ) : null}
-                                                                                </>
-                                                                            )}
-                                                                        </Combobox.Option>
-                                                                    ))}
+                                                                                        {selected ? (
+                                                                                            <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${active ? 'text-primary-content' : 'text-primary'}`}>
+                                                                                                <CheckIcon className="h-5 w-5" aria-hidden="true" />
+                                                                                            </span>
+                                                                                        ) : null}
+                                                                                    </>
+                                                                                )}
+                                                                            </Combobox.Option>
+                                                                        ))}
                                                                 </Combobox.Options>
                                                             </div>
                                                         </Combobox>
+                                                        {tradeDetails.setups.length > 0 && (
+                                                            <div className="mt-2 flex flex-wrap gap-2">
+                                                                {tradeDetails.setups.map((setup) => (
+                                                                    <div 
+                                                                        key={setup} 
+                                                                        className="badge badge-lg badge-primary gap-1 py-3"
+                                                                    >
+                                                                        <span className="text-sm">{setup}</span>
+                                                                        <button
+                                                                            onClick={() => {
+                                                                                setTradeDetails(prev => ({
+                                                                                    ...prev,
+                                                                                    setups: prev.setups.filter(s => s !== setup)
+                                                                                }));
+                                                                            }}
+                                                                            className="btn btn-ghost btn-xs btn-circle ml-1"
+                                                                        >
+                                                                            <XMarkIcon className="h-3 w-3" />
+                                                                        </button>
+                                                                    </div>
+                                                                ))}
+                                                            </div>
+                                                        )}
                                                     </div>
                                                 </div>
 

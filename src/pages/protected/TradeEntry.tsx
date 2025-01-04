@@ -443,13 +443,13 @@ const TradePlanner: React.FC = () => {
 
     const getStopMethod = (entry: number, atr: number, lod: number): string => {
         const atrStop = entry - atr;
-        const percentStop = entry * 0.93; // 7% stop
+        const percentStop = entry * 0.90; // 7% stop
         const lodStop = lod;
 
         const stopPrice = Math.max(atrStop, percentStop, lodStop);
 
         if (stopPrice === atrStop) return 'ATR stop';
-        if (stopPrice === percentStop) return '7% stop';
+        if (stopPrice === percentStop) return '10% stop';
         return 'LoD stop';
     };
 
@@ -627,7 +627,7 @@ const TradePlanner: React.FC = () => {
 
         // Calculate stop prices
         const atrStop = entryPrice - atr;
-        const percentStop = entryPrice * 0.93; // 7% stop
+        const percentStop = entryPrice * 0.90; // 7% stop
         const lodStop = lowOfDay;
 
         // Use the highest (least risky) of the three stops
