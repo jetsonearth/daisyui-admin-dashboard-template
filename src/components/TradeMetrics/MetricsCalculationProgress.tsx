@@ -159,11 +159,15 @@ const MetricsCalculationProgress = ({
                             </div>
                             <div className="bg-base-200 p-4 rounded-lg">
                                 <span className="text-sm font-medium text-base-content/70">Entry Price</span>
-                                <div className="text-lg font-semibold mt-1 text-primary">${entryPrice?.toFixed(2)}</div>
+                                <div className="text-lg font-semibold mt-1 text-primary">
+                                    ${typeof entryPrice === 'number' ? entryPrice.toFixed(2) : '-'}
+                                </div>
                             </div>
                             <div className="bg-base-200 p-4 rounded-lg">
                                 <span className="text-sm font-medium text-base-content/70">Exit Price</span>
-                                <div className="text-lg font-semibold mt-1 text-primary">${exitPrice?.toFixed(2)}</div>
+                                <div className="text-lg font-semibold mt-1 text-primary">
+                                    ${typeof exitPrice === 'number' ? exitPrice.toFixed(2) : '-'}
+                                </div>
                             </div>
                         </div>
 

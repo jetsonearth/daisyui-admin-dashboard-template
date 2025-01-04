@@ -985,10 +985,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             if (remainingShares === 0) {
                 console.log('----------- Computing metrics after trade closure! -----------');
 
-                // Start fetching stage
-                setCalculationStage('fetching');
-                setShowMetrics(true);
-
                 const { data: { user }, error: userError } = await supabase.auth.getUser();
                 if (userError || !user) {
                     throw new Error('User not authenticated');
@@ -996,9 +992,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
 
                 const allTrades = await metricsService.fetchTrades();
                 const closedTrades = allTrades.filter(t => t.status === TRADE_STATUS.CLOSED);
-
-                // Move to calculating stage
-                setCalculationStage('calculating');
 
                 if (closedTrades.length > 0) {
                     // Calculate and update metrics
@@ -1015,9 +1008,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                     await metricsService.upsertPerformanceMetrics(user.id, combinedMetrics);
                 }
 
-                // Complete stage
-                setCalculationStage('complete');
-                
                 // Update trade list but don't close modal
                 onTradeAdded?.();
                 return;
@@ -1848,7 +1838,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                             entryDate={tradeDetails.actions[0]?.date}
                             exitDate={tradeDetails.actions[tradeDetails.actions.length - 1]?.date}
                             entryPrice={calculateEntryPrice(tradeDetails.actions)}
-                            exitPrice={tradeDetails.actions[tradeDetails.actions.length - 1]?.price}
+                            exitPrice={tradeDetails.actions[tradeDetails.actions.length - 1]?.price ? parseFloat(tradeDetails.actions[tradeDetails.actions.length - 1].price) : null}
                             isLongTrade={tradeDetails.direction === DIRECTIONS.LONG}
                             onClose={() => setShowMetrics(false)}
                             {...metricsModalProps}
