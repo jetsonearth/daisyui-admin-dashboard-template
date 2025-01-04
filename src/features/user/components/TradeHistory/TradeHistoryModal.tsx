@@ -346,7 +346,15 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     const [showDollars, setShowDollars] = useState(true);
     const [calculationStage, setCalculationStage] = useState<'fetching' | 'calculating' | 'complete' | null>(null);
     const [showMetrics, setShowMetrics] = useState(false);
-    const [calculatedMetrics, setCalculatedMetrics] = useState<any>(null);
+    const [calculatedMetrics, setCalculatedMetrics] = useState<MetricsState | null>(null);
+
+    // State for metrics modal
+    const [metricsModalProps, setMetricsModalProps] = useState<{
+        ticker?: string;
+        entryDate?: Date;
+        exitDate?: Date;
+        onPricesSubmit?: (minPrice: number, maxPrice: number) => void;
+    }>({});
 
     useEffect(() => {
         if (existingTrade) {
@@ -574,72 +582,82 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 ? new Date(tradeDetails.actions[tradeDetails.actions.length - 1].date)  // Use actual exit date if closed
                 : new Date();  // Use current date if still open    
 
-            const prices = await marketDataService.getHighLowPrices(tradeDetails.ticker, entryDate, exitDate);
-            console.log('Market Data Prices:', prices);
+            // Show TradingView chart and wait for user input
+            setShowMetrics(true);
 
-            if (!prices || prices.status !== 'success') {
-                setCalculationStage(null);
-                return newMetrics;
-            }
+            // Create a promise that will resolve when the user submits prices
+            return new Promise((resolve) => {
+                setMetricsModalProps({
+                    ticker: tradeDetails.ticker,
+                    entryDate,
+                    exitDate,
+                    onPricesSubmit: async (minPrice: number, maxPrice: number) => {
+                        if (minPrice === 0 && maxPrice === 0) {
+                            setCalculationStage(null);
+                            resolve(newMetrics);
+                            return;
+                        }
 
-            setCalculationStage('calculating');
-            const { minPrice, maxPrice } = prices;
-            const riskPerShare = Math.abs(entryPrice - parseFloat(tradeDetails.stopLossPrice));
+                        setCalculationStage('calculating');
+                        const riskPerShare = Math.abs(entryPrice - parseFloat(tradeDetails.stopLossPrice));
 
-            // Set prices
-            newMetrics.price = {
-                entry: entryPrice,
-                exit: exitPrice,
-                avgCost: avgCost, // Average cost from trades
-                stopLoss: parseFloat(tradeDetails.stopLossPrice)
-            };
+                        // Set prices
+                        newMetrics.price = {
+                            entry: entryPrice,
+                            exit: exitPrice,
+                            avgCost: avgCost, // Average cost from trades
+                            stopLoss: parseFloat(tradeDetails.stopLossPrice)
+                        };
 
-            // Calculate risk
-            newMetrics.risk = {
-                perShare: riskPerShare,
-                total: riskPerShare * totalShares
-            };
+                        // Calculate risk
+                        newMetrics.risk = {
+                            perShare: riskPerShare,
+                            total: riskPerShare * totalShares
+                        };
 
-            if (isLongTrade) {
-                // Long trade calculations
-                calculateLongTradeMetrics(newMetrics, {
-                    entryPrice,
-                    exitPrice,
-                    minPrice,
-                    maxPrice,
-                    totalShares,
-                    riskPerShare
+                        if (isLongTrade) {
+                            // Long trade calculations
+                            calculateLongTradeMetrics(newMetrics, {
+                                entryPrice,
+                                exitPrice,
+                                minPrice,
+                                maxPrice,
+                                totalShares,
+                                riskPerShare
+                            });
+
+                            // Calculate ATR using effective prices for longs
+                            const availableRange = Math.abs(newMetrics.mfe.price - newMetrics.mae.price);
+                            newMetrics.atr = {
+                                dollars: availableRange * totalShares,
+                                r: availableRange / riskPerShare
+                            };
+                        } else {
+                            // Short trade calculations
+                            calculateShortTradeMetrics(newMetrics, {
+                                entryPrice,
+                                exitPrice,
+                                minPrice,
+                                maxPrice,
+                                totalShares,
+                                riskPerShare
+                            });
+
+                            // Calculate ATR using effective prices for shorts
+                            const availableRange = Math.abs(newMetrics.mfe.price - newMetrics.mae.price);
+                            newMetrics.atr = {
+                                dollars: availableRange * totalShares,
+                                r: availableRange / riskPerShare
+                            };
+                        }
+
+                        setShowMetrics(false); // Close the modal immediately
+                        setCalculationStage(null);
+                        resolve(newMetrics);
+                    }
                 });
+            });
 
-                // Calculate ATR using effective prices for longs
-                const availableRange = Math.abs(newMetrics.mfe.price - newMetrics.mae.price);
-                newMetrics.atr = {
-                    dollars: availableRange * totalShares,
-                    r: availableRange / riskPerShare
-                };
-            } else {
-                // Short trade calculations
-                calculateShortTradeMetrics(newMetrics, {
-                    entryPrice,
-                    exitPrice,
-                    minPrice,
-                    maxPrice,
-                    totalShares,
-                    riskPerShare
-                });
-
-                // Calculate ATR using effective prices for shorts
-                const availableRange = Math.abs(newMetrics.mfe.price - newMetrics.mae.price);
-                newMetrics.atr = {
-                    dollars: availableRange * totalShares,
-                    r: availableRange / riskPerShare
-                };
-            }
-
-            setCalculationStage('complete');
-            setCalculatedMetrics(newMetrics);
-
-            return newMetrics;
         } catch (error) {
             console.error('Error calculating metrics:', error);
             setCalculationStage(null);
@@ -1822,14 +1840,18 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                         </Tab.Group>
 
                         {/* Add MetricsCalculationProgress */}
-                        <MetricsCalculationProgress
-                            isVisible={calculationStage !== null || showMetrics}
-                            stage={calculationStage || 'complete'}
-                            metrics={metrics}
-                            onClose={() => {
-                                setCalculationStage(null);
-                                setShowMetrics(false);
-                            }}
+                        <MetricsCalculationProgress 
+                            isVisible={showMetrics}
+                            stage={calculationStage}
+                            metrics={calculatedMetrics}
+                            ticker={tradeDetails.ticker}
+                            entryDate={tradeDetails.actions[0]?.date}
+                            exitDate={tradeDetails.actions[tradeDetails.actions.length - 1]?.date}
+                            entryPrice={calculateEntryPrice(tradeDetails.actions)}
+                            exitPrice={tradeDetails.actions[tradeDetails.actions.length - 1]?.price}
+                            isLongTrade={tradeDetails.direction === DIRECTIONS.LONG}
+                            onClose={() => setShowMetrics(false)}
+                            {...metricsModalProps}
                         />
                     </motion.div>
                 </motion.div>
