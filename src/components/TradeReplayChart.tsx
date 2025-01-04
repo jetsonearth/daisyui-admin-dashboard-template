@@ -7,9 +7,10 @@ import {
     SeriesMarkerPosition,
     SeriesMarkerShape,
     ISeriesApi,
-    HistogramData
+    HistogramData,
+    LineStyle
 } from 'lightweight-charts';
-import React, { useEffect, useRef } from 'react';
+import React, { useEffect, useRef, useMemo } from 'react';
 import { formatInTimeZone } from 'date-fns-tz';
 import { OHLCVData } from '../features/marketData/marketDataService';
 import { EMA } from '@debut/indicators';
@@ -84,7 +85,7 @@ interface TradeReplayChartProps {
 export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
     data,
     actions,
-    containerClassName = 'w-full h-[800px]',
+    containerClassName = 'w-full h-[700px]',
     stopLossPrice,
     maePrice,
     mfePrice
@@ -96,6 +97,40 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
     const ema8SeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
     const ema21SeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
     const ema50SeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
+
+    const chartOptions = useMemo<DeepPartial<ChartOptions>>(() => ({
+        layout: {
+            background: { color: 'transparent' },
+            textColor: '#9ca3af',
+        },
+        grid: {
+            vertLines: { color: '#1f2937' },
+            horzLines: { color: '#1f2937' },
+        },
+        crosshair: {
+            vertLine: { color: '#4b5563' },
+            horzLine: { color: '#4b5563' },
+        },
+        rightPriceScale: {
+            borderColor: '#374151',
+            scaleMargins: {
+                top: 0.1,
+                bottom: 0.2, // Space for volume
+            },
+        },
+        leftPriceScale: {
+            borderColor: '#374151',
+            visible: true,
+            scaleMargins: {
+                top: 0.8, // Reduce volume height
+                bottom: 0,
+            },
+        },
+        timeScale: {
+            borderColor: '#374151',
+            timeVisible: true,
+        },
+    }), []);
 
     useEffect(() => {
         if (!chartContainerRef.current || !data || data.length === 0) return;
@@ -127,45 +162,7 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
         // });
 
         // Create chart
-        const chart = createChart(chartContainerRef.current, {
-            layout: {
-                background: { type: ColorType.Solid, color: '#1B1B1B' },
-                textColor: '#DDD',
-            },
-            grid: {
-                vertLines: { color: '#2B2B2B' },
-                horzLines: { color: '#2B2B2B' },
-            },
-            crosshair: {
-                mode: CrosshairMode.Normal,
-            },
-            rightPriceScale: {
-                borderColor: '#2B2B2B',
-                scaleMargins: {
-                    top: 0.1,
-                    bottom: 0.3, // Leave space for volume
-                },
-            },
-            leftPriceScale: {
-                borderColor: '#2B2B2B',
-                visible: true,
-                scaleMargins: {
-                    top: 0.7, // Start volume from 70% down
-                    bottom: 0,
-                },
-            },
-            timeScale: {
-                borderColor: '#2B2B2B',
-                timeVisible: true,
-                secondsVisible: false,
-            },
-            width: chartContainerRef.current.clientWidth,
-            height: chartContainerRef.current.clientHeight,
-        });
-
-        chartRef.current = chart;
-
-        // Add candlestick series
+        const chart = createChart(chartContainerRef.current, chartOptions);
         const candlestickSeries = chart.addCandlestickSeries({
             upColor: '#26a69a',
             downColor: '#ef5350',
@@ -177,7 +174,7 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
 
         // Add volume series
         const volumeSeries = chart.addHistogramSeries({
-            color: '#26a69a',
+            color: '#3b82f6',
             priceFormat: {
                 type: 'volume',
             },
@@ -188,26 +185,27 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
         const volumeData = sortedData.map((d): HistogramData => ({
             time: d.time,
             value: d.volume,
-            color: d.close >= d.open ? '#26a69a' : '#ef5350',
+            color: d.close >= d.open ? '#34d399' : '#f87171',
         }));
 
-        // Add EMA series
-        const ema8Series = chart.addLineSeries({
-            color: '#2962FF',
+        // Add EMAs
+        const ema8Series = chart.addLineSeries({ 
+            color: '#60a5fa',
             lineWidth: 1,
-            priceScaleId: 'right',
+            title: 'EMA 8',
+            priceScaleId: 'right'
         });
-
-        const ema21Series = chart.addLineSeries({
-            color: '#B71C1C',
+        const ema21Series = chart.addLineSeries({ 
+            color: '#34d399',
             lineWidth: 1,
-            priceScaleId: 'right',
+            title: 'EMA 21',
+            priceScaleId: 'right'
         });
-
-        const ema50Series = chart.addLineSeries({
-            color: '#E65100',
+        const ema50Series = chart.addLineSeries({ 
+            color: '#f472b6',
             lineWidth: 1,
-            priceScaleId: 'right',
+            title: 'EMA 50',
+            priceScaleId: 'right'
         });
 
         // Calculate EMAs
@@ -237,6 +235,54 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
         ema21Series.setData(ema21Data);
         ema50Series.setData(ema50Data);
 
+        // Add trade markers
+        const markers = alignedActions.map(action => ({
+            time: action.time,
+            position: action.type === 'BUY' ? 'belowBar' : 'aboveBar',
+            color: action.type === 'BUY' ? '#34d399' : '#f87171',
+            shape: action.type === 'BUY' ? 'arrowUp' : 'arrowDown',
+            text: action.type === 'BUY' ? 'ENTRY' : 'EXIT',
+            size: 2
+        }));
+        candlestickSeries.setMarkers(markers);
+
+        // Add MAE and MFE markers if they exist
+        if (maePrice) {
+            candlestickSeries.createPriceLine({
+                price: maePrice,
+                color: '#f87171',
+                lineWidth: 1,
+                lineStyle: LineStyle.Dotted,
+                axisLabelVisible: true,
+                title: 'MAE'
+            });
+        }
+
+        if (mfePrice) {
+            candlestickSeries.createPriceLine({
+                price: mfePrice,
+                color: '#34d399',
+                lineWidth: 1,
+                lineStyle: LineStyle.Dotted,
+                axisLabelVisible: true,
+                title: 'MFE'
+            });
+        }
+
+        // Add stop loss line
+        if (stopLossPrice) {
+            candlestickSeries.createPriceLine({
+                price: stopLossPrice,
+                color: '#dc2626',
+                lineWidth: 1,
+                lineStyle: LineStyle.Solid,
+                axisLabelVisible: true,
+                title: 'Stop Loss'
+            });
+        }
+
+        chart.timeScale().fitContent();
+
         // Store refs
         candlestickSeriesRef.current = candlestickSeries;
         volumeSeriesRef.current = volumeSeries;
@@ -244,11 +290,13 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
         ema21SeriesRef.current = ema21Series;
         ema50SeriesRef.current = ema50Series;
 
+        chartRef.current = chart;
+
         // Cleanup
         return () => {
             chart.remove();
         };
-    }, [data, actions, stopLossPrice, maePrice, mfePrice]);
+    }, [data, actions, chartOptions, stopLossPrice, maePrice, mfePrice]);
 
     // Handle resize
     useEffect(() => {

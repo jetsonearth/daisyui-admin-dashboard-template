@@ -1439,6 +1439,41 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
 
                                             {/* Right Column - Trade Analytics */}
                                             <div className="space-y-8">
+                                                {/* Header Info */}
+                                                <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg mb-6">
+                                                    <div className="grid grid-cols-4 gap-6">
+                                                        <div>
+                                                            <div className="text-sm opacity-75">Ticker</div>
+                                                            <div className="text-lg font-semibold mt-1">
+                                                                {tradeDetails.ticker}
+                                                            </div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-sm opacity-75">Status</div>
+                                                            <div className="text-lg font-semibold mt-1">
+                                                                {metrics.realized.gain >= 0 ? (
+                                                                    <span className="text-emerald-400">Win</span>
+                                                                ) : (
+                                                                    <span className="text-rose-400">Loss</span>
+                                                                )}
+                                                            </div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-sm opacity-75">Direction</div>
+                                                            <div className="text-lg font-semibold mt-1">
+                                                                {tradeDetails.direction}
+                                                            </div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-sm opacity-75">Holding Period</div>
+                                                            <div className="text-lg font-semibold mt-1">
+                                                                {Math.ceil((new Date(tradeDetails.actions[tradeDetails.actions.length - 1].date).getTime() -
+                                                                    new Date(tradeDetails.actions[0].date).getTime()) / (1000 * 60 * 60 * 24))}d
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+
                                                 {/* Efficiency Metrics */}
                                                 <div className="grid grid-cols-3 gap-4">
                                                     <AnimatedEfficiency
@@ -1721,7 +1756,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                             <div>
                                                                 <div className="text-sm opacity-75">Per Share</div>
                                                                 <div className="text-lg font-semibold mt-1">
-                                                                    ${metrics.risk.perShare.toFixed(2)}
+                                                                    ${metrics.entry?.price ? Math.abs(metrics.entry.price - parseFloat(tradeDetails.stopLossPrice)).toFixed(2) : '-'}
                                                                 </div>
                                                             </div>
                                                             <div>
@@ -1736,7 +1771,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                     {/* Profit Card */}
                                                     <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg transition-all duration-200 hover:bg-base-200">
                                                         <div className="flex items-center gap-3 mb-4">
-                                                            <div className="text-primary/75">
+                                                            <div className={metrics.realized.gain >= 0 ? "text-emerald-400" : "text-rose-400"}>
                                                                 <ArrowTrendingUpIcon className="w-5 h-5" />
                                                             </div>
                                                             <div className="text-sm font-medium">Realized Profit</div>
@@ -1744,19 +1779,19 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                         <div className="grid grid-cols-3 gap-6">
                                                             <div>
                                                                 <div className="text-sm opacity-75">P&L</div>
-                                                                <div className="text-lg font-semibold mt-1">
+                                                                <div className={`text-lg font-semibold mt-1 ${metrics.realized.gain >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
                                                                     ${metrics.realized.gain.toFixed(2)}
                                                                 </div>
                                                             </div>
                                                             <div>
                                                                 <div className="text-sm opacity-75">%</div>
-                                                                <div className="text-lg font-semibold mt-1">
+                                                                <div className={`text-lg font-semibold mt-1 ${metrics.realized.percentage >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
                                                                     {metrics.realized.percentage.toFixed(2)}%
                                                                 </div>
                                                             </div>
                                                             <div>
                                                                 <div className="text-sm opacity-75">R</div>
-                                                                <div className="text-lg font-semibold mt-1">
+                                                                <div className={`text-lg font-semibold mt-1 ${metrics.realized.rrr >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
                                                                     {metrics.realized.rrr.toFixed(2)}R
                                                                 </div>
                                                             </div>
@@ -1768,48 +1803,142 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                     </Tab.Panel>
 
                                     <Tab.Panel>
-                                        {/* Notes Tab Content */}
-                                        <div className="space-y-6">
-                                            {/* Notes and Mistakes Grid */}
-                                            <div className="grid grid-cols-2 gap-8">
-                                                {/* Notes Section */}
+                                        {/* Header with trade info */}
+                                        <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg mb-6">
+                                            <div className="grid grid-cols-5 gap-6">
                                                 <div>
+                                                    <div className="text-sm opacity-75">Ticker</div>
+                                                    <div className="text-lg font-semibold mt-1">
+                                                        {tradeDetails.ticker}
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <div className="text-sm opacity-75">Status</div>
+                                                    <div className="text-lg font-semibold mt-1">
+                                                        {metrics.realized.gain >= 0 ? (
+                                                            <span className="text-emerald-400">Win</span>
+                                                        ) : (
+                                                            <span className="text-rose-400">Loss</span>
+                                                        )}
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <div className="text-sm opacity-75">Direction</div>
+                                                    <div className="text-lg font-semibold mt-1">
+                                                        {tradeDetails.direction}
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <div className="text-sm opacity-75">Hold Time</div>
+                                                    <div className="text-lg font-semibold mt-1">
+                                                        {Math.ceil((new Date(tradeDetails.actions[tradeDetails.actions.length - 1].date).getTime() - 
+                                                                  new Date(tradeDetails.actions[0].date).getTime()) / (1000 * 60 * 60))}h
+                                                    </div>
+                                                </div>
+                                                <div>
+                                                    <div className="text-sm opacity-75">R Multiple</div>
+                                                    <div className={`text-lg font-semibold mt-1 ${metrics.realized.rrr >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                                        {metrics.realized.rrr.toFixed(2)}R
+                                                    </div>
+                                                </div>
+                                            </div>
+                                        </div>
+
+                                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
+                                            {/* Left Column - Notes & Mistakes */}
+                                            <div className="space-y-6">
+                                                {/* Trade Notes */}
+                                                <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg">
                                                     <h3 className="text-lg font-medium text-base-content mb-4">Trade Notes</h3>
                                                     <textarea
-                                                        className="textarea textarea-bordered w-full h-40 bg-base-200"
+                                                        className="textarea textarea-bordered w-full h-[200px] bg-base-300/50"
                                                         placeholder="Write your trade notes here..."
                                                         value={notes}
                                                         onChange={(e) => setNotes(e.target.value)}
                                                     />
                                                 </div>
 
-                                                {/* Mistakes Section */}
-                                                <div>
+                                                {/* Mistakes & Lessons */}
+                                                <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg">
                                                     <h3 className="text-lg font-medium text-base-content mb-4">Mistakes & Lessons</h3>
                                                     <textarea
-                                                        className="textarea textarea-bordered w-full h-40 bg-base-200"
+                                                        className="textarea textarea-bordered w-full h-[200px] bg-base-300/50"
                                                         placeholder="Document any mistakes or lessons learned..."
                                                         value={mistakes}
                                                         onChange={(e) => setMistakes(e.target.value)}
                                                     />
                                                 </div>
+
+                                                {/* Trade Details Summary */}
+                                                <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg">
+                                                    <h3 className="text-lg font-medium text-base-content mb-4">Trade Details</h3>
+                                                    <div className="grid grid-cols-2 gap-x-8 gap-y-4">
+                                                        <div>
+                                                            <div className="text-sm opacity-75">Entry Time</div>
+                                                            <div className="text-base font-medium mt-1">
+                                                                {new Date(tradeDetails.actions[0].date).toLocaleString()}
+                                                            </div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-sm opacity-75">Exit Time</div>
+                                                            <div className="text-base font-medium mt-1">
+                                                                {new Date(tradeDetails.actions[tradeDetails.actions.length - 1].date).toLocaleString()}
+                                                            </div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-sm opacity-75">Strategy</div>
+                                                            <div className="text-base font-medium mt-1">
+                                                                {tradeDetails.strategy || '-'}
+                                                            </div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-sm opacity-75">Setups</div>
+                                                            <div className="text-base font-medium mt-1">
+                                                                {tradeDetails.setups?.length > 0 ? tradeDetails.setups.join(', ') : '-'}
+                                                            </div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-sm opacity-75">Initial Stop Loss</div>
+                                                            <div className="text-base font-medium mt-1">
+                                                                ${tradeDetails.stopLossPrice}
+                                                            </div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-sm opacity-75">Risk per Share</div>
+                                                            <div className="text-base font-medium mt-1">
+                                                                ${metrics.entry?.price ? Math.abs(metrics.entry.price - parseFloat(tradeDetails.stopLossPrice)).toFixed(2) : '-'}
+                                                            </div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-sm opacity-75">MAE</div>
+                                                            <div className="text-base font-medium mt-1 text-rose-400">
+                                                                {metrics.mae?.rrr ? `${metrics.mae.rrr.toFixed(2)}R` : '-'}
+                                                            </div>
+                                                        </div>
+                                                        <div>
+                                                            <div className="text-sm opacity-75">MFE</div>
+                                                            <div className="text-base font-medium mt-1 text-emerald-400">
+                                                                {metrics.mfe?.rrr ? `${metrics.mfe.rrr.toFixed(2)}R` : '-'}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+                                                </div>
                                             </div>
 
-                                            {/* Chart Replay Section */}
+                                            {/* Right Column - Chart */}
                                             <div>
-                                                <h3 className="text-lg font-medium text-base-content mb-4">Chart Replay</h3>
-                                                <div className="h-[450px] bg-base-200 rounded-lg">
+                                                <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg h-[700px]">
                                                     {isLoadingChart ? (
-                                                        <div className="flex items-center justify-center h-[500px]">
+                                                        <div className="flex items-center justify-center h-full">
                                                             <span className="loading loading-spinner loading-lg"></span>
                                                         </div>
                                                     ) : (
                                                         <TradeReplayChart
                                                             data={chartData}
-                                                            actions={convertActionsToChartFormat(tradeDetails.actions)}
+                                                            actions={tradeDetails.actions}
                                                             stopLossPrice={parseFloat(tradeDetails.stopLossPrice)}
-                                                            maePrice={metrics.mae.price}
-                                                            mfePrice={metrics.mfe.price}
+                                                            maePrice={metrics.mae?.price}
+                                                            mfePrice={metrics.mfe?.price}
                                                         />
                                                     )}
                                                 </div>
