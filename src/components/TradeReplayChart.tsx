@@ -96,7 +96,6 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
     const ema8SeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
     const ema21SeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
     const ema50SeriesRef = useRef<ISeriesApi<"Line"> | null>(null);
-    const volumeChartRef = useRef<IChartApi | null>(null);
 
     useEffect(() => {
         if (!chartContainerRef.current || !data || data.length === 0) return;
@@ -142,6 +141,18 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
             },
             rightPriceScale: {
                 borderColor: '#2B2B2B',
+                scaleMargins: {
+                    top: 0.1,
+                    bottom: 0.3, // Leave space for volume
+                },
+            },
+            leftPriceScale: {
+                borderColor: '#2B2B2B',
+                visible: true,
+                scaleMargins: {
+                    top: 0.7, // Start volume from 70% down
+                    bottom: 0,
+                },
             },
             timeScale: {
                 borderColor: '#2B2B2B',
@@ -149,32 +160,10 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
                 secondsVisible: false,
             },
             width: chartContainerRef.current.clientWidth,
-            height: chartContainerRef.current.clientHeight * 0.7, // Reduce main chart height to 70%
+            height: chartContainerRef.current.clientHeight,
         });
 
-        // Create volume chart
-        const volumeChart = createChart(chartContainerRef.current, {
-            layout: {
-                background: { type: ColorType.Solid, color: '#1B1B1B' },
-                textColor: '#DDD',
-            },
-            grid: {
-                vertLines: { color: '#2B2B2B' },
-                horzLines: { color: '#2B2B2B' },
-            },
-            rightPriceScale: {
-                borderColor: '#2B2B2B',
-                scaleMargins: {
-                    top: 0.1,
-                    bottom: 0.1,
-                },
-            },
-            timeScale: {
-                visible: false, // Hide time scale for volume chart
-            },
-            width: chartContainerRef.current.clientWidth,
-            height: chartContainerRef.current.clientHeight * 0.3, // 30% height for volume
-        });
+        chartRef.current = chart;
 
         // Add candlestick series
         const candlestickSeries = chart.addCandlestickSeries({
@@ -183,163 +172,42 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
             borderVisible: false,
             wickUpColor: '#26a69a',
             wickDownColor: '#ef5350',
+            priceScaleId: 'right',
         });
 
-        // Create a price line group for trade metrics
-        const tradeMetricsGroup = {
-            title: 'Trade Metrics',
-            toolTipVisible: true,
-            lines: [] as any[]
-        };
-
-        // Add stop loss line if provided
-        if (stopLossPrice) {
-            tradeMetricsGroup.lines.push({
-                price: stopLossPrice,
-                color: '#ff4444',
-                lineWidth: 1,
-                lineStyle: 2, // Dotted line
-                axisLabelVisible: true,
-                title: 'Stop Loss',
-            });
-        }
-
-        // Add MAE line if provided
-        if (maePrice) {
-            tradeMetricsGroup.lines.push({
-                price: maePrice,
-                color: '#ef5350', // Red
-                lineWidth: 1,
-                lineStyle: 1, // Solid line
-                axisLabelVisible: true,
-                title: 'MAE',
-            });
-        }
-
-        // Add MFE line if provided
-        if (mfePrice) {
-            tradeMetricsGroup.lines.push({
-                price: mfePrice,
-                color: '#26a69a', // Green
-                lineWidth: 1,
-                lineStyle: 1, // Solid line
-                axisLabelVisible: true,
-                title: 'MFE',
-            });
-        }
-
-        // Add all lines with proper spacing
-        tradeMetricsGroup.lines.forEach((line, index) => {
-            const priceLine = candlestickSeries.createPriceLine({
-                ...line,
-                axisLabelVisible: true,
-                title: `${line.title} ${line.price.toFixed(2)}`,
-            });
-        });
-
-        // Add markers for trade actions
-        const markers = alignedActions.map(action => ({
-            time: action.time as UTCTimestamp,
-            position: (action.type === 'BUY' ? 'belowBar' : 'aboveBar') as SeriesMarkerPosition,
-            color: action.type === 'BUY' ? '#26a69a' : '#ef5350',
-            shape: (action.type === 'BUY' ? 'arrowUp' : 'arrowDown') as SeriesMarkerShape,
-            text: `${action.type} ${action.shares} @ ${action.price}`,
-            size: 2,
-        }));
-        candlestickSeries.setMarkers(markers);
-
-        // Add legend with trade metrics
-        const legend = document.createElement('div');
-        legend.style.position = 'absolute';
-        legend.style.left = '12px';
-        legend.style.top = '12px';
-        legend.style.zIndex = '1';
-        legend.style.background = 'rgba(27, 27, 27, 0.8)';
-        legend.style.padding = '8px';
-        legend.style.borderRadius = '4px';
-        legend.style.display = 'flex';
-        legend.style.flexDirection = 'column';
-        legend.style.gap = '8px';
-        
-        // Add trade metrics to legend
-        const metrics = [
-            { title: 'Stop Loss', price: stopLossPrice, color: '#ff4444' },
-            { title: 'MAE', price: maePrice, color: '#ef5350' },
-            { title: 'MFE', price: mfePrice, color: '#26a69a' },
-        ].filter(m => m.price);
-
-        legend.innerHTML = `
-            <div style="font-weight: bold; margin-bottom: 4px;">Trade Metrics</div>
-            ${metrics.map(m => `
-                <div style="color: ${m.color}; display: flex; align-items: center; justify-content: space-between; min-width: 150px;">
-                    <span style="display: flex; align-items: center;">
-                        <span style="width: 12px; height: 2px; background: ${m.color}; display: inline-block; margin-right: 4px;"></span>
-                        ${m.title}
-                    </span>
-                    <span>${m.price.toFixed(2)}</span>
-                </div>
-            `).join('')}
-            <div style="margin-top: 8px; font-weight: bold;">EMAs</div>
-            <div style="color: #f48fb1; display: flex; align-items: center;">
-                <span style="width: 12px; height: 2px; background: #f48fb1; display: inline-block; margin-right: 4px;"></span>
-                EMA 8
-            </div>
-            <div style="color: #90caf9; display: flex; align-items: center;">
-                <span style="width: 12px; height: 2px; background: #90caf9; display: inline-block; margin-right: 4px;"></span>
-                EMA 21
-            </div>
-            <div style="color: #ef5350; display: flex; align-items: center;">
-                <span style="width: 12px; height: 2px; background: #ef5350; display: inline-block; margin-right: 4px;"></span>
-                EMA 50
-            </div>
-        `;
-
-        chartContainerRef.current.style.position = 'relative';
-        chartContainerRef.current.appendChild(legend);
-
-        // Create EMA series with updated colors and no price line
-        const ema8Series = chart.addLineSeries({
-            color: '#f48fb1',
-            lineWidth: 2,
-            title: 'EMA 8',
-            priceLineVisible: false,
-            lastValueVisible: false,
-        });
-
-        const ema21Series = chart.addLineSeries({
-            color: '#90caf9',
-            lineWidth: 2,
-            title: 'EMA 21',
-            priceLineVisible: false,
-            lastValueVisible: false,
-        });
-
-        const ema50Series = chart.addLineSeries({
-            color: '#ef5350', // Changed to red
-            lineWidth: 2,
-            title: 'EMA 50',
-            priceLineVisible: false,
-            lastValueVisible: false,
-        });
-
-        // Add volume series to volume chart
-        const volumeSeries = volumeChart.addHistogramSeries({
+        // Add volume series
+        const volumeSeries = chart.addHistogramSeries({
             color: '#26a69a',
             priceFormat: {
                 type: 'volume',
             },
-            priceScaleId: 'volume',  // Give it a unique ID
-            base: 0,  // Base line for the histogram
-            priceLineVisible: false,  // Hide the price line
-            lastValueVisible: false,  // Hide the last value label
+            priceScaleId: 'left',
         });
 
-        volumeChart.priceScale('volume').applyOptions({
-            scaleMargins: {
-                top: 0.75,  // Push volume further down
-                bottom: 0,
-            },
-            visible: false, // Hide the price scale
+        // Set volume colors
+        const volumeData = sortedData.map((d): HistogramData => ({
+            time: d.time,
+            value: d.volume,
+            color: d.close >= d.open ? '#26a69a' : '#ef5350',
+        }));
+
+        // Add EMA series
+        const ema8Series = chart.addLineSeries({
+            color: '#2962FF',
+            lineWidth: 1,
+            priceScaleId: 'right',
+        });
+
+        const ema21Series = chart.addLineSeries({
+            color: '#B71C1C',
+            lineWidth: 1,
+            priceScaleId: 'right',
+        });
+
+        const ema50Series = chart.addLineSeries({
+            color: '#E65100',
+            lineWidth: 1,
+            priceScaleId: 'right',
         });
 
         // Calculate EMAs
@@ -347,86 +215,38 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
         const ema21 = new EMA(21);
         const ema50 = new EMA(50);
 
-        const ema8Data = [];
-        const ema21Data = [];
-        const ema50Data = [];
-
-        // Map data to chart format with NY timezone
-        const chartData = sortedData.map(item => ({
-            ...item,
-            time: item.time as UTCTimestamp
+        const ema8Data = sortedData.map(d => ({
+            time: d.time,
+            value: ema8.nextValue(d.close)
         }));
 
-        // Calculate EMAs and prepare data
-        for (const item of chartData) {
-            const ema8Value = ema8.nextValue(item.close);
-            const ema21Value = ema21.nextValue(item.close);
-            const ema50Value = ema50.nextValue(item.close);
-            
-            if (ema8Value !== undefined) {
-                ema8Data.push({
-                    time: item.time,
-                    value: ema8Value,
-                });
-            }
-            
-            if (ema21Value !== undefined) {
-                ema21Data.push({
-                    time: item.time,
-                    value: ema21Value,
-                });
-            }
-            
-            if (ema50Value !== undefined) {
-                ema50Data.push({
-                    time: item.time,
-                    value: ema50Value,
-                });
-            }
-        }
-        
-        candlestickSeries.setData(chartData);
-        
-        // Calculate max volume for scaling
-        const maxVolume = Math.max(...data.map(item => item.volume));
-        const scaleFactor = 0.2; // Reduced from 0.3 to make bars shorter
-        
-        // Set volume data with more transparency and scaled height
-        const volumeData = chartData.map(item => ({
-            time: item.time,
-            value: item.volume * scaleFactor,  // Scale down the volume bars
-            color: item.close > item.open ? '#26a69a20' : '#ef535020',  // Added transparency with 20 hex
+        const ema21Data = sortedData.map(d => ({
+            time: d.time,
+            value: ema21.nextValue(d.close)
         }));
-        
+
+        const ema50Data = sortedData.map(d => ({
+            time: d.time,
+            value: ema50.nextValue(d.close)
+        }));
+
+        // Set data
+        candlestickSeries.setData(sortedData);
         volumeSeries.setData(volumeData);
-
-        // Set EMA data
         ema8Series.setData(ema8Data);
         ema21Series.setData(ema21Data);
         ema50Series.setData(ema50Data);
 
-        // Fit content
-        chart.timeScale().fitContent();
-
-        // Store references
-        chartRef.current = chart;
+        // Store refs
         candlestickSeriesRef.current = candlestickSeries;
         volumeSeriesRef.current = volumeSeries;
         ema8SeriesRef.current = ema8Series;
         ema21SeriesRef.current = ema21Series;
         ema50SeriesRef.current = ema50Series;
-        volumeChartRef.current = volumeChart;
 
         // Cleanup
         return () => {
             chart.remove();
-            volumeChart.remove();
-            if (chartContainerRef.current) {
-                const legend = chartContainerRef.current.querySelector('div');
-                if (legend) {
-                    chartContainerRef.current.removeChild(legend);
-                }
-            }
         };
     }, [data, actions, stopLossPrice, maePrice, mfePrice]);
 
@@ -436,13 +256,7 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
             if (chartRef.current && chartContainerRef.current) {
                 chartRef.current.applyOptions({
                     width: chartContainerRef.current.clientWidth,
-                    height: chartContainerRef.current.clientHeight * 0.7,
-                });
-            }
-            if (volumeChartRef.current && chartContainerRef.current) {
-                volumeChartRef.current.applyOptions({
-                    width: chartContainerRef.current.clientWidth,
-                    height: chartContainerRef.current.clientHeight * 0.3,
+                    height: chartContainerRef.current.clientHeight,
                 });
             }
         };

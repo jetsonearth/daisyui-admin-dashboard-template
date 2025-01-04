@@ -784,7 +784,6 @@ function PortfolioOverview() {
                         realized_pnl,
                         entry_datetime,
                         total_shares,
-                        total_cost,
                         strategy,
                         trimmed_percentage,
                         action_prices
@@ -1883,7 +1882,33 @@ function PortfolioOverview() {
                         </div>
 
                         <div className="h-48 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
-                            <div className="text-primary text-sm font-semibold mb-4">Streaks</div>
+                            <div className="text-primary text-sm font-semibold mb-4">RRR Metrics</div>
+                            <div className="flex-1 flex flex-col justify-center">
+                                <div className="space-y-3">
+                                    <div className="flex justify-between items-center">
+                                        <div className="text-gray-400 text-sm">Average RRR</div>
+                                        <div className="text-lg font-bold text-gray-200">
+                                            {metrics.avgRRR?.toFixed(2) || '0.00'}R
+                                        </div>
+                                    </div>
+                                    <div className="flex justify-between items-center">
+                                        <div className="text-gray-400 text-sm">Win RRR</div>
+                                        <div className="text-lg font-bold text-emerald-400">
+                                            {metrics.avgWinR?.toFixed(2) || '0.00'}R
+                                        </div>
+                                    </div>
+                                    <div className="flex justify-between items-center">
+                                        <div className="text-gray-400 text-sm">Loss RRR</div>
+                                        <div className="text-lg font-bold text-rose-400">
+                                            {metrics.avgLossR?.toFixed(2) || '0.00'}R
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
+                        </div>
+
+                        <div className="h-48 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
+                            <div className="text-primary text-sm font-semibold">Streaks</div>
                             <div className="flex-1 flex flex-col justify-center items-center">
                                 <div className={`text-4xl font-bold mb-3 ${metrics.currentStreak > 0 ? 'text-emerald-400' : metrics.currentStreak < 0 ? 'text-rose-400' : 'text-gray-400'}`}>
                                     {Math.abs(metrics.currentStreak)} {metrics.currentStreak > 0 ? 'Wins' : metrics.currentStreak < 0 ? 'Losses' : '-'}

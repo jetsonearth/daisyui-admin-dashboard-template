@@ -206,6 +206,12 @@ class MarketDataService {
         try {
             // Generate cache key
             const cacheKey = generateOHLCVCacheKey(ticker, startTime, endTime);
+            // console.log('🔑 Cache key generated:', {
+            //     ticker,
+            //     startTime: startTime.toISOString(),
+            //     endTime: endTime.toISOString(),
+            //     key: cacheKey
+            // });
             
             // Check cache first
             const cachedData = selectCachedOHLCV(store.getState(), cacheKey);
