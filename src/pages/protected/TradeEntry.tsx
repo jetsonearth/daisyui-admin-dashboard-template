@@ -207,7 +207,7 @@ interface TradeInputs {
     setups: string[];
     direction: string;
     assetType: string;
-    notes: string;
+    entryNotes: string;
     currentCapital: string;
 }
 
@@ -268,7 +268,7 @@ interface WatchlistTrade {
         lowOfDay: number;
         positionRisk: number;
     };
-    notes: string;
+    entryNotes: string;
     addedAt: Date;
     status: 'watching' | 'ready' | 'executed' | 'abandoned';
 }
@@ -302,7 +302,7 @@ const TradePlanner: React.FC = () => {
         setups: [],
         direction: DIRECTIONS.LONG,
         assetType: ASSET_TYPES.STOCK,
-        notes: '',
+        entryNotes: '',
         currentCapital: accountSize.toFixed(2),
     });
 
@@ -318,7 +318,7 @@ const TradePlanner: React.FC = () => {
         setups: [],
         direction: '',
         assetType: '',
-        notes: '',
+        entryNotes: '',
         currentCapital: ''
     });
 
@@ -334,7 +334,7 @@ const TradePlanner: React.FC = () => {
                 strategy,
                 setups,
                 direction,
-                notes
+                entryNotes
             } = location.state;
 
             setInputs(prev => ({
@@ -347,7 +347,7 @@ const TradePlanner: React.FC = () => {
                 strategy: strategy || '',
                 setups: setups || [],
                 direction: direction || DIRECTIONS.LONG,
-                notes: notes || ''
+                entryNotes: entryNotes || ''
             }));
 
             // Update latest inputs ref
@@ -361,7 +361,7 @@ const TradePlanner: React.FC = () => {
                 strategy,
                 setups,
                 direction,
-                notes
+                entryNotes
             };
 
             // Trigger metrics calculation with the new values
@@ -375,7 +375,7 @@ const TradePlanner: React.FC = () => {
                 strategy,
                 setups,
                 direction,
-                notes
+                entryNotes
             });
         }
     }, [location.state]);
@@ -808,7 +808,7 @@ const TradePlanner: React.FC = () => {
                 r_target_5: metrics.r_target_5,
                 risk_reward_ratio: 0,
                 initial_risk_amount: metrics.initialRiskAmount,
-                notes: inputs.notes ? [inputs.notes] : undefined, // Only add notes array if there are notes
+                entry_notes: inputs.entryNotes ? [inputs.entryNotes] : undefined, // Only add notes array if there are notes
                 created_at: new Date().toISOString(),
                 updated_at: new Date().toISOString(),
                 realized_pnl: 0,
@@ -845,7 +845,7 @@ const TradePlanner: React.FC = () => {
             strategy: '',
             setups: [],
             assetType: '',
-            notes: '',
+            entryNotes: '',
             currentCapital: '',
             commission: '0'
         });
@@ -1245,7 +1245,7 @@ const TradePlanner: React.FC = () => {
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
                                         </svg>
-                                        Notes
+                                        Entry Notes
                                     </span>
                                 </label>
                                 <textarea
@@ -1255,8 +1255,8 @@ const TradePlanner: React.FC = () => {
                                             focus:shadow-lg focus:shadow-primary/20
                                             bg-base-100"
                                     placeholder="Enter trade notes..."
-                                    value={inputs.notes}
-                                    onChange={e => handleInputChange('notes', e.target.value)}
+                                    value={inputs.entryNotes}
+                                    onChange={e => handleInputChange('entryNotes', e.target.value)}
                                 />
                             </div>
 

@@ -17,11 +17,15 @@ export const DeltaGauge: React.FC<DeltaGaugeProps> = ({
     size = 100,
     type = 'daily'
 }) => {
-    const total = risk + profit;
-    const delta = (profit - risk).toFixed(1);
+    // Convert string inputs to numbers if needed
+    const riskNum = Number(risk);
+    const profitNum = Number(profit);
+    
+    // Calculate net exposure (risk is already negative)
+    const delta = (-riskNum + profitNum).toFixed(1);
 
     // If no data, show appropriate message
-    if (risk === 0 && profit === 0) {
+    if (riskNum === 0 && profitNum === 0) {
         const message = type === 'daily' ? 'No trades opened today' :
                        type === 'new' ? 'No new trades' : 'No open trades';
                        
@@ -34,7 +38,7 @@ export const DeltaGauge: React.FC<DeltaGaugeProps> = ({
 
     const data: ChartData<'doughnut'> = {
         datasets: [{
-            data: [risk, profit],
+            data: [riskNum, profitNum],
             backgroundColor: [
                 '#f43f5e', // Rose-500 for risk
                 '#10b981', // Emerald-500 for profit

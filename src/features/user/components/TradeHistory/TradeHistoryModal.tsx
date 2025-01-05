@@ -1,4 +1,4 @@
-import React, { useEffect, useState, useCallback, Fragment } from 'react';
+import React, { useEffect, useState, useCallback, Fragment, useMemo } from 'react';
 import { UTCTimestamp } from 'lightweight-charts';
 import DatePicker from 'react-datepicker';
 import "react-datepicker/dist/react-datepicker.css";
@@ -240,18 +240,15 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         existingTrade ? initializeTradeDetails(existingTrade) : defaultTradeDetails
     );
 
-    // Get actual prices once
-    const actualEntryPrice = existingTrade?.action_prices?.[0] || 0;
-    const actualExitPrice = existingTrade?.action_prices?.[existingTrade.action_prices.length - 1] || 0;
-    const stopLossPrice = existingTrade?.stop_loss_price || 0;
-    const totalShares = existingTrade?.total_shares || 0;
-
-    // Calculate risk per share based on entry and stop loss only
-    const riskPerShare = actualEntryPrice && stopLossPrice ?
-        Math.abs(actualEntryPrice - stopLossPrice) : 0;
-
-    const [metrics, setMetrics] = useState<MetricsState>(
-        existingTrade ? {
+    // Memoize metrics calculation
+    const calculatedMetrics = useMemo(() => {
+        if (!existingTrade) return initialMetricsState;
+        
+        const actualEntryPrice = existingTrade.entry_price || 0;
+        const actualExitPrice = existingTrade.exit_price || 0;
+        const stopLossPrice = existingTrade.stop_loss_price || 0;
+        
+        return {
             ...initialMetricsState,
             efficiency: {
                 entry: existingTrade.entry_efficiency || 0,
@@ -298,22 +295,55 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 stopLoss: stopLossPrice
             },
             risk: {
-                perShare: riskPerShare,
-                total: riskPerShare * totalShares
+                perShare: Math.abs(actualEntryPrice - stopLossPrice),
+                total: Math.abs(actualEntryPrice - stopLossPrice) * (existingTrade.total_shares || 0)
             },
-            atr: {
-                // Available Trade Range = distance between MFE and MAE
-                dollars: Math.abs(existingTrade.mfe_price - existingTrade.mae_price) * totalShares || 0,
-                // Total R = MFE R + MAE R (absolute values)
-                r: Math.abs(existingTrade.mfe_r || 0) + Math.abs(existingTrade.mae_r || 0)
-            }
-        } : initialMetricsState
+        };
+    }, [existingTrade]);
+
+    useEffect(() => {
+        if (existingTrade) {
+            console.log('Setting metrics from existing trade:', existingTrade);
+            setMetrics(calculatedMetrics);
+        }
+    }, [existingTrade, calculatedMetrics]);
+
+    // Memoize trade details initialization
+    const initialTradeDetails = useMemo(() => {
+        if (!existingTrade) {
+            return {
+                ticker: '',
+                direction: DIRECTIONS.LONG,
+                assetType: ASSET_TYPES.STOCK,
+                stopLossPrice: '',
+                trailingStopLoss: '',
+                actions: [],
+                strategy: '',
+                setups: []
+            };
+        }
+        return initializeTradeDetails(existingTrade);
+    }, [existingTrade]);
+
+    const [metrics, setMetrics] = useState<MetricsState>(
+        existingTrade ? calculatedMetrics : initialMetricsState
     );
+
+    // Get actual prices once
+    const actualEntryPrice = existingTrade?.entry_price || 0;
+    const actualExitPrice = existingTrade?.exit_price || 0;
+    const stopLossPrice = existingTrade?.stop_loss_price || 0;
+    const totalShares = existingTrade?.total_shares || 0;
+
+    // Calculate risk per share based on entry and stop loss only
+    const riskPerShare = actualEntryPrice && stopLossPrice ?
+        Math.abs(actualEntryPrice - stopLossPrice) : 0;
+
     const [referenceDateTime, setReferenceDateTime] = useState<Date | null>(null);
     const [showDollars, setShowDollars] = useState(true);
     const [calculationStage, setCalculationStage] = useState<'fetching' | 'calculating' | 'complete' | null>(null);
     const [showMetrics, setShowMetrics] = useState(false);
-    const [calculatedMetrics, setCalculatedMetrics] = useState<MetricsState | null>(null);
+    // const [calculatedMetrics, setCalculatedMetrics] = useState<MetricsState | null>(null);
 
     // State for metrics modal
     const [metricsModalProps, setMetricsModalProps] = useState<{
@@ -549,63 +579,9 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     useEffect(() => {
         if (existingTrade) {
             console.log('Setting metrics from existing trade:', existingTrade);
-            setMetrics({
-                ...initialMetricsState,
-                efficiency: {
-                    entry: existingTrade.entry_efficiency || 0,
-                    exit: existingTrade.exit_efficiency || 0,
-                    total: existingTrade.total_efficiency || 0
-                },
-                mae: {
-                    price: existingTrade.mae_price || 0,
-                    r: existingTrade.mae_r || 0,
-                    dollars: existingTrade.mae_dollars || 0,
-                    ticks: existingTrade.mae_ticks || 0,
-                },
-                mfe: {
-                    price: existingTrade.mfe_price || 0,
-                    r: existingTrade.mfe_r || 0,
-                    dollars: existingTrade.mfe_dollars || 0,
-                    ticks: existingTrade.mfe_ticks || 0,
-                },
-                etd: {
-                    dollars: existingTrade.etd_dollars || 0,
-                    r: existingTrade.etd_r || 0,
-                    ticks: existingTrade.etd_ticks || 0,
-                },
-                rdt: {
-                    dollars: existingTrade.rdt_dollars || 0,
-                    r: existingTrade.rdt_r || 0,
-                    ticks: existingTrade.rdt_ticks || 0,
-                },
-                rds: {
-                    dollars: existingTrade.rds_dollars || 0,
-                    r: existingTrade.rds_r || 0,
-                    ticks: existingTrade.rds_ticks || 0,
-                },
-                realized: {
-                    target: existingTrade.r_target_5 || 0,
-                    gain: existingTrade.realized_pnl || 0,
-                    percentage: existingTrade.realized_pnl_percentage || 0,
-                    rrr: existingTrade.risk_reward_ratio || 0
-                },
-                price: {
-                    entry: actualEntryPrice,
-                    exit: actualExitPrice,
-                    avgCost: existingTrade.entry_price || 0,
-                    stopLoss: stopLossPrice
-                },
-                risk: {
-                    perShare: Math.abs((existingTrade.entry_price || 0) - (existingTrade.stop_loss_price || 0)),
-                    total: Math.abs((existingTrade.entry_price || 0) - (existingTrade.stop_loss_price || 0)) * (existingTrade.total_shares || 0)
-                },
-                atr: {
-                    dollars: Math.abs((existingTrade.mfe_price || 0) - (existingTrade.mae_price || 0)) * (existingTrade.total_shares || 0),
-                    r: Math.abs((existingTrade.mfe_r || 0)) + Math.abs((existingTrade.mae_r || 0))
-                }
-            });
+            setMetrics(calculatedMetrics);
         }
-    }, [existingTrade]);
+    }, [existingTrade, calculatedMetrics]);
 
     // Load user's custom tags from user_settings
     useEffect(() => {
@@ -685,9 +661,9 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     // Effects
     useEffect(() => {
         if (existingTrade && isOpen) {
-            setTradeDetails(initializeTradeDetails(existingTrade));
+            setTradeDetails(initialTradeDetails);
         }
-    }, [existingTrade?.id, isOpen]);
+    }, [existingTrade?.id, isOpen, initialTradeDetails]);
 
     useEffect(() => {
         if (!isOpen || !existingTrade?.id || !existingTrade.ticker || !existingTrade.entry_datetime) {

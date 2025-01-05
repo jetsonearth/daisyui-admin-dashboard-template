@@ -300,14 +300,33 @@ function PortfolioOverview() {
     });
 
     const handleCalendarDateClick = (date) => {
-        // Filter trades for the clicked date
-        const tradesForDate = allTradesForCalendar.filter(trade =>
-            dayjs(trade.entry_datetime).format('YYYY-MM-DD') === dayjs(date).format('YYYY-MM-DD')
-        );
+        console.log('Clicked date:', dayjs(date).format('YYYY-MM-DD'));
+        console.log('All trades for calendar:', allTradesForCalendar);
+
+        // Ensure date is converted to a consistent format
+        const formattedClickedDate = dayjs(date).format('YYYY-MM-DD');
+
+        const tradesForDate = allTradesForCalendar.filter(trade => {
+            // Try multiple datetime fields if entry_datetime doesn't match
+            const tradeDates = [
+                trade.entry_datetime,
+                trade.exit_datetime,
+                ...(trade.action_datetimes || [])
+            ];
+
+            return tradeDates.some(tradeDate =>
+                dayjs(tradeDate).format('YYYY-MM-DD') === formattedClickedDate
+            );
+        });
+
+        console.log('Trades for selected date:', tradesForDate);
 
         if (tradesForDate.length > 0) {
             setSelectedDayTrades(tradesForDate);
+            setSelectedTrade(tradesForDate[0]); // Set the first trade as selected
             setIsTradeModalOpen(true);
+        } else {
+            console.log('No trades found for this date');
         }
     };
 
@@ -377,6 +396,7 @@ function PortfolioOverview() {
                     stop_loss_price,
                     initial_risk_amount,
                     unrealized_pnl,
+                    risk_reward_ratio,
                     realized_pnl,
                     entry_datetime,
                     total_shares,
@@ -567,12 +587,12 @@ function PortfolioOverview() {
                             status,
                             direction,
                             stop_loss_price,
-                            initial_risk_amount,
                             unrealized_pnl_percentage,
                             realized_pnl_percentage,
                             unrealized_pnl,
                             realized_pnl,
-                            entry_datetime,         
+                            entry_datetime,    
+                            risk_reward_ratio,     
                             last_price,                   
                             total_shares,
                             total_cost,
@@ -1892,41 +1912,48 @@ function PortfolioOverview() {
                                 <div className="flex-1 flex flex-col justify-center">
                                     <div className="flex flex-col items-center mb-1 mt-auto">
                                         <DeltaGauge
-                                            profit={Number((metrics?.oep || 0)).toFixed(2)}
-                                            risk={Number((metrics?.oer || 0)).toFixed(2)}
+                                            profit={Number(metrics?.oep || 0)}
+                                            risk={Number(metrics?.oer || 0)}
                                             size={100}
+                                            type="open"
                                         />
                                     </div>
                                     <div className="space-y-1 mt-auto">
                                         <div className="flex justify-between items-center">
                                             <div className="text-xs">Open Risk</div>
                                             <div className={`text-sm font-bold text-rose-500 ${metricsLoading ? 'opacity-50' : ''}`}>
-                                                {safeToFixed(metrics?.oer)}%
+                                                {((metrics?.oer || 0).toFixed(2))}%
                                             </div>
                                         </div>
                                         <div className="flex justify-between items-center">
                                             <div className="text-xs">Open Profit</div>
                                             <div className={`text-sm font-bold text-emerald-500 ${metricsLoading ? 'opacity-50' : ''}`}>
-                                                {safeToFixed(metrics?.oep)}%
+                                                {((metrics?.oep || 0).toFixed(2))}%
                                             </div>
                                         </div>
                                     </div>
                                 </div>
                             </div>
 
-                            <div className="h-48 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
-                                <div className="text-primary text-sm font-semibold mb-4">Trade Expectancy</div>
-                                <div className="flex-1 flex flex-col justify-center items-center">
-                                    <div className="text-4xl font-bold mb-3 text-gray-200">
-                                        ${metrics.expectancy?.toLocaleString(undefined, {
-                                            minimumFractionDigits: 0,
-                                            maximumFractionDigits: 0
-                                        }) || '0'}
+                            <div className="h-48 bg-base-100 p-6 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
+                                <div className="text-primary text-sm font-semibold mb-2">Trade Expectancy</div>
+                                <div className="flex-1 flex flex-col">
+                                    <div className="flex items-center justify-center flex-1">
+                                        <div className="text-4xl font-bold bg-gradient-to-r from-emerald-500 to-primary bg-clip-text text-transparent">
+                                            ${metrics.expectancy?.toLocaleString(undefined, {
+                                                minimumFractionDigits: 0,
+                                                maximumFractionDigits: 0
+                                            }) || '0'}
+                                        </div>
                                     </div>
-                                    <div className="text-gray-400 text-sm">Expected Value per Trade</div>
+                                    <div className="space-y-2 pt-4 border-base-200">
+                                        <div className="text-xs text-base-content/70 text-center">
+                                            Expected Value per Trade
+                                        </div>
+                                    </div>
                                 </div>
                             </div>
-
+                            
                             <div className="h-48 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
                                 <div className="text-primary text-sm font-semibold mb-4">Streaks</div>
                                 <div className="flex-1 flex flex-col justify-center items-center">
@@ -1939,29 +1966,31 @@ function PortfolioOverview() {
                                     </div>
                                 </div>
                             </div>
-
-                            <div className="h-48 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
-                                <div className="text-primary text-sm font-semibold">Profit Factor</div>
-                                <div className="flex-1 flex flex-col items-center justify-center">
-                                    <div className="stat-value text-4xl text-gray-300 font-bold mt-auto">
-                                        {(metrics?.profit_factor || 0).toFixed(2)}
+                            <div className="h-48 bg-base-100 p-6 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
+                                <div className="text-primary text-sm font-semibold mb-2">Profit Factor</div>
+                                <div className="flex-1 flex flex-col">
+                                    <div className="flex items-center justify-center flex-1">
+                                        <div className="text-4xl font-bold bg-gradient-to-r from-emerald-500 to-primary bg-clip-text text-transparent">
+                                            {(metrics?.profit_factor || 0).toFixed(2)}
+                                        </div>
                                     </div>
-                                    <div className="flex flex-col mt-auto gap-2">
-                                        <div className="flex items-center justify-between">
-                                            <div className="text-gray-400 text-xs">Total Profits:</div>
-                                            <div className="text-emerald-400 font-xs">
+                                    <div className="space-y-2 pt-4 border-base-200">
+                                        <div className="flex justify-between items-center">
+                                            <div className="text-xs">Total Profits</div>
+                                            <div className="text-sm font-semibold text-emerald-500">
                                                 ${metrics.total_profits?.toLocaleString() || '0'}
                                             </div>
                                         </div>
-                                        <div className="flex items-center justify-between">
-                                            <div className="text-gray-400 text-xs">Total Losses:</div>
-                                            <div className="text-rose-400 font-xs">
+                                        <div className="flex justify-between items-center">
+                                            <div className="text-xs">Total Losses</div>
+                                            <div className="text-sm font-semibold text-rose-500">
                                                 ${Math.abs(metrics.total_losses)?.toLocaleString() || '0'}
                                             </div>
                                         </div>
                                     </div>
                                 </div>
                             </div>
+
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                             <div className="h-48 bg-base-100 p-6 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow col-span-2">
@@ -2013,6 +2042,20 @@ function PortfolioOverview() {
                         </div>
                     </div>
                 </div>
+                {/* Trade History Modal */}
+                <TradeHistoryModal
+                    isOpen={isTradeModalOpen}
+                    onClose={() => {
+                        setIsTradeModalOpen(false);
+                        setSelectedTrade(null);
+                    }}
+                    onTradeAdded={() => {
+                        setIsTradeModalOpen(false);
+                        setSelectedTrade(null);
+                        fetchTrades();
+                    }}
+                    existingTrade={selectedTrade}
+                />
             </div>
         </>
     )
