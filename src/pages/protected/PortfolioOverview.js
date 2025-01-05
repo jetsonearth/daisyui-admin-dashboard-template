@@ -450,9 +450,10 @@ function PortfolioOverview() {
     //     fetchTrades()
     // }, [fetchTrades])
 
-    const safeToFixed = (number, decimals = 2) => {
-        if (number === undefined || number === null) return '0.00';
-        return Number(number).toFixed(decimals);
+    // Generic safe toFixed function
+    const safeToFixed = (value, decimals = 2) => {
+        const num = Number(value || 0);
+        return isNaN(num) ? '0.00' : num.toFixed(decimals);
     };
 
     const formatCurrency = (amount) => {
@@ -587,74 +588,74 @@ function PortfolioOverview() {
                 ]);
                 const currentCapital = capitalData?.[0]?.capital_amount || await capitalService.getStartingCapital();
 
-                console.log(openTrades);
-                // Calculate fresh exposure metrics
-                const freshExposureMetrics = await metricsService.calculateExposureMetrics(openTrades || [], currentCapital);
-
-                // Merge fresh exposure metrics into latestMetrics
-                const updatedLatestMetrics = {
-                    ...latestMetrics,
-                    // delta_de: freshExposureMetrics.deltaDE,
-                    delta_ne: freshExposureMetrics.deltaNE,
-                    delta_oe: freshExposureMetrics.deltaOE,
-                    // dep: freshExposureMetrics.dep,
-                    // der: freshExposureMetrics.der,
-                    nep: freshExposureMetrics.nep,
-                    ner: freshExposureMetrics.ner,
-                    oep: freshExposureMetrics.oep,
-                    oer: freshExposureMetrics.oer
-                };
-                console.log('----------- Updated Latest Metrics: -----------', updatedLatestMetrics);
-
-                // Update all states
                 setCurrentCapital(currentCapital);
                 setActiveTrades(openTrades || []);
 
-                if (latestMetrics) {
-                    setMetrics(prevMetrics => ({
-                        ...prevMetrics,
-                        profitFactor: updatedLatestMetrics.profit_factor ?? prevMetrics.profitFactor,
-                        avgWin: updatedLatestMetrics.avg_win ?? prevMetrics.avgWin,
-                        avgLoss: updatedLatestMetrics.avg_loss ?? prevMetrics.avgLoss,
-                        avgRRR: updatedLatestMetrics.avg_rrr ?? prevMetrics.avgRRR,
-                        winRate: updatedLatestMetrics.win_rate ?? prevMetrics.winRate,
-                        expectancy: updatedLatestMetrics.expectancy ?? prevMetrics.expectancy,
-                        payoffRatio: updatedLatestMetrics.payoff_ratio ?? prevMetrics.payoffRatio,
-                        totalTrades: updatedLatestMetrics.total_trades ?? prevMetrics.totalTrades,
-                        profitableTradesCount: updatedLatestMetrics.profitable_trades_count ?? prevMetrics.profitableTradesCount,
-                        lossTradesCount: updatedLatestMetrics.loss_trades_count ?? prevMetrics.lossTradesCount,
-                        breakEvenTradesCount: updatedLatestMetrics.break_even_trades_count ?? prevMetrics.breakEvenTradesCount,
-                        largestWin: updatedLatestMetrics.largest_win ?? prevMetrics.largestWin,
-                        largestLoss: updatedLatestMetrics.largest_loss ?? prevMetrics.largestLoss,
-                        currentStreak: updatedLatestMetrics.current_streak ?? prevMetrics.currentStreak,
-                        longestWinStreak: updatedLatestMetrics.longest_win_streak ?? prevMetrics.longestWinStreak,
-                        longestLossStreak: updatedLatestMetrics.longest_loss_streak ?? prevMetrics.longestLossStreak,
-                        maxDrawdown: updatedLatestMetrics.max_drawdown ?? prevMetrics.maxDrawdown,
-                        maxRunup: updatedLatestMetrics.max_runup ?? prevMetrics.maxRunup,
-                        totalProfits: updatedLatestMetrics.total_profits ?? prevMetrics.totalProfits,
-                        totalLosses: updatedLatestMetrics.total_losses ?? prevMetrics.totalLosses,
-                        avgWinR: updatedLatestMetrics.avg_r_win ?? prevMetrics.avgWinR,
-                        avgLossR: updatedLatestMetrics.avg_r_loss ?? prevMetrics.avgLossR,
-                        avgGainPercentage: updatedLatestMetrics.avg_gain_percentage ?? metrics.avgGainPercentage,
-                        avgLossPercentage: updatedLatestMetrics.avg_loss_percentage ?? metrics.avgLossPercentage,
-                        // Map exposure metrics to UI structure
-                        // dailyExposure: {
-                        //     risk: freshExposureMetrics.der.toFixed(2),
-                        //     profit: freshExposureMetrics.dep.toFixed(2),
-                        //     delta: freshExposureMetrics.deltaDE.toFixed(2)
-                        // },
-                        newExposure: {
-                            risk: freshExposureMetrics.ner.toFixed(2),
-                            profit: freshExposureMetrics.nep.toFixed(2),
-                            delta: freshExposureMetrics.deltaNE.toFixed(2)
-                        },
-                        openExposure: {
-                            risk: freshExposureMetrics.oer.toFixed(2),
-                            profit: freshExposureMetrics.oep.toFixed(2),
-                            delta: freshExposureMetrics.deltaOE.toFixed(2)
-                        }
-                    }));
-                }
+                // Calculate fresh exposure metrics
+                // const freshExposureMetrics = await metricsService.calculateExposureMetrics(openTrades || [], currentCapital);
+
+                // Merge fresh exposure metrics into latestMetrics
+                // const updatedLatestMetrics = {
+                //     ...latestMetrics,
+                //     // delta_de: freshExposureMetrics.deltaDE,
+                //     delta_ne: freshExposureMetrics.deltaNE,
+                //     delta_oe: freshExposureMetrics.deltaOE,
+                //     // dep: freshExposureMetrics.dep,
+                //     // der: freshExposureMetrics.der,
+                //     nep: freshExposureMetrics.nep,
+                //     ner: freshExposureMetrics.ner,
+                //     oep: freshExposureMetrics.oep,
+                //     oer: freshExposureMetrics.oer
+                // };
+                console.log('----------- Updated Latest Metrics: -----------', latestMetrics);
+
+                // Update all states
+                setMetrics(latestMetrics);
+                // if (latestMetrics) {
+                //     setMetrics(prevMetrics => ({
+                //         ...prevMetrics,
+                //         profitFactor: latestMetrics.profit_factor ?? prevMetrics.profitFactor,
+                //         avgWin: latestMetrics.avg_win ?? prevMetrics.avgWin,
+                //         avgLoss: latestMetrics.avg_loss ?? prevMetrics.avgLoss,
+                //         avgRRR: latestMetrics.avg_rrr ?? prevMetrics.avgRRR,
+                //         winRate: latestMetrics.win_rate ?? prevMetrics.winRate,
+                //         expectancy: latestMetrics.expectancy ?? prevMetrics.expectancy,
+                //         payoffRatio: latestMetrics.payoff_ratio ?? prevMetrics.payoffRatio,
+                //         totalTrades: latestMetrics.total_trades ?? prevMetrics.totalTrades,
+                //         profitableTradesCount: latestMetrics.profitable_trades_count ?? prevMetrics.profitableTradesCount,
+                //         lossTradesCount: latestMetrics.loss_trades_count ?? prevMetrics.lossTradesCount,
+                //         breakEvenTradesCount: latestMetrics.break_even_trades_count ?? prevMetrics.breakEvenTradesCount,
+                //         largestWin: latestMetrics.largest_win ?? prevMetrics.largestWin,
+                //         largestLoss: latestMetrics.largest_loss ?? prevMetrics.largestLoss,
+                //         currentStreak: latestMetrics.current_streak ?? prevMetrics.currentStreak,
+                //         longestWinStreak: latestMetrics.longest_win_streak ?? prevMetrics.longestWinStreak,
+                //         longestLossStreak: latestMetrics.longest_loss_streak ?? prevMetrics.longestLossStreak,
+                //         maxDrawdown: latestMetrics.max_drawdown ?? prevMetrics.maxDrawdown,
+                //         maxRunup: latestMetrics.max_runup ?? prevMetrics.maxRunup,
+                //         totalProfits: latestMetrics.total_profits ?? prevMetrics.totalProfits,
+                //         totalLosses: latestMetrics.total_losses ?? prevMetrics.totalLosses,
+                //         avgWinR: latestMetrics.avg_r_win ?? prevMetrics.avgWinR,
+                //         avgLossR: latestMetrics.avg_r_loss ?? prevMetrics.avgLossR,
+                //         avgGainPercentage: latestMetrics.avg_gain_percentage ?? metrics.avgGainPercentage,
+                //         avgLossPercentage: latestMetrics.avg_loss_percentage ?? metrics.avgLossPercentage,
+                //         // Map exposure metrics to UI structure
+                //         // dailyExposure: {
+                //         //     risk: freshExposureMetrics.der.toFixed(2),
+                //         //     profit: freshExposureMetrics.dep.toFixed(2),
+                //         //     delta: freshExposureMetrics.deltaDE.toFixed(2)
+                //         // },
+                //         newExposure: {
+                //             risk: freshExposureMetrics.ner.toFixed(2),
+                //             profit: freshExposureMetrics.nep.toFixed(2),
+                //             delta: freshExposureMetrics.deltaNE.toFixed(2)
+                //         },
+                //         openExposure: {
+                //             risk: freshExposureMetrics.oer.toFixed(2),
+                //             profit: freshExposureMetrics.oep.toFixed(2),
+                //             delta: freshExposureMetrics.deltaOE.toFixed(2)
+                //         }
+                //     }));
+                // }
 
                 // If we have trades, filter for active ones and fetch their market data
                 if (openTrades && openTrades.length > 0) {
@@ -694,55 +695,66 @@ function PortfolioOverview() {
                     setLastUpdate(new Date().toLocaleTimeString());
 
                     // Cache the current state
+                    // const cacheData = {
+                    //     timestamp: Date.now(),
+                    //     data: {
+                    //         currentCapital,
+                    //         activeTrades: openTrades || [],
+                    //         metrics: {
+                    //             ...metrics,
+                    //             profitFactor: updatedLatestMetrics.profit_factor,
+                    //             avgWin: updatedLatestMetrics.avg_win,
+                    //             avgLoss: updatedLatestMetrics.avg_loss,
+                    //             avgRRR: updatedLatestMetrics.avg_rrr,
+                    //             winRate: updatedLatestMetrics.win_rate,
+                    //             expectancy: updatedLatestMetrics.expectancy,
+                    //             payoffRatio: updatedLatestMetrics.payoff_ratio,
+                    //             totalTrades: updatedLatestMetrics.total_trades,
+                    //             profitableTradesCount: updatedLatestMetrics.profitable_trades_count,
+                    //             lossTradesCount: updatedLatestMetrics.loss_trades_count,
+                    //             breakEvenTradesCount: updatedLatestMetrics.break_even_trades_count,
+                    //             largestWin: updatedLatestMetrics.largest_win,
+                    //             largestLoss: updatedLatestMetrics.largest_loss,
+                    //             currentStreak: updatedLatestMetrics.current_streak,
+                    //             longestWinStreak: updatedLatestMetrics.longest_win_streak,
+                    //             longestLossStreak: updatedLatestMetrics.longest_loss_streak,
+                    //             maxDrawdown: updatedLatestMetrics.max_drawdown,
+                    //             maxRunup: updatedLatestMetrics.max_runup,
+                    //             totalProfits: updatedLatestMetrics.total_profits,
+                    //             totalLosses: updatedLatestMetrics.total_losses,
+                    //             avgWinR: updatedLatestMetrics.avg_r_win,
+                    //             avgLossR: updatedLatestMetrics.avg_r_loss,
+                    //             avgGainPercentage: updatedLatestMetrics.avg_gain_percentage,
+                    //             avgLossPercentage: updatedLatestMetrics.avg_loss_percentage,
+                    //             exposureMetrics: {
+                    //                 // dailyExposure: {
+                    //                 //     risk: freshExposureMetrics.der.toFixed(2),
+                    //                 //     profit: freshExposureMetrics.dep.toFixed(2),
+                    //                 //     delta: freshExposureMetrics.deltaDE.toFixed(2)
+                    //                 // },
+                    //                 newExposure: {
+                    //                     risk: freshExposureMetrics.ner.toFixed(2),
+                    //                     profit: freshExposureMetrics.nep.toFixed(2),
+                    //                     delta: freshExposureMetrics.deltaNE.toFixed(2)
+                    //                 },
+                    //                 openExposure: {
+                    //                     risk: freshExposureMetrics.oer.toFixed(2),
+                    //                     profit: freshExposureMetrics.oep.toFixed(2),
+                    //                     delta: freshExposureMetrics.deltaOE.toFixed(2)
+                    //                 }
+                    //             }
+                    //         },
+                    //         lastUpdate: new Date().toISOString(),
+                    //         userId: user.id
+                    //     }
+                    // };
+
                     const cacheData = {
                         timestamp: Date.now(),
                         data: {
                             currentCapital,
                             activeTrades: openTrades || [],
-                            metrics: {
-                                ...metrics,
-                                profitFactor: updatedLatestMetrics.profit_factor,
-                                avgWin: updatedLatestMetrics.avg_win,
-                                avgLoss: updatedLatestMetrics.avg_loss,
-                                avgRRR: updatedLatestMetrics.avg_rrr,
-                                winRate: updatedLatestMetrics.win_rate,
-                                expectancy: updatedLatestMetrics.expectancy,
-                                payoffRatio: updatedLatestMetrics.payoff_ratio,
-                                totalTrades: updatedLatestMetrics.total_trades,
-                                profitableTradesCount: updatedLatestMetrics.profitable_trades_count,
-                                lossTradesCount: updatedLatestMetrics.loss_trades_count,
-                                breakEvenTradesCount: updatedLatestMetrics.break_even_trades_count,
-                                largestWin: updatedLatestMetrics.largest_win,
-                                largestLoss: updatedLatestMetrics.largest_loss,
-                                currentStreak: updatedLatestMetrics.current_streak,
-                                longestWinStreak: updatedLatestMetrics.longest_win_streak,
-                                longestLossStreak: updatedLatestMetrics.longest_loss_streak,
-                                maxDrawdown: updatedLatestMetrics.max_drawdown,
-                                maxRunup: updatedLatestMetrics.max_runup,
-                                totalProfits: updatedLatestMetrics.total_profits,
-                                totalLosses: updatedLatestMetrics.total_losses,
-                                avgWinR: updatedLatestMetrics.avg_r_win,
-                                avgLossR: updatedLatestMetrics.avg_r_loss,
-                                avgGainPercentage: updatedLatestMetrics.avg_gain_percentage,
-                                avgLossPercentage: updatedLatestMetrics.avg_loss_percentage,
-                                exposureMetrics: {
-                                    // dailyExposure: {
-                                    //     risk: freshExposureMetrics.der.toFixed(2),
-                                    //     profit: freshExposureMetrics.dep.toFixed(2),
-                                    //     delta: freshExposureMetrics.deltaDE.toFixed(2)
-                                    // },
-                                    newExposure: {
-                                        risk: freshExposureMetrics.ner.toFixed(2),
-                                        profit: freshExposureMetrics.nep.toFixed(2),
-                                        delta: freshExposureMetrics.deltaNE.toFixed(2)
-                                    },
-                                    openExposure: {
-                                        risk: freshExposureMetrics.oer.toFixed(2),
-                                        profit: freshExposureMetrics.oep.toFixed(2),
-                                        delta: freshExposureMetrics.deltaOE.toFixed(2)
-                                    }
-                                }
-                            },
+                            metrics: latestMetrics,
                             lastUpdate: new Date().toISOString(),
                             userId: user.id
                         }
@@ -1294,7 +1306,7 @@ function PortfolioOverview() {
         }
 
         const ctx = winRateChartRef.current.getContext('2d');
-        const winRate = typeof metrics.winRate === 'number' ? metrics.winRate : 0;
+        const winRate = typeof metrics.win_rate === 'number' ? metrics.win_rate : 0;
 
         // Calculate gradient colors based on win rate
         const getColor = (rate) => {
@@ -1310,9 +1322,9 @@ function PortfolioOverview() {
             type: 'doughnut',
             data: {
                 datasets: [{
-                    data: [winRate, 100 - winRate],
+                    data: [metrics.win_rate, 100 - metrics.win_rate],
                     backgroundColor: [
-                        getColor(winRate),
+                        getColor(metrics.win_rate),
                         '#1f2937' // gray-800 for background
                     ],
                     borderWidth: 0,
@@ -1341,7 +1353,7 @@ function PortfolioOverview() {
                 winRateChartInstance.current.destroy();
             }
         };
-    }, [metrics.winRate]);
+    }, [metrics.win_rate]);
 
     useEffect(() => {
         if (!compositionChartRef.current) return;
@@ -1461,12 +1473,12 @@ function PortfolioOverview() {
                             <div className="stat-desc flex justify-between mt-3">
                                 <div className="flex items-center gap-1">
                                     <span className="text-gray-400">Realized PnL:</span>
-                                    <span className={`font-medium ${(metrics.totalProfits - metrics.totalLosses) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                        ${(metrics.totalProfits + metrics.totalLosses)?.toLocaleString() || '0'}
+                                    <span className={`font-medium ${(metrics.total_profits - metrics.total_losses) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                        ${(metrics.total_profits + metrics.total_losses)?.toLocaleString() || '0'}
                                     </span>
                                 </div>
                                 <span className="text-gray-400 font-medium mt-1">
-                                    {metrics.totalTrades || 0} trades
+                                    {metrics.total_trades || 0} trades
                                 </span>
                             </div>
                         </div>
@@ -1476,17 +1488,17 @@ function PortfolioOverview() {
                         <div className="stat p-4">
                             <div className="stat-title text-base text-gray-400 mb-1">Average RRR</div>
                             <div className="stat-value text-3xl font-bold text-gray-300">
-                                {typeof metrics.avgRRR === 'number'
-                                    ? metrics.avgRRR.toFixed(2)
-                                    : '0.00'
+                                {typeof metrics?.avg_rrr === 'number'
+                                    ? metrics?.avg_rrr.toFixed(2)
+                                    : 0
                                 }
                             </div>
                             <div className="stat-desc flex gap-14 items-center justify-center mt-2">
                                 <span className="text-emerald-500 text-sm font-medium">
-                                    Win: {metrics.avgWinR?.toFixed(2) || '0.00'}R
+                                    Win: {(metrics?.avg_r_win || 0).toFixed(2)}R
                                 </span>
                                 <span className="text-rose-500 text-sm font-medium">
-                                    Loss: {Math.abs(metrics.avgLossR?.toFixed(2) || 0)}R
+                                    Loss: {(Math.abs(metrics?.avg_r_loss || 0).toFixed(2))}R
                                 </span>
                             </div>
                         </div>
@@ -1498,18 +1510,18 @@ function PortfolioOverview() {
                             <div className="flex justify-between">
                                 <div className="flex flex-col">
                                     <div className="stat-value text-3xl text-gray-300 font-semibold mb-2">
-                                        {typeof metrics.winRate === 'number' ? metrics.winRate.toFixed(1) : '0.0'}%
+                                        {typeof metrics.win_rate === 'number' ? metrics.win_rate.toFixed(1) : '0.0'}%
                                     </div>
                                     <div className="flex gap-3">
                                         <div className="flex items-center gap-1 mt-1">
                                             <span className="text-sm text-emerald-500 font-medium">
-                                                {Math.round((metrics.totalTrades || 0) * ((metrics.winRate || 0) / 100))}
+                                                {Math.round((metrics.total_trades || 0) * ((metrics.win_rate || 0) / 100))}
                                             </span>
                                             <span className="text-sm text-white">W</span>
                                         </div>
                                         <div className="flex items-center gap-1 mt-1">
                                             <span className="text-sm text-red-500 font-medium">
-                                                {(metrics.totalTrades || 0) - Math.round((metrics.totalTrades || 0) * ((metrics.winRate || 0) / 100))}
+                                                {(metrics.total_trades || 0) - Math.round((metrics.total_trades || 0) * ((metrics.win_rate || 0) / 100))}
                                             </span>
                                             <span className="text-sm text-white">L</span>
                                         </div>
@@ -1808,8 +1820,8 @@ function PortfolioOverview() {
                                 <div className="flex-1 flex flex-col justify-center">
                                     <div className="flex flex-col items-center mb-1 mt-auto">
                                         <DeltaGauge
-                                            profit={Number(metrics.newExposure?.profit) || 0}
-                                            risk={Number(metrics.newExposure?.risk) || 0}
+                                            profit={Number(metrics?.nep || 0)}
+                                            risk={Number(metrics?.ner || 0)}
                                             size={100}
                                         />
                                     </div>
@@ -1817,13 +1829,13 @@ function PortfolioOverview() {
                                         <div className="flex justify-between items-center">
                                             <div className="text-xs">New Risk</div>
                                             <div className={`text-sm font-bold text-rose-400 ${metricsLoading ? 'opacity-50' : ''}`}>
-                                                {metrics.newExposure?.risk || '0.00'}%
+                                                {((metrics?.ner || 0).toFixed(2))}%
                                             </div>
                                         </div>
                                         <div className="flex justify-between items-center">
                                             <div className="text-xs">New Profit</div>
                                             <div className={`text-sm font-bold text-emerald-400 ${metricsLoading ? 'opacity-50' : ''}`}>
-                                                {metrics.newExposure?.profit || '0.00'}%
+                                                {((metrics?.nep || 0).toFixed(2))}%
                                             </div>
                                         </div>
                                     </div>
@@ -1880,8 +1892,8 @@ function PortfolioOverview() {
                                 <div className="flex-1 flex flex-col justify-center">
                                     <div className="flex flex-col items-center mb-1 mt-auto">
                                         <DeltaGauge
-                                            profit={Number(metrics.openExposure?.profit) || 0}
-                                            risk={Number(metrics.openExposure?.risk) || 0}
+                                            profit={Number((metrics?.oep || 0)).toFixed(2)}
+                                            risk={Number((metrics?.oer || 0)).toFixed(2)}
                                             size={100}
                                         />
                                     </div>
@@ -1889,13 +1901,13 @@ function PortfolioOverview() {
                                         <div className="flex justify-between items-center">
                                             <div className="text-xs">Open Risk</div>
                                             <div className={`text-sm font-bold text-rose-500 ${metricsLoading ? 'opacity-50' : ''}`}>
-                                                {metrics.openExposure?.risk || '0.00'}%
+                                                {safeToFixed(metrics?.oer)}%
                                             </div>
                                         </div>
                                         <div className="flex justify-between items-center">
                                             <div className="text-xs">Open Profit</div>
                                             <div className={`text-sm font-bold text-emerald-500 ${metricsLoading ? 'opacity-50' : ''}`}>
-                                                {metrics.openExposure?.profit || '0.00'}%
+                                                {safeToFixed(metrics?.oep)}%
                                             </div>
                                         </div>
                                     </div>
@@ -1918,12 +1930,12 @@ function PortfolioOverview() {
                             <div className="h-48 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
                                 <div className="text-primary text-sm font-semibold mb-4">Streaks</div>
                                 <div className="flex-1 flex flex-col justify-center items-center">
-                                    <div className={`text-4xl font-bold mb-3 ${metrics.currentStreak > 0 ? 'text-emerald-400' : metrics.currentStreak < 0 ? 'text-rose-400' : 'text-gray-400'}`}>
-                                        {Math.abs(metrics.currentStreak)} {metrics.currentStreak > 0 ? 'Wins' : metrics.currentStreak < 0 ? 'Losses' : '-'}
+                                    <div className={`text-4xl font-bold mb-3 ${metrics.current_streak > 0 ? 'text-emerald-400' : metrics.current_streak < 0 ? 'text-rose-400' : 'text-gray-400'}`}>
+                                        {Math.abs(metrics.current_streak)} {metrics.current_streak > 0 ? 'Wins' : metrics.current_streak < 0 ? 'Losses' : '-'}
                                     </div>
                                     <div className="text-gray-400 text-sm">Current Streak</div>
                                     <div className="mt-4 text-sm text-gray-500">
-                                        Best: {metrics.longestWinStreak}W / {metrics.longestLossStreak}L
+                                        Best: {metrics.longest_win_streak}Win / {metrics.longest_loss_streak}Loss
                                     </div>
                                 </div>
                             </div>
@@ -1932,19 +1944,19 @@ function PortfolioOverview() {
                                 <div className="text-primary text-sm font-semibold">Profit Factor</div>
                                 <div className="flex-1 flex flex-col items-center justify-center">
                                     <div className="stat-value text-4xl text-gray-300 font-bold mt-auto">
-                                        {(metrics.totalProfits / Math.abs(metrics.totalLosses || 1)).toFixed(2)}
+                                        {(metrics?.profit_factor || 0).toFixed(2)}
                                     </div>
                                     <div className="flex flex-col mt-auto gap-2">
                                         <div className="flex items-center justify-between">
                                             <div className="text-gray-400 text-xs">Total Profits:</div>
                                             <div className="text-emerald-400 font-xs">
-                                                ${metrics.totalProfits?.toLocaleString() || '0'}
+                                                ${metrics.total_profits?.toLocaleString() || '0'}
                                             </div>
                                         </div>
                                         <div className="flex items-center justify-between">
                                             <div className="text-gray-400 text-xs">Total Losses:</div>
                                             <div className="text-rose-400 font-xs">
-                                                ${Math.abs(metrics.totalLosses)?.toLocaleString() || '0'}
+                                                ${Math.abs(metrics.total_losses)?.toLocaleString() || '0'}
                                             </div>
                                         </div>
                                     </div>

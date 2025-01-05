@@ -203,15 +203,15 @@ export class MetricsService {
         
         // Use remaining shares from trade
         const remainingShares = trade.remaining_shares;
-        console.log("Trade Risk Calculation:", {
-            ticker: trade.ticker,
-            remainingShares,
-            currentPrice,
-            direction: trade.direction,
-            trailingStop: trade.trailing_stoploss,
-            entryPrice: trade.entry_price,
-            stopLossPrice: trade.stop_loss_price
-        });
+        // console.log("Trade Risk Calculation:", {
+        //     ticker: trade.ticker,
+        //     remainingShares,
+        //     currentPrice,
+        //     direction: trade.direction,
+        //     trailingStop: trade.trailing_stoploss,
+        //     entryPrice: trade.entry_price,
+        //     stopLossPrice: trade.stop_loss_price
+        // });
         
         // If trailing stop is set
         if (trade.trailing_stoploss) {
@@ -388,7 +388,6 @@ export class MetricsService {
         const initialPositionRisk = ((trade.initial_risk_amount!) / currentCapital) * 100;
 
         const current_var = (currentRiskAmount / currentCapital) * 100;
-        console.log("Current Capital: ", currentCapital);
         // Risk reward ratio using current risk amount
         const riskRewardRatio = this.calculateRiskRewardRatio(trade);
 
@@ -1010,7 +1009,7 @@ export class MetricsService {
         await capitalService.handleUnrealizedPnL(activeTrades, quotes);
         const { data: capitalData } = await capitalService.getCurrentCapital();
         const currentCapital = capitalData[0].capital_amount;
-        
+
         // Process trades with detailed metrics - only update open trades
         const updatedTrades = await Promise.all(trades.map(async (trade) => {
             // Skip closed trades - return as is
