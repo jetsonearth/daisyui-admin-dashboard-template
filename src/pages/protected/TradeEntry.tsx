@@ -12,7 +12,6 @@ import {
     SETUPS
 } from '../../types';
 import { tradeService, TradeCreateData } from '../../services/tradeService';
-import PriceLadder from '../../components/PriceLadder';
 import { supabase } from '../../config/supabaseClient';
 import { toast } from 'react-toastify';
 import { userSettingsService } from '../../services/userSettingsService';
@@ -20,6 +19,8 @@ import TradingViewWidget from '../../components/TradingViewWidget';
 import 'react-toastify/dist/ReactToastify.css';
 import { current } from '@reduxjs/toolkit';
 import { marketDataService } from '../../features/marketData/marketDataService';
+import { Combobox } from '@headlessui/react';
+import { ChevronUpDownIcon, CheckIcon } from '@heroicons/react/20/solid';
 
 // SystemAccordion Component
 const SystemAccordion = ({
@@ -944,6 +945,12 @@ const TradePlanner: React.FC = () => {
         );
     };
 
+    const [query, setQuery] = useState('');
+
+    const filteredSetups = SETUPS.filter(setup =>
+        setup.toLowerCase().includes(query.toLowerCase())
+    );
+
     return (
         <div className="grid grid-cols-11 gap-6">
             {/* Header with improved Trade Plans button */}
@@ -1091,12 +1098,12 @@ const TradePlanner: React.FC = () => {
                                     <label className="label">
                                         <span className="label-text font-medium flex items-center gap-2">
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2m0 0V9a2 2 0 012-2h2a2 2 0 012 2" />
                                             </svg>
                                             $ at Risk
                                         </span>
                                     </label>
-                                    <div className="input input-bordered input-md bg-base-200 flex items-center justify-end font-mono text-right">
+                                    <div className="input input-bordered text-rose-400 input-md bg-base-200 flex items-center justify-end font-mono text-right">
                                         ${(Number(inputs.positionRisk) / 100 * Number(inputs.currentCapital)).toFixed(2)}
                                     </div>
                                 </div>
@@ -1129,12 +1136,12 @@ const TradePlanner: React.FC = () => {
                                     <label className="label">
                                         <span className="label-text font-medium flex items-center gap-2">
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                                             </svg>
                                             FOMO Ratio
                                         </span>
                                     </label>
-                                    <div className="input input-bordered input-md bg-base-200 flex items-center justify-end font-mono text-right">
+                                    <div className={`input input-bordered input-md bg-base-200 flex items-center justify-end font-mono text-right ${positionMetrics.hsmFomoRatio > 50 ? 'text-rose-400' : ''}`}>
                                         {positionMetrics.hsmFomoRatio.toFixed(2)}%
                                     </div>
                                 </div>
@@ -1143,7 +1150,7 @@ const TradePlanner: React.FC = () => {
                             {/* Strategy, Setups, and Current Capital Row */}
                             <div className="grid grid-cols-4 gap-4">
                                 {/* Account Balance */}
-                                <div>
+                                <div className="form-control col-span-1">
                                     <label className="label">
                                         <span className="label-text font-medium flex items-center gap-2">
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
@@ -1157,49 +1164,74 @@ const TradePlanner: React.FC = () => {
                                         className="input input-bordered input-md focus:input-primary
                                                     transition-all duration-200 ease-in-out
                                                     hover:shadow-md hover:border-primary/50
-                                                    focus:shadow-lg focus:shadow-primary/20"
+                                                    focus:shadow-lg focus:shadow-primary/20
+                                                    text-right font-mono"
                                         value={inputs.currentCapital}
-                                        onChange={(e) => {
-                                            const value = parseFloat(e.target.value).toFixed(2);
-                                            setInputs({
-                                                ...inputs,
-                                                currentCapital: value
-                                            });
-                                            setAccountSize(parseFloat(value));
-                                        }}
-                                        placeholder="Enter current capital..."
+                                        onChange={e => handleInputChange('currentCapital', e.target.value)}
+                                        placeholder="Enter account balance"
+                                        step="0.01"
                                     />
                                 </div>
 
-
                                 {/* Strategy */}
+                                {/* Strategy Combobox */}
                                 <div className="form-control w-full">
                                     <label className="label">
                                         <span className="label-text font-medium flex items-center gap-2">
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
+                                                <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                                             </svg>
                                             Strategy
                                         </span>
                                     </label>
-                                    <div className="dropdown w-full">
-                                        <div tabIndex={0} role="button" className="btn btn-md w-full bg-base-100 border border-base-300 hover:bg-base-200 hover:border-primary/50 text-left justify-start font-normal">
-                                            {inputs.strategy || "Select Strategy"}
+                                    <Combobox value={inputs.strategy} onChange={(value) => handleInputChange('strategy', value)}>
+                                        <div className="relative mt-1">
+                                            <div className="relative w-full cursor-default overflow-hidden rounded-lg bg-base-100 text-left border border-base-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-opacity-75 focus-visible:ring-offset-2 focus-visible:ring-offset-primary sm:text-sm">
+                                                <Combobox.Input
+                                                    className="w-full border-none py-2 pl-3 pr-10 text-sm leading-5 bg-transparent focus:ring-0"
+                                                    displayValue={(strategy: string) => strategy}
+                                                    onChange={(event) => handleInputChange('strategy', event.target.value)}
+                                                    placeholder="Select Strategy"
+                                                />
+                                                <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
+                                                    <ChevronUpDownIcon
+                                                        className="h-5 w-5 text-gray-400"
+                                                        aria-hidden="true"
+                                                    />
+                                                </Combobox.Button>
+                                            </div>
+                                            <Combobox.Options className="absolute mt-1 max-h-60 w-full overflow-auto rounded-md bg-base-100 py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm z-50">
+                                                {Object.values(STRATEGIES).map((strategy) => (
+                                                    <Combobox.Option
+                                                        key={strategy}
+                                                        value={strategy}
+                                                        className={({ active }) =>
+                                                            `relative cursor-default select-none py-2 pl-10 pr-4 ${
+                                                                active ? 'bg-primary/10 text-base-content' : 'text-base-content'
+                                                            }`
+                                                        }
+                                                    >
+                                                        {({ selected, active }) => (
+                                                            <>
+                                                                <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
+                                                                    {strategy}
+                                                                </span>
+                                                                {selected ? (
+                                                                    <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${active ? 'text-primary' : 'text-primary'}`}>
+                                                                        <CheckIcon className="h-5 w-5" aria-hidden="true" />
+                                                                    </span>
+                                                                ) : null}
+                                                            </>
+                                                        )}
+                                                    </Combobox.Option>
+                                                ))}
+                                            </Combobox.Options>
                                         </div>
-                                        <ul tabIndex={0} className="dropdown-content menu bg-base-100 rounded-box z-[1] w-full p-2 shadow-lg border border-base-300">
-                                            <li className="hover:bg-primary/10 rounded-lg transition-colors duration-200">
-                                                <a onClick={() => handleInputChange('strategy', '')}>None</a>
-                                            </li>
-                                            {Object.values(STRATEGIES).map(strategy => (
-                                                <li key={strategy} className="hover:bg-primary/10 rounded-lg transition-colors duration-200">
-                                                    <a onClick={() => handleInputChange('strategy', strategy)}>{strategy}</a>
-                                                </li>
-                                            ))}
-                                        </ul>
-                                    </div>
+                                    </Combobox>
                                 </div>
 
                                 {/* Setups */}
+                                {/* Setups Multi-select Combobox */}
                                 <div className="form-control w-full">
                                     <label className="label">
                                         <span className="label-text font-medium flex items-center gap-2">
@@ -1209,32 +1241,81 @@ const TradePlanner: React.FC = () => {
                                             Setups
                                         </span>
                                     </label>
-                                    <div className="dropdown dropdown-end w-full">
-                                        <div tabIndex={0} role="button" className="btn btn-md w-full bg-base-100 border border-base-300 hover:bg-base-200 hover:border-primary/50 text-left justify-start font-normal truncate">
-                                            {inputs.setups.length > 0 ? inputs.setups.join(', ') : "Select Setups"}
-                                        </div>
-                                        <ul tabIndex={0} className="dropdown-content menu bg-base-100 rounded-box z-[1] w-[800px] p-4 shadow-lg border border-base-300 grid grid-cols-4 gap-2 -translate-x-1/2 left-1/2">
-                                            {SETUPS.map(setup => (
-                                                <li key={setup} className="hover:bg-primary/10 rounded-lg">
-                                                    <label className="label cursor-pointer flex items-center gap-3 px-4 py-3">
-                                                        <input
-                                                            type="checkbox"
-                                                            value={setup}
-                                                            checked={inputs.setups.includes(setup)}
-                                                            onChange={(e) => {
-                                                                const value = e.target.value;
-                                                                const newSetups = inputs.setups.includes(value)
-                                                                    ? inputs.setups.filter(s => s !== value)
-                                                                    : [...inputs.setups, value];
-                                                                handleInputChange('setups', newSetups);
-                                                            }}
-                                                            className="checkbox checkbox-primary checkbox-sm"
+                                    <Combobox 
+                                        value={inputs.setups} 
+                                        onChange={(values) => {
+                                            handleInputChange('setups', values);
+                                            setQuery(''); // Clear the query after selection
+                                        }} 
+                                        multiple
+                                    >
+                                        {({ open, setOpen }) => (
+                                            <div className="relative mt-1">
+                                                <div className="relative w-full cursor-default overflow-hidden rounded-lg bg-base-100 text-left border border-base-300 focus:outline-none focus-visible:ring-2 focus-visible:ring-white focus-visible:ring-opacity-75 focus-visible:ring-offset-2 focus-visible:ring-offset-primary sm:text-sm">
+                                                    <Combobox.Input
+                                                        className="w-full border-none py-2 pl-3 pr-10 text-sm leading-5 bg-transparent focus:ring-0"
+                                                        onChange={(event) => {
+                                                            setQuery(event.target.value);
+                                                        }}
+                                                        value={query}
+                                                        placeholder="Type to search setups..."
+                                                    />
+                                                    <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
+                                                        <ChevronUpDownIcon
+                                                            className="h-5 w-5 text-gray-400"
+                                                            aria-hidden="true"
                                                         />
-                                                        <span className="label-text text-base">{setup}</span>
-                                                    </label>
-                                                </li>
-                                            ))}
-                                        </ul>
+                                                    </Combobox.Button>
+                                                </div>
+                                                <Combobox.Options className="absolute mt-1 max-h-60 w-full overflow-auto rounded-md bg-base-100 py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm z-50">
+                                                    {filteredSetups.map((setup) => (
+                                                        <Combobox.Option
+                                                            key={setup}
+                                                            value={setup}
+                                                            className={({ active }) =>
+                                                                `relative cursor-default select-none py-2 pl-10 pr-4 ${
+                                                                    active ? 'bg-primary/10 text-base-content' : 'text-base-content'
+                                                                }`
+                                                            }
+                                                            onClick={() => {
+                                                                setQuery('');
+                                                                setOpen(false);
+                                                            }}
+                                                        >
+                                                            {({ selected, active }) => (
+                                                                <>
+                                                                    <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
+                                                                        {setup}
+                                                                    </span>
+                                                                    {selected ? (
+                                                                        <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${active ? 'text-primary' : 'text-primary'}`}>
+                                                                            <CheckIcon className="h-5 w-5" aria-hidden="true" />
+                                                                        </span>
+                                                                    ) : null}
+                                                                </>
+                                                            )}
+                                                        </Combobox.Option>
+                                                    ))}
+                                                </Combobox.Options>
+                                            </div>
+                                        )}
+                                    </Combobox>
+                                    {/* Selected Setup Badges */}
+                                    <div className="flex flex-wrap gap-2 mt-2">
+                                        {inputs.setups.map((setup) => (
+                                            <div key={setup} className="badge badge-primary gap-1">
+                                                {setup}
+                                                <button
+                                                    onClick={() => {
+                                                        const newSetups = inputs.setups.filter(s => s !== setup);
+                                                        handleInputChange('setups', newSetups);
+                                                    }}
+                                                    className="btn btn-xs btn-ghost btn-circle"
+                                                >
+                                                    ✕
+                                                </button>
+                                            </div>
+                                        ))}
                                     </div>
                                 </div>
                             </div>
