@@ -15,6 +15,9 @@ function Logout(): JSX.Element {
         return;
       }
       
+      // Clear all caches
+      localStorage.removeItem('portfolioMetricsCache');
+      
       // Redirect to login page after logout
       navigate('/login');
     } catch (error) {

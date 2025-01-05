@@ -388,8 +388,8 @@ export class MetricsService {
         const currentRiskAmount = this.calculateCurrentRiskAmount(trade, currentPrice);
         const initialPositionRisk = ((trade.initial_risk_amount!) / currentCapital) * 100;
 
-        // console.log('------------------------ Current Cap:', currentCapital);
-        // console.log('------------------------ Initial Position Risk:', initialPositionRisk);
+        console.log("🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀");
+        console.log("Final OER:", currentRiskAmount);
 
         const current_var = (currentRiskAmount / currentCapital) * 100;
         // Risk reward ratio using current risk amount
@@ -641,7 +641,8 @@ export class MetricsService {
             return this.metricsCache.data;
         }
 
-        const { data, error } = await supabase
+        // First get the latest metrics row which will have exposure metrics
+        const { data: latestMetrics, error: latestError } = await supabase
             .from('trading_metrics')
             .select('*')
             .eq('user_id', userId)
@@ -649,19 +650,82 @@ export class MetricsService {
             .limit(1)
             .single();
 
-        if (error) {
-            console.error('Error fetching metrics:', error);
+        console.log("🔍 Latest metrics query result:", { latestMetrics, latestError });
+
+        if (latestError) {
+            console.error('Error fetching latest metrics:', latestError);
             return null;
         }
 
+        // Then get the latest row that has performance metrics
+        const { data: latestPerformanceMetrics, error: perfError } = await supabase
+            .from('trading_metrics')
+            .select('*')
+            .eq('user_id', userId)
+            .not('win_rate', 'is', null)  // Only get rows where win_rate is not null
+            .not('avg_win', 'is', null)   // Additional check for robustness
+            .order('date', { ascending: false })
+            .limit(1)
+            .maybeSingle();  // Use maybeSingle instead of single to prevent error if no rows found
+
+        console.log("🔍 Performance metrics query result:", { 
+            latestPerformanceMetrics, 
+            perfError,
+            hasPerformanceMetrics: !!latestPerformanceMetrics
+        });
+
+        // If no performance metrics found, just return latest metrics
+        if (!latestPerformanceMetrics) {
+            console.log("⚠️ No historical performance metrics found, returning only latest metrics");
+            this.metricsCache = {
+                data: latestMetrics,
+                timestamp: Date.now()
+            };
+            return latestMetrics;
+        }
+
+        // Merge the metrics
+        const mergedMetrics = {
+            // Take all fields from latest performance metrics
+            ...latestPerformanceMetrics,
+            // Only override exposure metrics and date from latest
+            date: latestMetrics.date,
+            // Exposure metrics
+            ner: latestMetrics.ner,
+            nep: latestMetrics.nep,
+            oer: latestMetrics.oer,
+            oep: latestMetrics.oep,
+            delta_ne: latestMetrics.delta_ne,
+            delta_oe: latestMetrics.delta_oe,
+            // Keep the latest updated_at
+            updated_at: latestMetrics.updated_at
+        };
+
+        console.log("🟢 Merged portfolio metrics:", {
+            latestDate: latestMetrics?.date,
+            perfDate: latestPerformanceMetrics?.date,
+            exposureMetrics: {
+                ner: mergedMetrics?.ner,
+                nep: mergedMetrics?.nep,
+                oer: mergedMetrics?.oer,
+                oep: mergedMetrics?.oep,
+            },
+            performanceMetrics: {
+                win_rate: mergedMetrics?.win_rate,
+                avg_win: mergedMetrics?.avg_win,
+                avg_loss: mergedMetrics?.avg_loss,
+                total_trades: mergedMetrics?.total_trades,
+                profitable_trades_count: mergedMetrics?.profitable_trades_count
+            }
+        });
+
         // Update cache
         this.metricsCache = {
-            data,
+            data: mergedMetrics,
             timestamp: Date.now()
         };
-        console.log('🔵 Fetched fresh metrics data');
 
-        return data;
+        return mergedMetrics;
     }
 
     public async calculateExposureMetrics(

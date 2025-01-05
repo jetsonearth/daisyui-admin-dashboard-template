@@ -161,7 +161,7 @@ export const capitalService = {
     // },
 
     // Efficiently get base capital
-    async getCurrentCapital(): Promise<number> {
+    async getCurrentCapital(): Promise<{data: {capital_amount: number}[]}> {
         try {
             const { data: { user } } = await supabase.auth.getUser();
             
@@ -171,12 +171,19 @@ export const capitalService = {
                 .eq('user_id', user!.id)
                 .order('date', { ascending: false })
                 .limit(1);
+            
+            // If no capital changes found, return starting capital
+            if (!latestRecord || latestRecord.length === 0) {
+                console.log('No capital changes found, using starting capital');
+                const startingCapital = await this.getStartingCapital();
+                return { data: [{ capital_amount: startingCapital }] };
+            }
 
-            return latestRecord?.[0]?.capital_amount 
-                ?? await this.getStartingCapital();
+            return { data: latestRecord };
         } catch (error) {
             console.error('Error getting base capital:', error);
-            return await this.getStartingCapital();
+            const startingCapital = await this.getStartingCapital();
+            return { data: [{ capital_amount: startingCapital }] };
         }
     },
 

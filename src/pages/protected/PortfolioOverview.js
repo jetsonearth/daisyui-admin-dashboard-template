@@ -446,9 +446,9 @@ function PortfolioOverview() {
         }
     }, [cachedUser])
 
-    useEffect(() => {
-        fetchTrades()
-    }, [fetchTrades])
+    // useEffect(() => {
+    //     fetchTrades()
+    // }, [fetchTrades])
 
     const safeToFixed = (number, decimals = 2) => {
         if (number === undefined || number === null) return '0.00';
@@ -474,6 +474,7 @@ function PortfolioOverview() {
         );
     };
 
+    // this is for setting trades in calendar view
     useEffect(() => {
         const fetchAllTrades = async () => {
             try {
@@ -505,15 +506,33 @@ function PortfolioOverview() {
                 setLoading(true);
                 setMetricsLoading(true);
 
-                // Check cache first
-                console.log('🟡 Checking cache in fetch initial data 🟡...');
+                // First get the user
+                const { data: { user }, error: userError } = await supabase.auth.getUser();
+                if (userError || !user) {
+                    console.error('Authentication error:', userError);
+                    return;
+                }
+                setCachedUser(user);
+
+                // Now check cache with valid user ID
+                console.log('🟡 Checking cache in fetch initial data...');
                 const cachedData = localStorage.getItem('portfolioMetricsCache');
                 if (cachedData) {
-                    const { timestamp, data } = JSON.parse(cachedData);
+                    const { timestamp, data, userId } = JSON.parse(cachedData);
                     const cacheAge = Date.now() - timestamp;
                     const CACHE_DURATION = 10 * 60 * 1000; // 10 minutes
 
-                    if (cacheAge < CACHE_DURATION) {
+                    console.log('📊 Cache details:', {
+                        cacheAge: `${Math.round(cacheAge / 1000)} seconds`,
+                        isValid: cacheAge < CACHE_DURATION && userId === user.id,
+                        timestamp: new Date(timestamp).toLocaleString(),
+                        currentCapital: data.currentCapital,
+                        metricsNull: Object.values(data.metrics || {}).every(v => v === null),
+                        userId,
+                        currentUserId: user.id
+                    });
+
+                    if (cacheAge < CACHE_DURATION && userId === user.id) {
                         console.log('🟢 Using cached portfolio metrics');
                         setCurrentCapital(data.currentCapital);
                         setActiveTrades(data.activeTrades || []);
@@ -521,20 +540,16 @@ function PortfolioOverview() {
                         setLastUpdate(data.lastUpdate);
                         setLoading(false);
                         setMetricsLoading(false);
+                        console.log("Cache Data from fetchInitialData function call", data);
                         return;
                     }
+                } else {
+                    console.log('❌ No cache found or invalid cache, will fetch fresh data');
                 }
 
-                // Fetch user authentication once
-                const { data: { user }, error: userError } = await supabase.auth.getUser();
-
-                if (userError || !user) {
-                    console.error('Authentication error:', userError);
-                    return;
-                }
+                console.log("🔄 Fetching fresh data...");
 
                 // Parallel fetch of all initial data
-                console.log('----------- Fetching initial data... -----------');
                 const [
                     { data: capitalData },
                     { data: openTrades },
@@ -727,7 +742,8 @@ function PortfolioOverview() {
                                     }
                                 }
                             },
-                            lastUpdate: new Date().toISOString()
+                            lastUpdate: new Date().toISOString(),
+                            userId: user.id
                         }
                     };
 
@@ -837,8 +853,7 @@ function PortfolioOverview() {
 
             // Get quotes for open trades
             const quotes = await marketDataService.getBatchQuotes(openTrades.map(trade => trade.ticker));
-            
-            // Update trades with metrics
+
             const tradesWithMetrics = await metricsService.updateTradesWithDetailedMetrics(quotes, openTrades);
 
             // Update capital with unrealized PnL
@@ -957,7 +972,8 @@ function PortfolioOverview() {
                     totalUnrealizedPnL: activeTrades.reduce((sum, trade) => sum + (trade.unrealized_pnl || 0), 0),
                     totalRealizedPnL: activeTrades.reduce((sum, trade) => sum + (trade.realized_pnl || 0), 0)
                 },
-                timestamp: new Date().getTime()
+                timestamp: new Date().getTime(),
+                userId: user.id
             };
 
             console.log('Caching expanded market data:', marketData);
