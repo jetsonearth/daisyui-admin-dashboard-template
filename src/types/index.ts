@@ -155,11 +155,17 @@ export interface Trade {
     action_shares?: number[];
 
     // Documenting notes and analysis
-    notes?: string[];
-    tags?: string[];
-    mistakes?: string[];
+    entry_notes?: string[];
+    mistake_notes?: string[];
+    management_notes?: string[];
+    strength_notes?: string[];
+    context_notes?: string[];
     holding_period?: number;
-    percent_from_entry?: number;
+    applied_entry_tags?: string[];
+    applied_market_context_tags?: string[];
+    applied_management_tags?: string[];
+    applied_mistake_tags?: string[];
+    applied_strength_tags?: string[];
 }
 
 export interface WatchlistTrade {

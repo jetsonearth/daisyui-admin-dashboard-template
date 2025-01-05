@@ -230,28 +230,19 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
             color: '#60a5fa',
             lineWidth: 1,
             title: 'EMA 8',
-            priceScaleId: 'right',
-            crosshairMarkerVisible: false,
-            lastValueVisible: false,
-            priceLineVisible: false,
+            priceScaleId: 'right'
         });
         const ema21Series = chart.addLineSeries({ 
             color: '#34d399',
             lineWidth: 1,
             title: 'EMA 21',
-            priceScaleId: 'right',
-            crosshairMarkerVisible: false,
-            lastValueVisible: false,
-            priceLineVisible: false,
+            priceScaleId: 'right'
         });
         const ema50Series = chart.addLineSeries({ 
             color: '#f472b6',
             lineWidth: 1,
             title: 'EMA 50',
-            priceScaleId: 'right',
-            crosshairMarkerVisible: false,
-            lastValueVisible: false,
-            priceLineVisible: false,
+            priceScaleId: 'right'
         });
 
         // Calculate EMAs
@@ -287,7 +278,7 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
             position: action.type === 'BUY' ? 'belowBar' : 'aboveBar',
             color: action.type === 'BUY' ? '#34d399' : '#f87171',
             shape: action.type === 'BUY' ? 'arrowUp' : 'arrowDown',
-            text: `${action.type} ${action.shares} shares`,
+            text: action.type === 'BUY' ? 'ENTRY' : 'EXIT',
             size: 2
         }));
         candlestickSeries.setMarkers(markers);

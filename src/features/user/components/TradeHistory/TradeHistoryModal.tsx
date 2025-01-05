@@ -25,6 +25,7 @@ import {
 import MetricsCalculationProgress from '../../../../components/TradeMetrics/MetricsCalculationProgress';
 import { ArrowPathIcon } from '@heroicons/react/24/outline';
 import { Line } from 'react-chartjs-2';
+import { AnimatedEfficiency } from './AnimatedEfficiency';
 import {
     Chart as ChartJS,
     CategoryScale,
@@ -38,6 +39,8 @@ import {
 import annotationPlugin from 'chartjs-plugin-annotation';
 import { Transition } from '@headlessui/react';
 import DateTimePicker from '../../../../components/DateTimePicker'; // Import the new DateTimePicker component
+import { Disclosure } from '@headlessui/react';
+import { ChevronUpIcon } from '@heroicons/react/20/solid';
 
 ChartJS.register(
     CategoryScale,
@@ -138,6 +141,13 @@ interface TradeDetails {
     setups: string[];
 }
 
+// Selected tags state with proper typing
+interface Tag {
+    id: string;
+    value: string;
+    category: string;
+}
+
 // Initial States
 const initialMetricsState: MetricsState = {
     mae: { price: 0, r: 0, dollars: 0, ticks: 0 },
@@ -223,38 +233,6 @@ const convertActionsToChartFormat = (actions: Action[]) => {
     }));
 };
 
-const AnimatedEfficiency: React.FC<{ value: number; label: string; icon?: React.ReactNode }> = ({ value, label, icon }) => {
-    const count = useMotionValue(0);
-    const rounded = useTransform(count, latest => (latest * 100).toFixed(2));
-
-    useEffect(() => {
-        const animation = animate(count, value, {
-            duration: 1,
-            ease: "easeOut",
-            onComplete: () => {
-                count.set(value);
-            }
-        });
-
-        return animation.stop;
-    }, [value]);
-
-    const isPositive = value >= 0;
-    const textColorClass = isPositive ? 'text-green-400' : 'text-red-400';
-
-    return (
-        <div className="bg-gray-800 p-6 rounded-xl shadow-lg">
-            <div className="flex items-center gap-3 mb-3">
-                {icon}
-                <div className="text-sm text-gray-400">{label}</div>
-            </div>
-            <div className={`text-3xl font-bold ${textColorClass}`}>
-                <motion.span>{rounded}</motion.span>%
-            </div>
-        </div>
-    );
-};
-
 // Component Implementation
 const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, onTradeAdded, onSave, existingTrade }) => {
     // Core state
@@ -267,17 +245,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     const actualExitPrice = existingTrade?.action_prices?.[existingTrade.action_prices.length - 1] || 0;
     const stopLossPrice = existingTrade?.stop_loss_price || 0;
     const totalShares = existingTrade?.total_shares || 0;
-
-    // console.log('Initializing metrics with existing trade:', {
-    //     existingTrade,
-    //     mae: existingTrade?.mae_price,
-    //     mfe: existingTrade?.mfe_price,
-    //     efficiency: {
-    //         entry: existingTrade?.entry_efficiency,
-    //         exit: existingTrade?.exit_efficiency,
-    //         total: existingTrade?.total_efficiency
-    //     }
-    // });
 
     // Calculate risk per share based on entry and stop loss only
     const riskPerShare = actualEntryPrice && stopLossPrice ?
@@ -356,6 +323,229 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         onPricesSubmit?: (minPrice: number, maxPrice: number) => void;
     }>({});
 
+    // State for tags from user_settings
+    const [entryTags, setEntryTags] = useState<string[]>([
+        // Technical Patterns
+        'Inside Bar', 'Upside Reversal', 'Three Weeks Tight', 'High Tight Flag',
+        // Volume Signals
+        'HVE', 'Above Average Volume', 'Volume Climax',
+        // Price Action
+        'Strong RS', 'Breaking Out', 'Tight Price Action', 'Low Volume Pullback',
+        // Moving Averages
+        'Above EMA8', 'Above EMA21', 'EMA8 Cross EMA21',
+        // Market Structure
+        'Higher Lows', 'Higher Highs', 'Base Breakout'
+    ]);
+
+    const [marketContextTags, setMarketContextTags] = useState<string[]>([
+        // QQQ Conditions
+        'QQQ > EMA8', 'QQQ > EMA21', 'QQQ EMA8 > EMA21',
+        // SPY Conditions
+        'SPY > EMA8', 'SPY > EMA21', 'SPY EMA8 > EMA21',
+        // Market Health
+        'IBD Market Uptrend', 'Distribution Day', 'Follow-through Day',
+        // Sector Rotation
+        'Sector Leading', 'Sector Lagging', 'Growth Strong',
+        // Volume Analysis
+        'Market High Volume', 'Market Low Volume', 'Rotation Day'
+    ]);
+
+    const [managementTags, setManagementTags] = useState<string[]>([
+        // Entry Management
+        'Starter Position', 'Full Position', 'Scaled In Lower',
+        // Profit Taking
+        'Trimmed 2R', 'Trimmed 3R', 'Trimmed 5R', 'Partial at Target',
+        // Stop Management
+        'Moved Stop to Entry', 'Trailed with EMA8', 'Trailed with EMA21',
+        // Exit Execution
+        'Stopped Out', 'Mental Stop Hit', 'Technical Exit',
+        // Position Adjustments
+        'Added on Strength', 'Added on Pullback', 'Reduced Size'
+    ]);
+
+    const [mistakeTags, setMistakeTags] = useState<string[]>([
+        // Entry Mistakes
+        'Late Entry', 'Chased Entry', 'Poor Location', 'No Setup',
+        // Technical Mistakes
+        'Ignored Stop', 'Moved Stop Wrong', 'Position Too Large',
+        // Emotional Mistakes
+        'FOMO', 'Revenge Trade', 'Overconfident', 'Rushed Entry',
+        // Analysis Mistakes
+        'Missed Market Context', 'Ignored Weakness', 'Poor Planning'
+    ]);
+
+    // New category for what went well
+    const [strengthTags, setStrengthTags] = useState<string[]>([
+        // Entry Execution
+        'Perfect Entry', 'Great Location', 'Patient Entry',
+        // Management
+        'Perfect Stop', 'Great Scale In', 'Excellent Sizing',
+        // Emotional Control
+        'Stayed Calm', 'Followed Plan', 'Good Patience',
+        // Analysis
+        'Read Price Action', 'Caught Movement', 'Timed Market Well'
+    ]);
+
+    const [newEntryTag, setNewEntryTag] = useState('');
+    const [newMarketTag, setNewMarketTag] = useState('');
+    const [newManagementTag, setNewManagementTag] = useState('');
+    const [newMistakeTag, setNewMistakeTag] = useState('');
+    const [newStrengthTag, setNewStrengthTag] = useState('');
+
+    // Notes states
+    const [entryNotes, setEntryNotes] = useState(existingTrade?.entry_notes || '');
+    const [managementNotes, setManagementNotes] = useState(existingTrade?.management_notes || '');
+    const [contextNotes, setContextNotes] = useState(existingTrade?.context_notes || '');
+    const [mistakeNotes, setMistakeNotes] = useState(existingTrade?.mistake_notes || '');
+    const [strengthNotes, setStrengthNotes] = useState(existingTrade?.strength_notes || '');
+
+    // Selected tags state
+    const [selectedEntryTags, setSelectedEntryTags] = useState<string[]>([]);
+    const [selectedMarketTags, setSelectedMarketTags] = useState<string[]>([]);
+    const [selectedManagementTags, setSelectedManagementTags] = useState<string[]>([]);
+    const [selectedMistakeTags, setSelectedMistakeTags] = useState<string[]>([]);
+    const [selectedStrengthTags, setSelectedStrengthTags] = useState<string[]>([]);
+
+    // Helper functions for tag management
+    const removeTag = (tag: string, category: 'entry' | 'market' | 'management' | 'mistake' | 'strength') => {
+        switch (category) {
+            case 'entry':
+                setSelectedEntryTags(prev => prev.filter(t => t !== tag));
+                break;
+            case 'market':
+                setSelectedMarketTags(prev => prev.filter(t => t !== tag));
+                break;
+            case 'management':
+                setSelectedManagementTags(prev => prev.filter(t => t !== tag));
+                break;
+            case 'mistake':
+                setSelectedMistakeTags(prev => prev.filter(t => t !== tag));
+                break;
+            case 'strength':
+                setSelectedStrengthTags(prev => prev.filter(t => t !== tag));
+                break;
+        }
+    };
+
+    const toggleTag = (tag: string, category: 'entry' | 'market' | 'management' | 'mistake' | 'strength') => {
+        switch (category) {
+            case 'entry':
+                setSelectedEntryTags(prev =>
+                    prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
+                );
+                break;
+            case 'market':
+                setSelectedMarketTags(prev =>
+                    prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
+                );
+                break;
+            case 'management':
+                setSelectedManagementTags(prev =>
+                    prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
+                );
+                break;
+            case 'mistake':
+                setSelectedMistakeTags(prev =>
+                    prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
+                );
+                break;
+            case 'strength':
+                setSelectedStrengthTags(prev =>
+                    prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
+                );
+                break;
+        }
+    };
+
+    // Optional: Helper to check if a tag is selected
+    const isTagSelected = (tag: string, category: 'entry' | 'market' | 'management' | 'mistake' | 'strength'): boolean => {
+        switch (category) {
+            case 'entry':
+                return selectedEntryTags.includes(tag);
+            case 'market':
+                return selectedMarketTags.includes(tag);
+            case 'management':
+                return selectedManagementTags.includes(tag);
+            case 'mistake':
+                return selectedMistakeTags.includes(tag);
+            case 'strength':
+                return selectedStrengthTags.includes(tag);
+            default:
+                return false;
+        }
+    };
+
+    // Optional: Helper to get selected tags for a category
+    const getSelectedTags = (category: 'entry' | 'market' | 'management' | 'mistake' | 'strength'): string[] => {
+        switch (category) {
+            case 'entry':
+                return selectedEntryTags;
+            case 'market':
+                return selectedMarketTags;
+            case 'management':
+                return selectedManagementTags;
+            case 'mistake':
+                return selectedMistakeTags;
+            case 'strength':
+                return selectedStrengthTags;
+            default:
+                return [];
+        }
+    };
+
+    // Function to add new custom tag
+    const addCustomTag = async (tag: string, category: 'entry' | 'market' | 'management' | 'mistake' | 'strength') => {
+        try {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) return;
+
+            // Get current settings
+            const { data: currentSettings, error: fetchError } = await supabase
+                .from('user_settings')
+                .select('*')
+                .eq('user_id', user.id)
+                .single();
+
+            if (fetchError) throw fetchError;
+
+            // Prepare update based on category
+            const columnName = `${category}_tags`;
+            const updatedTags = [...(currentSettings[columnName] || []), tag];
+
+            // Update user_settings
+            const { error: updateError } = await supabase
+                .from('user_settings')
+                .update({ [columnName]: updatedTags })
+                .eq('user_id', user.id);
+
+            if (updateError) throw updateError;
+
+            // Update local state
+            switch (category) {
+                case 'entry':
+                    setEntryTags(prev => [...prev, tag]);
+                    break;
+                case 'market':
+                    setMarketContextTags(prev => [...prev, tag]);
+                    break;
+                case 'management':
+                    setManagementTags(prev => [...prev, tag]);
+                    break;
+                case 'mistake':
+                    setMistakeTags(prev => [...prev, tag]);
+                    break;
+                case 'strength':
+                    setStrengthTags(prev => [...prev, tag]);
+                    break;
+            }
+
+            toast.success('New tag added successfully');
+        } catch (error) {
+            console.error('Error adding custom tag:', error);
+            toast.error('Failed to add new tag');
+        }
+    };
+
     useEffect(() => {
         if (existingTrade) {
             console.log('Setting metrics from existing trade:', existingTrade);
@@ -414,6 +604,48 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                     r: Math.abs((existingTrade.mfe_r || 0)) + Math.abs((existingTrade.mae_r || 0))
                 }
             });
+        }
+    }, [existingTrade]);
+
+    // Load user's custom tags from user_settings
+    useEffect(() => {
+        const loadUserTags = async () => {
+            try {
+                const { data: { user } } = await supabase.auth.getUser();
+                if (!user) return;
+
+                const { data: userSettings, error } = await supabase
+                    .from('user_settings')
+                    .select('entry_tags, market_context_tags, management_tags, mistake_tags')
+                    .eq('user_id', user.id)
+                    .single();
+
+                if (error) throw error;
+
+                if (userSettings) {
+                    setEntryTags(prev => [...new Set([...prev, ...(userSettings.entry_tags || [])])]);
+                    setMarketContextTags(prev => [...new Set([...prev, ...(userSettings.market_context_tags || [])])]);
+                    setManagementTags(prev => [...new Set([...prev, ...(userSettings.management_tags || [])])]);
+                    setMistakeTags(prev => [...new Set([...prev, ...(userSettings.mistake_tags || [])])]);
+                    setStrengthTags(prev => [...new Set([...prev, ...(userSettings.strength_tags || [])])]);
+                }
+            } catch (error) {
+                console.error('Error loading user tags:', error);
+                toast.error('Failed to load custom tags');
+            }
+        };
+
+        loadUserTags();
+    }, []);
+
+    // Load existing trade tags if editing
+    useEffect(() => {
+        if (existingTrade) {
+            setSelectedEntryTags(existingTrade.applied_entry_tags || []);
+            setSelectedMarketTags(existingTrade.applied_market_context_tags || []);
+            setSelectedManagementTags(existingTrade.applied_management_tags || []);
+            setSelectedMistakeTags(existingTrade.applied_mistake_tags || []);
+            setStrengthTags(existingTrade.applied_strength_tags || []);
         }
     }, [existingTrade]);
 
@@ -1034,11 +1266,11 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         let avgCost = 0; // Renamed from entryPrice to avgCost
         let trimmedPercentage = 0;
         let exitPrice = null;
-    
+
         for (const action of actions) {
             const shares = parseFloat(action.shares);
             const price = parseFloat(action.price);
-    
+
             if (action.type === 'BUY') {
                 totalShares += shares;
                 remainingShares += shares;
@@ -1057,7 +1289,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 }
             }
         }
-    
+
         return {
             totalShares,
             remainingShares,
@@ -1068,6 +1300,22 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             trimmedPercentage
         };
     };
+
+    // New state for structured analysis fields
+    // const [setupNotes, setSetupNotes] = useState('');
+    // const [managementNotes, setManagementNotes] = useState('');
+    // const [contextNotes, setContextNotes] = useState('');
+    // const [mistakeTags, setMistakeTags] = useState(['Overtrading', 'Poor risk management', 'Insufficient research']);
+    // const [selectedMistakeTags, setSelectedMistakeTags] = useState<string[]>([]);
+    // const emotions = ['Happy', 'Sad', 'Neutral', 'Angry', 'Fearful'];
+
+    // const toggleMistakeTag = (tag: string) => {
+    //     if (selectedMistakeTags.includes(tag)) {
+    //         setSelectedMistakeTags(selectedMistakeTags.filter(t => t !== tag));
+    //     } else {
+    //         setSelectedMistakeTags([...selectedMistakeTags, tag]);
+    //     }
+    // };
 
     return (
         <AnimatePresence>
@@ -1088,7 +1336,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                             {/* Modal Header */}
                             <div className="bg-base-100 border-b border-base-200 px-6 py-4">
                                 <div className="flex justify-between items-center">
-                                    <h2 className="text-xl font-bold text-base-content">Trade History</h2>
+                                    <h2 className="text-xl font-bold text-base-content">Trade Manager</h2>
                                     <button onClick={onClose} className="btn btn-ghost btn-sm">
                                         <XMarkIcon className="h-5 w-5" />
                                     </button>
@@ -1172,10 +1420,10 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                     <div>
                                                         <label className="label">Direction</label>
                                                         <button
-                                                            className={`btn w-full ${tradeDetails.direction === DIRECTIONS.LONG ? 'btn-info' : 'btn-error'}`}
+                                                            className={`btn w-full ${tradeDetails.direction === 'LONG' ? 'btn-info' : 'btn-error'}`}
                                                             onClick={() => setTradeDetails(prev => ({
                                                                 ...prev,
-                                                                direction: prev.direction === DIRECTIONS.LONG ? DIRECTIONS.SHORT : DIRECTIONS.LONG
+                                                                direction: prev.direction === 'LONG' ? 'SHORT' : 'LONG'
                                                             }))}
                                                         >
                                                             {tradeDetails.direction}
@@ -1183,41 +1431,27 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                     </div>
                                                 </div>
 
-                                                <div className="grid grid-cols-2 gap-4">
-                                                    <div>
-                                                        <label className="label">Strategy</label>
-                                                        <Combobox
-                                                            value={tradeDetails.strategy}
-                                                            onChange={(value) => setTradeDetails(prev => ({ ...prev, strategy: value }))}
-                                                        >
-                                                            <div className="relative">
-                                                                <div className="relative w-full cursor-default overflow-hidden rounded-lg bg-base-200/50 backdrop-blur-sm transition-all duration-200 hover:bg-base-200">
-                                                                    <div className="flex items-center">
-                                                                        <Combobox.Input
-                                                                            className="w-full border-none py-3 pl-4 pr-10 text-sm bg-transparent focus:ring-0 font-medium"
-                                                                            onChange={(event) => setStrategyQuery(event.target.value)}
-                                                                            displayValue={(strategy: string) => strategy}
-                                                                            placeholder="Select strategy..."
-                                                                        />
-                                                                        <div className="absolute inset-y-0 right-0 flex items-center gap-2 pr-3">
-                                                                            {tradeDetails.strategy && (
-                                                                                <button
-                                                                                    onClick={(e) => {
-                                                                                        e.preventDefault();
-                                                                                        e.stopPropagation();
-                                                                                        setTradeDetails(prev => ({ ...prev, strategy: '' }));
-                                                                                    }}
-                                                                                    className="p-1 hover:bg-base-300 rounded-md transition-colors"
-                                                                                >
-                                                                                    <XMarkIcon className="h-4 w-4 text-base-content/70" />
-                                                                                </button>
-                                                                            )}
-                                                                            <ChevronUpDownIcon
-                                                                                className="h-5 w-5 text-base-content/50"
-                                                                                aria-hidden="true"
-                                                                            />
-                                                                        </div>
-                                                                    </div>
+                                                {/* Trade Actions Table */}
+                                                <div className="mt-6">
+
+                                                    {/* Strategy and Setups Selection */}
+                                                    <div className="grid grid-cols-2 gap-4 mb-4">
+                                                        <div>
+                                                            <label className="text-sm text-base-content/70 mb-2 block">Strategy</label>
+                                                            <Combobox
+                                                                as="div"
+                                                                value={tradeDetails.strategy}
+                                                                onChange={(value) => setTradeDetails(prev => ({ ...prev, strategy: value }))}
+                                                            >
+                                                                <div className="relative">
+                                                                    <Combobox.Input
+                                                                        className="w-full rounded-lg border border-base-content/10 bg-base-200/50 py-2 pl-3 pr-10 text-sm leading-5 focus:border-primary/30 focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                                                                        onChange={(event) => setStrategyQuery(event.target.value)}
+                                                                        displayValue={(strategy: string) => strategy}
+                                                                    />
+                                                                    <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
+                                                                        <ChevronUpDownIcon className="h-5 w-5 text-base-content/40" aria-hidden="true" />
+                                                                    </Combobox.Button>
                                                                 </div>
                                                                 <Transition
                                                                     as={Fragment}
@@ -1226,21 +1460,20 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                     leaveTo="opacity-0"
                                                                     afterLeave={() => setStrategyQuery('')}
                                                                 >
-                                                                    <Combobox.Options className="absolute mt-1 max-h-60 w-full overflow-auto rounded-lg bg-base-200/50 backdrop-blur-sm py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm z-50">
+                                                                    <Combobox.Options className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-base-200 py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none text-sm">
                                                                         {filteredStrategies.length === 0 && strategyQuery !== '' ? (
-                                                                            <div className="relative cursor-default select-none px-4 py-2 text-base-content/70">
+                                                                            <div className="relative cursor-default select-none py-2 px-4 text-base-content/70">
                                                                                 Nothing found.
                                                                             </div>
                                                                         ) : (
                                                                             filteredStrategies.map((strategy) => (
                                                                                 <Combobox.Option
                                                                                     key={strategy}
-                                                                                    value={strategy}
                                                                                     className={({ active }) =>
-                                                                                        `relative cursor-default select-none py-2 pl-10 pr-4 ${
-                                                                                            active ? 'bg-primary text-primary-content' : 'text-base-content'
+                                                                                        `relative cursor-pointer select-none py-2 pl-10 pr-4 ${active ? 'bg-primary/20 text-base-content' : 'text-base-content/70'
                                                                                         }`
                                                                                     }
+                                                                                    value={strategy}
                                                                                 >
                                                                                     {({ selected, active }) => (
                                                                                         <>
@@ -1249,9 +1482,9 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                                             </span>
                                                                                             {selected ? (
                                                                                                 <span
-                                                                                                    className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
-                                                                                                        active ? 'text-primary-content' : 'text-primary'
-                                                                                                    }`}
+                                                                                                    className={`absolute inset-y-0 left-0 flex items-center pl-3 ${active ? 'text-base-content' : 'text-primary'
+                                                                                                        }`
+                                                                                                    }
                                                                                                 >
                                                                                                     <CheckIcon className="h-5 w-5" aria-hidden="true" />
                                                                                                 </span>
@@ -1263,39 +1496,25 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                         )}
                                                                     </Combobox.Options>
                                                                 </Transition>
-                                                            </div>
-                                                        </Combobox>
-                                                    </div>
-                                                    <div>
-                                                        <label className="label">Setups</label>
-                                                        <Combobox
-                                                            value=""
-                                                            onChange={(value) => {
-                                                                if (!tradeDetails.setups.includes(value)) {
-                                                                    setTradeDetails(prev => ({
-                                                                        ...prev,
-                                                                        setups: [...prev.setups, value]
-                                                                    }));
-                                                                }
-                                                                setSetupsQuery('');
-                                                            }}
-                                                        >
-                                                            <div className="relative">
-                                                                <div className="relative w-full cursor-default overflow-hidden rounded-lg bg-base-200/50 backdrop-blur-sm transition-all duration-200 hover:bg-base-200">
-                                                                    <div className="flex items-center">
-                                                                        <Combobox.Input
-                                                                            className="w-full border-none py-3 pl-4 pr-10 text-sm bg-transparent focus:ring-0 font-medium"
-                                                                            onChange={(event) => setSetupsQuery(event.target.value)}
-                                                                            displayValue={() => setupsQuery}
-                                                                            placeholder="Search setups..."
-                                                                        />
-                                                                        <div className="absolute inset-y-0 right-0 flex items-center pr-3">
-                                                                            <ChevronUpDownIcon
-                                                                                className="h-5 w-5 text-base-content/50"
-                                                                                aria-hidden="true"
-                                                                            />
-                                                                        </div>
-                                                                    </div>
+                                                            </Combobox>
+                                                        </div>
+                                                        <div>
+                                                            <label className="text-sm text-base-content/70 mb-2 block">Setups</label>
+                                                            <Combobox
+                                                                as="div"
+                                                                value={tradeDetails.setups}
+                                                                onChange={(value) => setTradeDetails(prev => ({ ...prev, setups: value }))}
+                                                                multiple
+                                                            >
+                                                                <div className="relative">
+                                                                    <Combobox.Input
+                                                                        className="w-full rounded-lg border border-base-content/10 bg-base-200/50 py-2 pl-3 pr-10 text-sm leading-5 focus:border-primary/30 focus:ring-2 focus:ring-primary/20 focus:outline-none"
+                                                                        onChange={(event) => setSetupsQuery(event.target.value)}
+                                                                        displayValue={(setups: string[]) => setups?.join(', ')}
+                                                                    />
+                                                                    <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
+                                                                        <ChevronUpDownIcon className="h-5 w-5 text-base-content/40" aria-hidden="true" />
+                                                                    </Combobox.Button>
                                                                 </div>
                                                                 <Transition
                                                                     as={Fragment}
@@ -1304,18 +1523,20 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                     leaveTo="opacity-0"
                                                                     afterLeave={() => setSetupsQuery('')}
                                                                 >
-                                                                    <Combobox.Options className="absolute mt-1 max-h-60 w-full overflow-auto rounded-lg bg-base-200/50 backdrop-blur-sm py-1 text-base shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none sm:text-sm z-50">
-                                                                        {filteredSetups
-                                                                            .filter(setup => !tradeDetails.setups.includes(setup))
-                                                                            .map((setup) => (
+                                                                    <Combobox.Options className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-base-200 py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none text-sm">
+                                                                        {filteredSetups.length === 0 && setupsQuery !== '' ? (
+                                                                            <div className="relative cursor-default select-none py-2 px-4 text-base-content/70">
+                                                                                Nothing found.
+                                                                            </div>
+                                                                        ) : (
+                                                                            filteredSetups.map((setup) => (
                                                                                 <Combobox.Option
                                                                                     key={setup}
-                                                                                    value={setup}
                                                                                     className={({ active }) =>
-                                                                                        `relative cursor-default select-none py-2 pl-10 pr-4 ${
-                                                                                            active ? 'bg-primary text-primary-content' : 'text-base-content'
+                                                                                        `relative cursor-pointer select-none py-2 pl-10 pr-4 ${active ? 'bg-primary/20 text-base-content' : 'text-base-content/70'
                                                                                         }`
                                                                                     }
+                                                                                    value={setup}
                                                                                 >
                                                                                     {({ selected, active }) => (
                                                                                         <>
@@ -1324,9 +1545,9 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                                             </span>
                                                                                             {selected ? (
                                                                                                 <span
-                                                                                                    className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
-                                                                                                        active ? 'text-primary-content' : 'text-primary'
-                                                                                                    }`}
+                                                                                                    className={`absolute inset-y-0 left-0 flex items-center pl-3 ${active ? 'text-base-content' : 'text-primary'
+                                                                                                        }`
+                                                                                                    }
                                                                                                 >
                                                                                                     <CheckIcon className="h-5 w-5" aria-hidden="true" />
                                                                                                 </span>
@@ -1334,42 +1555,14 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                                         </>
                                                                                     )}
                                                                                 </Combobox.Option>
-                                                                            ))}
+                                                                            ))
+                                                                        )}
                                                                     </Combobox.Options>
                                                                 </Transition>
-                                                            </div>
-                                                        </Combobox>
-                                                        {tradeDetails.setups.length > 0 && (
-                                                            <div className="mt-2 flex flex-wrap gap-2">
-                                                                {tradeDetails.setups.map((setup) => (
-                                                                    <div 
-                                                                        key={setup} 
-                                                                        className="badge badge-primary gap-1"
-                                                                    >
-                                                                        {setup}
-                                                                        <button
-                                                                            onClick={() => {
-                                                                                setTradeDetails(prev => ({
-                                                                                    ...prev,
-                                                                                    setups: prev.setups.filter(s => s !== setup)
-                                                                                }));
-                                                                            }}
-                                                                            className="btn btn-ghost btn-xs btn-circle"
-                                                                        >
-                                                                            <XMarkIcon className="h-3 w-3" />
-                                                                        </button>
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-                                                        )}
+                                                            </Combobox>
+                                                        </div>
                                                     </div>
-                                                </div>
 
-                                                {/* Trade Actions Table */}
-                                                <div className="mt-6">
-                                                    <div className="flex justify-between items-center mb-4">
-                                                        <h3 className="text-lg font-medium text-base-content">Trade Actions</h3>
-                                                    </div>
                                                     <div className="overflow-x-auto">
                                                         <table className="table w-full">
                                                             <thead>
@@ -1439,55 +1632,20 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
 
                                             {/* Right Column - Trade Analytics */}
                                             <div className="space-y-8">
-                                                {/* Header Info */}
-                                                <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg mb-6">
-                                                    <div className="grid grid-cols-4 gap-6">
-                                                        <div>
-                                                            <div className="text-sm opacity-75">Ticker</div>
-                                                            <div className="text-lg font-semibold mt-1">
-                                                                {tradeDetails.ticker}
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div className="text-sm opacity-75">Status</div>
-                                                            <div className="text-lg font-semibold mt-1">
-                                                                {metrics.realized.gain >= 0 ? (
-                                                                    <span className="text-emerald-400">Win</span>
-                                                                ) : (
-                                                                    <span className="text-rose-400">Loss</span>
-                                                                )}
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div className="text-sm opacity-75">Direction</div>
-                                                            <div className="text-lg font-semibold mt-1">
-                                                                {tradeDetails.direction}
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div className="text-sm opacity-75">Holding Period</div>
-                                                            <div className="text-lg font-semibold mt-1">
-                                                                {Math.ceil((new Date(tradeDetails.actions[tradeDetails.actions.length - 1].date).getTime() -
-                                                                    new Date(tradeDetails.actions[0].date).getTime()) / (1000 * 60 * 60 * 24))}d
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
                                                 {/* Efficiency Metrics */}
                                                 <div className="grid grid-cols-3 gap-4">
                                                     <AnimatedEfficiency
-                                                        value={metrics.efficiency.entry}
+                                                        value={metrics.efficiency.entry * 100}
                                                         label="Entry Efficiency"
                                                         icon={<ArrowTrendingUpIcon className="w-5 h-5 text-primary" />}
                                                     />
                                                     <AnimatedEfficiency
-                                                        value={metrics.efficiency.exit}
+                                                        value={metrics.efficiency.exit * 100}
                                                         label="Exit Efficiency"
                                                         icon={<ArrowTrendingDownIcon className="w-5 h-5 text-primary" />}
                                                     />
                                                     <AnimatedEfficiency
-                                                        value={metrics.efficiency.total}
+                                                        value={metrics.efficiency.total * 100}
                                                         label="Total Efficiency"
                                                         icon={<ChartBarIcon className="w-5 h-5 text-primary" />}
                                                     />
@@ -1533,13 +1691,13 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                 description: 'Remaining Distance to Stoploss'
                                                             }
                                                         ].map((metric) => (
-                                                            <div 
-                                                                key={metric.label} 
-                                                                className="bg-base-200/50 backdrop-blur-sm rounded-lg transition-all duration-200 hover:bg-base-200 group"
+                                                            <div
+                                                                key={metric.label}
+                                                                className="bg-base-200/50 backdrop-blur-sm rounded-lg transition-all duration-200 hover:bg-base-200"
                                                             >
                                                                 <div className="flex items-center justify-between p-4">
                                                                     <div className="flex-1 min-w-0">
-                                                                    <div className="flex items-center gap-3">
+                                                                        <div className="flex items-center gap-3">
                                                                             <div className={`${metric.color}`}>
                                                                                 {metric.icon}
                                                                             </div>
@@ -1756,7 +1914,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                             <div>
                                                                 <div className="text-sm opacity-75">Per Share</div>
                                                                 <div className="text-lg font-semibold mt-1">
-                                                                    ${metrics.entry?.price ? Math.abs(metrics.entry.price - parseFloat(tradeDetails.stopLossPrice)).toFixed(2) : '-'}
+                                                                    ${metrics.price.entry ? Math.abs(metrics.price.entry - parseFloat(tradeDetails.stopLossPrice)).toFixed(2) : '-'}
                                                                 </div>
                                                             </div>
                                                             <div>
@@ -1803,144 +1961,321 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                     </Tab.Panel>
 
                                     <Tab.Panel>
-                                        {/* Header with trade info */}
-                                        <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg mb-6">
-                                            <div className="grid grid-cols-5 gap-6">
-                                                <div>
-                                                    <div className="text-sm opacity-75">Ticker</div>
-                                                    <div className="text-lg font-semibold mt-1">
-                                                        {tradeDetails.ticker}
+                                        <div className="space-y-6">
+                                            {/* Trade Header - Now spans full width */}
+                                            <div className="bg-base-200/50 backdrop-blur-sm rounded-lg p-4">
+                                                <div className="flex items-center justify-between mb-4">
+                                                    <div className="flex items-center gap-4">
+                                                        <div className="text-2xl font-bold">{tradeDetails.ticker}</div>
+                                                        <div className="badge badge-lg" style={{
+                                                            backgroundColor: tradeDetails.direction === 'LONG' ? 'rgba(34, 197, 94, 0.2)' : 'rgba(239, 68, 68, 0.2)',
+                                                            color: tradeDetails.direction === 'LONG' ? 'rgb(34, 197, 94)' : 'rgb(239, 68, 68)'
+                                                        }}>
+                                                            {tradeDetails.direction}
+                                                        </div>
+                                                        {metrics.realized.rrr && (
+                                                            <div className={`badge badge-lg ${metrics.realized.rrr >= 1 ? 'badge-success' : 'badge-error'}`}>
+                                                                {metrics.realized.rrr.toFixed(2)}R
+                                                            </div>
+                                                        )}
+                                                        {tradeDetails.strategy && (
+                                                            <div className="badge badge-lg badge-primary">{tradeDetails.strategy}</div>
+                                                        )}
+                                                        {tradeDetails.setups && tradeDetails.setups.map((setup, idx) => (
+                                                            <div key={idx} className="badge badge-lg badge-ghost">{setup}</div>
+                                                        ))}
                                                     </div>
                                                 </div>
+
+                                                {/* Trade Stats Grid */}
+                                                <div className="grid grid-cols-6 gap-4">
+                                                    {/* P&L Stats */}
+                                                    <div className="stats shadow bg-base-300/30 col-span-2">
+                                                        <div className="stat p-2">
+                                                            <div className="stat-title text-xs">P&L</div>
+                                                            <div className={`stat-value text-lg ${metrics.realized.gain >= 0 ? 'text-success' : 'text-error'}`}>
+                                                                ${metrics.realized.gain.toFixed(2)}
+                                                            </div>
+                                                            <div className="stat-desc text-xs">
+                                                                {metrics.realized.percentage.toFixed(2)}%
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* MAE Stats */}
+                                                    <div className="stats shadow bg-base-300/30">
+                                                        <div className="stat p-2">
+                                                            <div className="stat-title text-xs">Max DD</div>
+                                                            <div className="stat-value text-lg text-error">
+                                                                {metrics.mae?.r ? `${metrics.mae.r.toFixed(2)}R` : '-'}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* MFE Stats */}
+                                                    <div className="stats shadow bg-base-300/30">
+                                                        <div className="stat p-2">
+                                                            <div className="stat-title text-xs">Max Profit</div>
+                                                            <div className="stat-value text-lg text-success">
+                                                                {metrics.mfe?.r ? `${metrics.mfe.r.toFixed(2)}R` : '-'}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
+                                                    {/* Duration */}
+                                                    <div className="stats shadow bg-base-300/30 col-span-2">
+                                                        <div className="stat p-2">
+                                                            <div className="stat-title text-xs">Hold Time</div>
+                                                            <div className="stat-value text-lg">
+                                                                {dayjs(tradeDetails.actions[tradeDetails.actions.length - 1]?.date).diff(dayjs(tradeDetails.actions[0]?.date), 'minute')}m
+                                                            </div>
+                                                            <div className="stat-desc text-xs">Duration</div>
+                                                        </div>
+                                                    </div>
+                                                </div>
+                                            </div>
+
+                                            {/* Two Column Layout */}
+                                            <div className="grid grid-cols-2 gap-6">
+                                                {/* Left Column - Notes and Inputs */}
+                                                <div className="space-y-6">
+                                                    {/* Trade Analysis Section */}
+                                                    <div className="space-y-4">
+                                                        {/* Analysis Text Areas */}
+                                                        <Tab.Group>
+                                                            <Tab.List className="flex space-x-1 rounded-xl bg-base-200/50 p-1 mb-4">
+                                                                {['Entry Reasoning', 'Trade Management', 'Market Context', 'Mistakes', 'What Went Well'].map((tab) => (
+                                                                    <Tab
+                                                                        key={tab}
+                                                                        className={({ selected }) =>
+                                                                            `w-full rounded-lg py-2.5 text-sm font-medium leading-5 ring-white ring-opacity-60 focus:outline-none
+                                                                            ${selected
+                                                                                ? 'bg-secondary text-white shadow'
+                                                                                : 'text-base-content/70 hover:bg-base-300/50 hover:text-base-content'
+                                                                            }`
+                                                                        }
+                                                                    >
+                                                                        {tab}
+                                                                    </Tab>
+                                                                ))}
+                                                            </Tab.List>
+
+                                                            <Tab.Panels className="mt-2">
+                                                                {/* Entry Panel */}
+                                                                <Tab.Panel className="space-y-4">
+                                                                    <div className="flex items-center justify-between">
+                                                                        <h3 className="text-sm font-medium text-base-content/70">Trade Entry Reasoning</h3>
+                                                                        <div className="text-xs text-base-content/60">{entryNotes.length}/1000</div>
+                                                                    </div>
+
+                                                                    <Combobox value={selectedEntryTags} onChange={setSelectedEntryTags} multiple>
+                                                                        <div className="relative">
+                                                                            <Combobox.Input
+                                                                                className="input input-sm input-bordered w-full bg-base-200/50"
+                                                                                placeholder="Add entry pattern or setup..."
+                                                                                displayValue={(tags: string[]) => tags.join(', ')}
+                                                                                onChange={(event) => setNewEntryTag(event.target.value)}
+                                                                            />
+                                                                            <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
+                                                                                <ChevronUpDownIcon className="h-4 w-4 text-base-content/50" aria-hidden="true" />
+                                                                            </Combobox.Button>
+                                                                        </div>
+
+                                                                        <Transition
+                                                                            enter="transition duration-100 ease-out"
+                                                                            enterFrom="transform scale-95 opacity-0"
+                                                                            enterTo="transform scale-100 opacity-100"
+                                                                            leave="transition duration-75 ease-out"
+                                                                            leaveFrom="transform scale-100 opacity-100"
+                                                                            leaveTo="transform scale-95 opacity-0"
+                                                                        >
+                                                                            <Combobox.Options className="absolute mt-1 max-h-60 w-full overflow-auto rounded-md bg-base-200 py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none text-sm z-10">
+                                                                                {entryTags.map((tag) => (
+                                                                                    <Combobox.Option
+                                                                                        key={tag}
+                                                                                        value={tag}
+                                                                                        className={({ active }) =>
+                                                                                            `relative cursor-pointer select-none py-2 pl-10 pr-4 ${active ? 'bg-primary/20 text-primary' : 'text-base-content'}`
+                                                                                        }
+                                                                                    >
+                                                                                        {({ selected, active }) => (
+                                                                                            <>
+                                                                                                <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
+                                                                                                    {tag}
+                                                                                                </span>
+                                                                                                {selected && (
+                                                                                                    <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${active ? 'text-primary' : 'text-primary/70'}`}>
+                                                                                                        <CheckIcon className="h-4 w-4" aria-hidden="true" />
+                                                                                                    </span>
+                                                                                                )}
+                                                                                            </>
+                                                                                        )}
+                                                                                    </Combobox.Option>
+                                                                                ))}
+                                                                            </Combobox.Options>
+                                                                        </Transition>
+                                                                    </Combobox>
+
+                                                                    <div className="flex flex-wrap gap-2">
+                                                                        {selectedEntryTags.map((tag) => (
+                                                                            <div key={tag} className="badge badge-primary gap-1">
+                                                                                {tag}
+                                                                                <button onClick={() => removeTag(tag, 'entry')} className="btn btn-ghost btn-xs btn-circle">
+                                                                                    <XMarkIcon className="h-3 w-3" />
+                                                                                </button>
+                                                                            </div>
+                                                                        ))}
+                                                                    </div>
+
+                                                                    <textarea
+                                                                        className="textarea textarea-bordered w-full bg-base-200/50 min-h-[200px] focus:border-primary/30 focus:ring-2 focus:ring-primary/20 text-sm"
+                                                                        placeholder="Describe your analysis and rationale for entering the trade..."
+                                                                        value={entryNotes}
+                                                                        onChange={(e) => setEntryNotes(e.target.value)}
+                                                                    />
+                                                                </Tab.Panel>
+
+                                                                {/* Management Panel */}
+                                                                <Tab.Panel className="space-y-4">
+                                                                    <div className="flex items-center justify-between">
+                                                                        <h3 className="text-sm font-medium text-base-content/70">Trade Management</h3>
+                                                                        <div className="text-xs text-base-content/60">{managementNotes.length}/1000</div>
+                                                                    </div>
+
+                                                                    <div className="flex flex-wrap gap-2">
+                                                                        {managementTags.map((tag) => (
+                                                                            <button
+                                                                                key={tag}
+                                                                                onClick={() => toggleTag(tag, 'management')}
+                                                                                className={`btn btn-xs ${selectedManagementTags.includes(tag)
+                                                                                    ? 'btn-primary'
+                                                                                    : 'btn-ghost'
+                                                                                    }`}
+                                                                            >
+                                                                                {tag}
+                                                                            </button>
+                                                                        ))}
+                                                                    </div>
+
+                                                                    <textarea
+                                                                        className="textarea textarea-bordered w-full bg-base-200/50 min-h-[200px] focus:border-primary/30 focus:ring-2 focus:ring-primary/20 text-sm"
+                                                                        placeholder="Document your trade management decisions and rationale..."
+                                                                        value={managementNotes}
+                                                                        onChange={(e) => setManagementNotes(e.target.value)}
+                                                                    />
+                                                                </Tab.Panel>
+
+                                                                {/* Context Panel */}
+                                                                <Tab.Panel className="space-y-4">
+                                                                    <div className="flex items-center justify-between">
+                                                                        <h3 className="text-sm font-medium text-base-content/70">Market Context</h3>
+                                                                        <div className="text-xs text-base-content/60">{contextNotes.length}/1000</div>
+                                                                    </div>
+
+                                                                    <div className="flex flex-wrap gap-2">
+                                                                        {marketContextTags.map((tag) => (
+                                                                            <button
+                                                                                key={tag}
+                                                                                onClick={() => toggleTag(tag, 'market')}
+                                                                                className={`btn btn-xs ${selectedMarketTags.includes(tag)
+                                                                                    ? 'btn-info'
+                                                                                    : 'btn-ghost'
+                                                                                    }`}
+                                                                            >
+                                                                                {tag}
+                                                                            </button>
+                                                                        ))}
+                                                                    </div>
+
+                                                                    <textarea
+                                                                        className="textarea textarea-bordered w-full bg-base-200/50 min-h-[200px] focus:border-primary/30 focus:ring-2 focus:ring-primary/20 text-sm"
+                                                                        placeholder="Describe overall market conditions and sector performance..."
+                                                                        value={contextNotes}
+                                                                        onChange={(e) => setContextNotes(e.target.value)}
+                                                                    />
+                                                                </Tab.Panel>
+
+                                                                {/* Mistakes Panel */}
+                                                                <Tab.Panel className="space-y-4">
+                                                                    <div className="flex items-center justify-between">
+                                                                        <h3 className="text-sm font-medium text-base-content/70">Mistakes & Lessons</h3>
+                                                                        <div className="text-xs text-base-content/60">{mistakeNotes.length}/1000</div>
+                                                                    </div>
+
+                                                                    <div className="flex flex-wrap gap-2">
+                                                                        {mistakeTags.map((tag) => (
+                                                                            <button
+                                                                                key={tag}
+                                                                                onClick={() => toggleTag(tag, 'mistake')}
+                                                                                className={`btn btn-xs ${selectedMistakeTags.includes(tag)
+                                                                                    ? 'btn-error'
+                                                                                    : 'btn-ghost'
+                                                                                    }`}
+                                                                            >
+                                                                                {tag}
+                                                                            </button>
+                                                                        ))}
+                                                                    </div>
+
+                                                                    <textarea
+                                                                        className="textarea textarea-bordered w-full bg-base-200/50 min-h-[200px] focus:border-primary/30 focus:ring-2 focus:ring-primary/20 text-sm"
+                                                                        placeholder="Reflect on mistakes made and lessons learned..."
+                                                                        value={mistakeNotes}
+                                                                        onChange={(e) => setMistakeNotes(e.target.value)}
+                                                                    />
+                                                                </Tab.Panel>
+
+                                                                {/* Strengths Panel */}
+                                                                <Tab.Panel className="space-y-4">
+                                                                    <div className="flex items-center justify-between">
+                                                                        <h3 className="text-sm font-medium text-base-content/70">What Went Well</h3>
+                                                                        <div className="text-xs text-base-content/60">{strengthNotes.length}/1000</div>
+                                                                    </div>
+
+                                                                    <div className="flex flex-wrap gap-2">
+                                                                        {strengthTags.map((tag) => (
+                                                                            <button
+                                                                                key={tag}
+                                                                                onClick={() => toggleTag(tag, 'strength')}
+                                                                                className={`btn btn-xs ${selectedStrengthTags.includes(tag)
+                                                                                    ? 'btn-success'
+                                                                                    : 'btn-ghost'
+                                                                                    }`}
+                                                                            >
+                                                                                {tag}
+                                                                            </button>
+                                                                        ))}
+                                                                    </div>
+
+                                                                    <textarea
+                                                                        className="textarea textarea-bordered w-full bg-base-200/50 min-h-[200px] focus:border-primary/30 focus:ring-2 focus:ring-primary/20 text-sm"
+                                                                        placeholder="Highlight what you did well in this trade..."
+                                                                        value={strengthNotes}
+                                                                        onChange={(e) => setStrengthNotes(e.target.value)}
+                                                                    />
+                                                                </Tab.Panel>
+                                                            </Tab.Panels>
+                                                        </Tab.Group>
+                                                    </div>
+                                                </div>
+
+                                                {/* Right Column - Chart */}
                                                 <div>
-                                                    <div className="text-sm opacity-75">Status</div>
-                                                    <div className="text-lg font-semibold mt-1">
-                                                        {metrics.realized.gain >= 0 ? (
-                                                            <span className="text-emerald-400">Win</span>
+                                                    <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg h-[700px]">
+                                                        {isLoadingChart ? (
+                                                            <div className="flex items-center justify-center h-full">
+                                                                <span className="loading loading-spinner loading-lg"></span>
+                                                            </div>
                                                         ) : (
-                                                            <span className="text-rose-400">Loss</span>
+                                                            <TradeReplayChart
+                                                                data={chartData}
+                                                                actions={tradeDetails.actions}
+                                                                stopLossPrice={parseFloat(tradeDetails.stopLossPrice)}
+                                                                maePrice={metrics.mae?.price}
+                                                                mfePrice={metrics.mfe?.price}
+                                                            />
                                                         )}
                                                     </div>
-                                                </div>
-                                                <div>
-                                                    <div className="text-sm opacity-75">Direction</div>
-                                                    <div className="text-lg font-semibold mt-1">
-                                                        {tradeDetails.direction}
-                                                    </div>
-                                                </div>
-                                                <div>
-                                                    <div className="text-sm opacity-75">Hold Time</div>
-                                                    <div className="text-lg font-semibold mt-1">
-                                                        {Math.ceil((new Date(tradeDetails.actions[tradeDetails.actions.length - 1].date).getTime() - 
-                                                                  new Date(tradeDetails.actions[0].date).getTime()) / (1000 * 60 * 60))}h
-                                                    </div>
-                                                </div>
-                                                <div>
-                                                    <div className="text-sm opacity-75">R Multiple</div>
-                                                    <div className={`text-lg font-semibold mt-1 ${metrics.realized.rrr >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                                        {metrics.realized.rrr.toFixed(2)}R
-                                                    </div>
-                                                </div>
-                                            </div>
-                                        </div>
-
-                                        <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                                            {/* Left Column - Notes & Mistakes */}
-                                            <div className="space-y-6">
-                                                {/* Trade Notes */}
-                                                <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg">
-                                                    <h3 className="text-lg font-medium text-base-content mb-4">Trade Notes</h3>
-                                                    <textarea
-                                                        className="textarea textarea-bordered w-full h-[200px] bg-base-300/50"
-                                                        placeholder="Write your trade notes here..."
-                                                        value={notes}
-                                                        onChange={(e) => setNotes(e.target.value)}
-                                                    />
-                                                </div>
-
-                                                {/* Mistakes & Lessons */}
-                                                <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg">
-                                                    <h3 className="text-lg font-medium text-base-content mb-4">Mistakes & Lessons</h3>
-                                                    <textarea
-                                                        className="textarea textarea-bordered w-full h-[200px] bg-base-300/50"
-                                                        placeholder="Document any mistakes or lessons learned..."
-                                                        value={mistakes}
-                                                        onChange={(e) => setMistakes(e.target.value)}
-                                                    />
-                                                </div>
-
-                                                {/* Trade Details Summary */}
-                                                <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg">
-                                                    <h3 className="text-lg font-medium text-base-content mb-4">Trade Details</h3>
-                                                    <div className="grid grid-cols-2 gap-x-8 gap-y-4">
-                                                        <div>
-                                                            <div className="text-sm opacity-75">Entry Time</div>
-                                                            <div className="text-base font-medium mt-1">
-                                                                {new Date(tradeDetails.actions[0].date).toLocaleString()}
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div className="text-sm opacity-75">Exit Time</div>
-                                                            <div className="text-base font-medium mt-1">
-                                                                {new Date(tradeDetails.actions[tradeDetails.actions.length - 1].date).toLocaleString()}
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div className="text-sm opacity-75">Strategy</div>
-                                                            <div className="text-base font-medium mt-1">
-                                                                {tradeDetails.strategy || '-'}
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div className="text-sm opacity-75">Setups</div>
-                                                            <div className="text-base font-medium mt-1">
-                                                                {tradeDetails.setups?.length > 0 ? tradeDetails.setups.join(', ') : '-'}
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div className="text-sm opacity-75">Initial Stop Loss</div>
-                                                            <div className="text-base font-medium mt-1">
-                                                                ${tradeDetails.stopLossPrice}
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div className="text-sm opacity-75">Risk per Share</div>
-                                                            <div className="text-base font-medium mt-1">
-                                                                ${metrics.entry?.price ? Math.abs(metrics.entry.price - parseFloat(tradeDetails.stopLossPrice)).toFixed(2) : '-'}
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div className="text-sm opacity-75">MAE</div>
-                                                            <div className="text-base font-medium mt-1 text-rose-400">
-                                                                {metrics.mae?.rrr ? `${metrics.mae.rrr.toFixed(2)}R` : '-'}
-                                                            </div>
-                                                        </div>
-                                                        <div>
-                                                            <div className="text-sm opacity-75">MFE</div>
-                                                            <div className="text-base font-medium mt-1 text-emerald-400">
-                                                                {metrics.mfe?.rrr ? `${metrics.mfe.rrr.toFixed(2)}R` : '-'}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-
-                                            {/* Right Column - Chart */}
-                                            <div>
-                                                <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg h-[700px]">
-                                                    {isLoadingChart ? (
-                                                        <div className="flex items-center justify-center h-full">
-                                                            <span className="loading loading-spinner loading-lg"></span>
-                                                        </div>
-                                                    ) : (
-                                                        <TradeReplayChart
-                                                            data={chartData}
-                                                            actions={tradeDetails.actions}
-                                                            stopLossPrice={parseFloat(tradeDetails.stopLossPrice)}
-                                                            maePrice={metrics.mae?.price}
-                                                            mfePrice={metrics.mfe?.price}
-                                                        />
-                                                    )}
                                                 </div>
                                             </div>
                                         </div>
@@ -1959,7 +2294,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                         </Tab.Group>
 
                         {/* Add MetricsCalculationProgress */}
-                        <MetricsCalculationProgress 
+                        <MetricsCalculationProgress
                             isVisible={showMetrics}
                             stage={calculationStage}
                             metrics={calculatedMetrics}
@@ -1974,8 +2309,9 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                         />
                     </motion.div>
                 </motion.div>
-            )}
-        </AnimatePresence>
+            )
+            }
+        </AnimatePresence >
     );
 };
 
