@@ -203,15 +203,15 @@ export class MetricsService {
         
         // Use remaining shares from trade
         const remainingShares = trade.remaining_shares;
-        // console.log("Trade Risk Calculation:", {
-        //     ticker: trade.ticker,
-        //     remainingShares,
-        //     currentPrice,
-        //     direction: trade.direction,
-        //     trailingStop: trade.trailing_stoploss,
-        //     openRisk: trade.open_risk,
-        //     entryPrice: trade.entry_price
-        // });
+        console.log("Trade Risk Calculation:", {
+            ticker: trade.ticker,
+            remainingShares,
+            currentPrice,
+            direction: trade.direction,
+            trailingStop: trade.trailing_stoploss,
+            entryPrice: trade.entry_price,
+            stopLossPrice: trade.stop_loss_price
+        });
         
         // If trailing stop is set
         if (trade.trailing_stoploss) {
@@ -231,10 +231,9 @@ export class MetricsService {
             ? (currentPrice - trade.stop_loss_price) * remainingShares
             : (trade.stop_loss_price - currentPrice) * remainingShares;
             
-        // console.log("Risk Amount (Fixed Stop):", {
-        //     stopPrice,
-        //     riskAmount
-        // });
+        console.log("Risk Amount (Fixed Stop):", {
+            riskAmount
+        });
         return riskAmount;
     }
 
@@ -388,10 +387,8 @@ export class MetricsService {
         const currentRiskAmount = this.calculateCurrentRiskAmount(trade, currentPrice);
         const initialPositionRisk = ((trade.initial_risk_amount!) / currentCapital) * 100;
 
-        console.log("🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀");
-        console.log("Final OER:", currentRiskAmount);
-
         const current_var = (currentRiskAmount / currentCapital) * 100;
+        console.log("Current Capital: ", currentCapital);
         // Risk reward ratio using current risk amount
         const riskRewardRatio = this.calculateRiskRewardRatio(trade);
 
@@ -1011,8 +1008,9 @@ export class MetricsService {
         // Update capital with unrealized PnL and get current capital
         const activeTrades = trades.filter(t => t.status === TRADE_STATUS.OPEN);
         await capitalService.handleUnrealizedPnL(activeTrades, quotes);
-        const currentCapital = await capitalService.getCurrentCapital();
-
+        const { data: capitalData } = await capitalService.getCurrentCapital();
+        const currentCapital = capitalData[0].capital_amount;
+        
         // Process trades with detailed metrics - only update open trades
         const updatedTrades = await Promise.all(trades.map(async (trade) => {
             // Skip closed trades - return as is
