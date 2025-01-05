@@ -22,7 +22,7 @@ function LeftSidebar(){
             </button>
 
                 <li className="mb-2 font-semibold text-xl">
-                    <Link to={'/app/welcome'}>MetricFlow</Link> 
+                    <Link to={'/app/dashboard'}>MetricFlow</Link> 
                 </li>
                 {
                     routes.map((route, k) => {

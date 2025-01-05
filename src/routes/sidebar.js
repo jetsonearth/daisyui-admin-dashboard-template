@@ -39,20 +39,15 @@ const routes = [
     name: 'Trade Log',
   },
   {
-    path: '/app/journal',
-    icon: <DocumentDuplicateIcon className={iconClasses}/>,
-    name: 'Trading Journal',
-  },
-  {
     path: '/app/analytics/risk',
     icon: <ExclamationTriangleIcon className={iconClasses}/>,
     name: 'Risk Analysis',
   },
-  {
-    path: '/app/analytics/strategy',
-    icon: <BoltIcon className={iconClasses}/>,
-    name: 'Strategy Analysis',
-  },
+  // {
+  //   path: '/app/analytics/strategy',
+  //   icon: <BoltIcon className={iconClasses}/>,
+  //   name: 'Strategy Analysis',
+  // },
   
   {
     path: '/app/analytics/setup',
@@ -63,9 +58,13 @@ const routes = [
   {
     path: '/app/analytics/market',
     icon: <ChartBarIcon className={iconClasses}/>,
-    name: 'Market Context',
+    name: 'Market Context Analysis',
   },
-
+  {
+    path: '/app/journal',
+    icon: <DocumentDuplicateIcon className={iconClasses}/>,
+    name: 'Trading Journal',
+  },
   {
     path: '/app/settings',
     icon: <Cog6ToothIcon className={iconClasses}/>,

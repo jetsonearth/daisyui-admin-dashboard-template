@@ -418,14 +418,15 @@ function PortfolioOverview() {
             if (active.length > 0) {
                 console.log('Updating market data for active trades...')
                 try {
-                    await updateMarketData();
+                    // await updateMarketData();
                     
                     // Double check if the cache was set
                     const cachedData = getMarketDataCache();
 
                     console.log("Here is our cached data", cachedData);
                     if (!cachedData) {
-                        console.error('Cache not set after updateMarketData');
+                        console.error('Cache not set after updateMarketData, updating market data again');
+                        await updateMarketData();
                     } else {
                         console.log('Cache successfully set after update');
                     }
@@ -505,6 +506,7 @@ function PortfolioOverview() {
                 setMetricsLoading(true);
 
                 // Check cache first
+                console.log('🟡 Checking cache in fetch initial data 🟡...');
                 const cachedData = localStorage.getItem('portfolioMetricsCache');
                 if (cachedData) {
                     const { timestamp, data } = JSON.parse(cachedData);
@@ -554,6 +556,7 @@ function PortfolioOverview() {
                             realized_pnl,
                             entry_datetime,
                             total_shares,
+                            total_cost,
                             strategy,
                             trimmed_percentage,
                             action_prices
@@ -784,6 +787,7 @@ function PortfolioOverview() {
                         realized_pnl,
                         entry_datetime,
                         total_shares,
+                        total_cost,
                         strategy,
                         trimmed_percentage,
                         action_prices
@@ -922,16 +926,41 @@ function PortfolioOverview() {
                 unrealizedPnL: totalValue - (latestCapital - capitalHistory[0].capital_amount)
             };
 
-            // Cache the market data
+            // Cache the market data with expanded metrics
             const marketData = {
                 currentCapital: latestCapital,
                 historicalMetrics,
                 capitalHistory,
                 capitalComposition,
+                activeTrades: activeTrades.map(trade => ({
+                    ticker: trade.ticker,
+                    direction: trade.direction,
+                    entry_price: trade.entry_price,
+                    last_price: trade.last_price,
+                    portfolio_weight: trade.portfolio_weight,
+                    trimmed_percentage: trade.trimmed_percentage,
+                    unrealized_pnl_percentage: trade.unrealized_pnl_percentage,
+                    realized_pnl_percentage: trade.realized_pnl_percentage,
+                    risk_reward_ratio: trade.risk_reward_ratio,
+                    current_var: trade.current_var,
+                    portfolio_impact: trade.portfolio_impact,
+                    trailing_stoploss: trade.trailing_stoploss,
+                    stop_loss_price: trade.stop_loss_price,
+                    total_cost: trade.total_cost,
+                    remaining_shares: trade.remaining_shares,
+                    action_prices: trade.action_prices
+                })),
+                exposureMetrics: {
+                    totalExposure: activeTrades.reduce((sum, trade) => sum + (trade.portfolio_weight || 0), 0),
+                    avgRiskRewardRatio: activeTrades.reduce((sum, trade) => sum + (trade.risk_reward_ratio || 0), 0) / activeTrades.length,
+                    totalVar: activeTrades.reduce((sum, trade) => sum + (trade.current_var || 0), 0),
+                    totalUnrealizedPnL: activeTrades.reduce((sum, trade) => sum + (trade.unrealized_pnl || 0), 0),
+                    totalRealizedPnL: activeTrades.reduce((sum, trade) => sum + (trade.realized_pnl || 0), 0)
+                },
                 timestamp: new Date().getTime()
             };
 
-            console.log('Caching market data:', marketData);
+            console.log('Caching expanded market data:', marketData);
             setMarketDataCache(marketData);
             
             // Update UI state with latest data
@@ -1069,7 +1098,7 @@ function PortfolioOverview() {
                         .select('starting_cash')
                         .eq('user_id', user.id)
                         .single();
-
+                    
                     const initialCapital = settings?.starting_cash || 25000;
                     const initialEntry = {
                         date: new Date().toISOString().split('T')[0],
@@ -1091,7 +1120,7 @@ function PortfolioOverview() {
     }, []);
 
     useEffect(() => {
-        if (!capitalHistory.length || !capitalChartRef.current) return;
+        if (!capitalHistory?.length || !capitalChartRef.current) return;
 
         if (capitalChartInstance.current) {
             capitalChartInstance.current.destroy();
@@ -1423,7 +1452,7 @@ function PortfolioOverview() {
                     <div className="stat p-4">
                         <div className="stat-title text-base text-gray-400 mb-1">Current Capital</div>
                         <div className="stat-value text-3xl font-bold text-gray-300">
-                            ${currentCapital.toLocaleString(undefined, {
+                            ${(currentCapital || 0).toLocaleString(undefined, {
                                 minimumFractionDigits: 0,
                                 maximumFractionDigits: 0
                             })}
@@ -1882,33 +1911,7 @@ function PortfolioOverview() {
                         </div>
 
                         <div className="h-48 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
-                            <div className="text-primary text-sm font-semibold mb-4">RRR Metrics</div>
-                            <div className="flex-1 flex flex-col justify-center">
-                                <div className="space-y-3">
-                                    <div className="flex justify-between items-center">
-                                        <div className="text-gray-400 text-sm">Average RRR</div>
-                                        <div className="text-lg font-bold text-gray-200">
-                                            {metrics.avgRRR?.toFixed(2) || '0.00'}R
-                                        </div>
-                                    </div>
-                                    <div className="flex justify-between items-center">
-                                        <div className="text-gray-400 text-sm">Win RRR</div>
-                                        <div className="text-lg font-bold text-emerald-400">
-                                            {metrics.avgWinR?.toFixed(2) || '0.00'}R
-                                        </div>
-                                    </div>
-                                    <div className="flex justify-between items-center">
-                                        <div className="text-gray-400 text-sm">Loss RRR</div>
-                                        <div className="text-lg font-bold text-rose-400">
-                                            {metrics.avgLossR?.toFixed(2) || '0.00'}R
-                                        </div>
-                                    </div>
-                                </div>
-                            </div>
-                        </div>
-
-                        <div className="h-48 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
-                            <div className="text-primary text-sm font-semibold">Streaks</div>
+                            <div className="text-primary text-sm font-semibold mb-4">Streaks</div>
                             <div className="flex-1 flex flex-col justify-center items-center">
                                 <div className={`text-4xl font-bold mb-3 ${metrics.currentStreak > 0 ? 'text-emerald-400' : metrics.currentStreak < 0 ? 'text-rose-400' : 'text-gray-400'}`}>
                                     {Math.abs(metrics.currentStreak)} {metrics.currentStreak > 0 ? 'Wins' : metrics.currentStreak < 0 ? 'Losses' : '-'}

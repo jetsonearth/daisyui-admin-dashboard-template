@@ -140,9 +140,9 @@ function Header() {
                         <option value="bumblebee">Bumblebee</option>
                         <option value="emerald">Emerald</option>
                         <option value="corporate">Corporate</option>
-                        <option value="synthwave">Synthwave</option>
+                        {/* <option value="synthwave">Synthwave</option> */}
                         <option value="retro">Retro</option>
-                        <option value="valentine">Valentine</option>
+                        {/* <option value="valentine">Valentine</option> */}
                         <option value="halloween">Halloween</option>
                         <option value="garden">Garden</option>
                         <option value="forest">Forest</option>

@@ -1149,6 +1149,13 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 realized_pnl: updatedMetrics.realized.gain,
                 realized_pnl_percentage: updatedMetrics.realized.percentage,
                 risk_reward_ratio: updatedMetrics.realized.rrr,
+                outcome_status: remainingShares === 0 
+                    ? updatedMetrics.realized.gain > 0 
+                        ? 1  // winning trade
+                        : updatedMetrics.realized.gain < 0 
+                            ? -1  // losing trade
+                            : 0   // wash trade
+                    : null,  // trade not closed yet
 
                 notes,
                 mistakes,

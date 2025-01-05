@@ -392,7 +392,6 @@ export class MetricsService {
         // console.log('------------------------ Initial Position Risk:', initialPositionRisk);
 
         const current_var = (currentRiskAmount / currentCapital) * 100;
-        console.log('------------------------ Current VAR:', currentRiskAmount, currentCapital, current_var);
         // Risk reward ratio using current risk amount
         const riskRewardRatio = this.calculateRiskRewardRatio(trade);
 
