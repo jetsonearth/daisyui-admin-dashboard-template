@@ -1076,7 +1076,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 user_id: (await supabase.auth.getUser()).data.user?.id,
                 created_at: new Date().toISOString(),
                 entry_datetime: tradeDetails.actions[0].date.toISOString(),
-                exit_datetime: tradeDetails.actions[tradeDetails.actions.length - 1].date.toISOString(),
                 entry_price: avgCost,
                 total_shares: totalShares,
                 total_cost: avgCost * totalShares,
@@ -1207,6 +1206,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
 
                 const allTrades = await metricsService.fetchTrades();
                 const closedTrades = allTrades.filter(t => t.status === TRADE_STATUS.CLOSED);
+                // const exitDateTime: 
 
                 if (closedTrades.length > 0) {
                     // Calculate and update metrics

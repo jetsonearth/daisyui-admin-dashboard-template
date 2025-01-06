@@ -198,7 +198,7 @@ export class MetricsService {
         }
     }
 
-    private calculateCurrentRiskAmount(trade: Trade, currentPrice: number): number {
+    public calculateCurrentRiskAmount(trade: Trade, currentPrice: number): number {
         if (trade.status === TRADE_STATUS.CLOSED) return 0;
         
         // Use remaining shares from trade
@@ -231,9 +231,6 @@ export class MetricsService {
             ? (currentPrice - trade.stop_loss_price) * remainingShares
             : (trade.stop_loss_price - currentPrice) * remainingShares;
             
-        console.log("Risk Amount (Fixed Stop):", {
-            riskAmount
-        });
         return riskAmount;
     }
 
@@ -385,7 +382,7 @@ export class MetricsService {
         
         // Risk metrics
         const currentRiskAmount = this.calculateCurrentRiskAmount(trade, currentPrice);
-        const initialPositionRisk = ((trade.initial_risk_amount!) / currentCapital) * 100;
+        // const initialPositionRisk = ((trade.initial_risk_amount!) / currentCapital) * 100;
 
         const current_var = (currentRiskAmount / currentCapital) * 100;
         // Risk reward ratio using current risk amount
@@ -402,7 +399,7 @@ export class MetricsService {
             portfolioWeight,
             portfolioImpact,
             current_risk_amount: currentRiskAmount,
-            initial_position_risk: initialPositionRisk,
+            // initial_position_risk: initialPositionRisk,
             current_var,
             riskRewardRatio
         };
@@ -764,27 +761,16 @@ export class MetricsService {
     
             // 3. Open Exposure
             const oer = activeTrades.reduce((sum, trade) => {
-                const currentPrice = trade.entry_price;
-                const currentRiskAmount = this.calculateCurrentRiskAmount(trade, currentPrice);
-                const positionRisk = (currentRiskAmount / currentCapital) * 100; // Convert to percentage
-                // console.log("Trade OER Component:", {
-                //     ticker: trade.ticker,
-                //     currentRiskAmount,
-                //     currentCapital,
-                //     positionRisk,
-                //     runningSum: sum + positionRisk
-                // });
+                const initialEntryPrice = trade.entry_price;
+                const currentRiskAmount = this.calculateCurrentRiskAmount(trade, initialEntryPrice);
+                const positionRisk = (currentRiskAmount / currentCapital) * 100;
                 return sum + positionRisk;
             }, 0);
-            console.log("🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀🚀");
-            console.log("Final OER:", oer);
 
             const oep = activeTrades.reduce((sum, trade) => {
                 const totalPnL = (trade.unrealized_pnl || 0) + (trade.realized_pnl || 0);
                 return sum + (totalPnL / currentCapital * 100);
             }, 0);
-
-            console.log("Final OEP:", oep);
     
             // Delta calculations
             // const deltaDE = dep - der;

@@ -5,9 +5,10 @@ import { toast } from 'react-toastify'
 import TitleCard from '../../components/Cards/TitleCard'
 import Chart from 'chart.js/auto'
 import dayjs from 'dayjs'
-import { metricsService } from '../../features/metrics/metricsService';
+import { MetricsService } from '../../features/metrics/metricsService';
 import { closeTrade } from '../../features/trades/tradesSlice'
 import TradeHistoryModal from '../../features/user/components/TradeHistory/TradeHistoryModal';
+import DayTradesModal from '../../features/user/components/TradeHistory/DayTradesModal';
 import { Trade, TRADE_STATUS, DIRECTIONS, ASSET_TYPES, STRATEGIES, SETUPS } from '../../types/index';
 import { capitalService } from '../../services/capitalService'
 import { marketDataService } from '../../features/marketData/marketDataService'
@@ -149,6 +150,10 @@ function PortfolioOverview() {
     const [currentDate] = useState(dayjs().format('MMMM D, YYYY'))
     const [selectedTimeFilter, setSelectedTimeFilter] = useState(timeFilters[0])
     const [selectedTrade, setSelectedTrade] = useState(null)
+    const [selectedDayTrades, setSelectedDayTrades] = useState([])
+    const [selectedDate, setSelectedDate] = useState(null)
+    const [isTradeModalOpen, setIsTradeModalOpen] = useState(false)
+    const [isDayModalOpen, setIsDayModalOpen] = useState(false)
     const [isAutoRefresh, setIsAutoRefresh] = useState(true)
     const [lastUpdate, setLastUpdate] = useState(null)
     const [startingCapital, setStartingCapital] = useState(0)
@@ -157,8 +162,6 @@ function PortfolioOverview() {
     const [metricsLoading, setMetricsLoading] = useState(false)
     const [historicalMetrics, setHistoricalMetrics] = useState([])
     const [capitalHistory, setCapitalHistory] = useState([])
-    const [isTradeModalOpen, setIsTradeModalOpen] = useState(false)
-    const [selectedDayTrades, setSelectedDayTrades] = useState([])
     const [allTradesForCalendar, setAllTradesForCalendar] = useState([]);
     const [capitalComposition, setCapitalComposition] = useState({
         startingCapital: 0,
@@ -175,6 +178,8 @@ function PortfolioOverview() {
     const [tradeCache, setMemoryTradeCache] = useState(getTradeCache());
     const [loadingTradeId, setLoadingTradeId] = useState(null);
     const [marketDataCache, setMemoryMarketDataCache] = useState(getMarketDataCache());
+
+    const metricsService = new MetricsService();
 
     const [compositionChartOptions] = useState({
         chart: {
@@ -306,27 +311,26 @@ function PortfolioOverview() {
         // Ensure date is converted to a consistent format
         const formattedClickedDate = dayjs(date).format('YYYY-MM-DD');
 
+        // Only show trades that were exited on this date
         const tradesForDate = allTradesForCalendar.filter(trade => {
-            // Try multiple datetime fields if entry_datetime doesn't match
-            const tradeDates = [
-                trade.entry_datetime,
-                trade.exit_datetime,
-                ...(trade.action_datetimes || [])
-            ];
-
-            return tradeDates.some(tradeDate =>
-                dayjs(tradeDate).format('YYYY-MM-DD') === formattedClickedDate
-            );
+            return dayjs(trade.exit_datetime).format('YYYY-MM-DD') === formattedClickedDate;
         });
 
         console.log('Trades for selected date:', tradesForDate);
 
-        if (tradesForDate.length > 0) {
-            setSelectedDayTrades(tradesForDate);
-            setSelectedTrade(tradesForDate[0]); // Set the first trade as selected
-            setIsTradeModalOpen(true);
-        } else {
+        if (tradesForDate.length === 0) {
             console.log('No trades found for this date');
+            return;
+        }
+
+        if (tradesForDate.length === 1) {
+            // If only one trade, open TradeHistoryModal directly
+            handleTradeClick(tradesForDate[0]);
+        } else {
+            // If multiple trades, show the intermediate view
+            setSelectedDate(date);
+            setSelectedDayTrades(tradesForDate);
+            setIsDayModalOpen(true);
         }
     };
 
@@ -398,7 +402,7 @@ function PortfolioOverview() {
                     unrealized_pnl,
                     risk_reward_ratio,
                     realized_pnl,
-                    entry_datetime,
+                    entry_datetime,    
                     total_shares,
                     strategy,
                     trimmed_percentage,
@@ -612,8 +616,7 @@ function PortfolioOverview() {
                 setActiveTrades(openTrades || []);
 
                 // Calculate fresh exposure metrics
-                // const freshExposureMetrics = await metricsService.calculateExposureMetrics(openTrades || [], currentCapital);
-
+                const freshExposureMetrics = await metricsService.calculateExposureMetrics(openTrades || [], currentCapital);
                 // Merge fresh exposure metrics into latestMetrics
                 // const updatedLatestMetrics = {
                 //     ...latestMetrics,
@@ -627,55 +630,17 @@ function PortfolioOverview() {
                 //     oep: freshExposureMetrics.oep,
                 //     oer: freshExposureMetrics.oer
                 // };
-                console.log('----------- Updated Latest Metrics: -----------', latestMetrics);
-
                 // Update all states
-                setMetrics(latestMetrics);
-                // if (latestMetrics) {
-                //     setMetrics(prevMetrics => ({
-                //         ...prevMetrics,
-                //         profitFactor: latestMetrics.profit_factor ?? prevMetrics.profitFactor,
-                //         avgWin: latestMetrics.avg_win ?? prevMetrics.avgWin,
-                //         avgLoss: latestMetrics.avg_loss ?? prevMetrics.avgLoss,
-                //         avgRRR: latestMetrics.avg_rrr ?? prevMetrics.avgRRR,
-                //         winRate: latestMetrics.win_rate ?? prevMetrics.winRate,
-                //         expectancy: latestMetrics.expectancy ?? prevMetrics.expectancy,
-                //         payoffRatio: latestMetrics.payoff_ratio ?? prevMetrics.payoffRatio,
-                //         totalTrades: latestMetrics.total_trades ?? prevMetrics.totalTrades,
-                //         profitableTradesCount: latestMetrics.profitable_trades_count ?? prevMetrics.profitableTradesCount,
-                //         lossTradesCount: latestMetrics.loss_trades_count ?? prevMetrics.lossTradesCount,
-                //         breakEvenTradesCount: latestMetrics.break_even_trades_count ?? prevMetrics.breakEvenTradesCount,
-                //         largestWin: latestMetrics.largest_win ?? prevMetrics.largestWin,
-                //         largestLoss: latestMetrics.largest_loss ?? prevMetrics.largestLoss,
-                //         currentStreak: latestMetrics.current_streak ?? prevMetrics.currentStreak,
-                //         longestWinStreak: latestMetrics.longest_win_streak ?? prevMetrics.longestWinStreak,
-                //         longestLossStreak: latestMetrics.longest_loss_streak ?? prevMetrics.longestLossStreak,
-                //         maxDrawdown: latestMetrics.max_drawdown ?? prevMetrics.maxDrawdown,
-                //         maxRunup: latestMetrics.max_runup ?? prevMetrics.maxRunup,
-                //         totalProfits: latestMetrics.total_profits ?? prevMetrics.totalProfits,
-                //         totalLosses: latestMetrics.total_losses ?? prevMetrics.totalLosses,
-                //         avgWinR: latestMetrics.avg_r_win ?? prevMetrics.avgWinR,
-                //         avgLossR: latestMetrics.avg_r_loss ?? prevMetrics.avgLossR,
-                //         avgGainPercentage: latestMetrics.avg_gain_percentage ?? metrics.avgGainPercentage,
-                //         avgLossPercentage: latestMetrics.avg_loss_percentage ?? metrics.avgLossPercentage,
-                //         // Map exposure metrics to UI structure
-                //         // dailyExposure: {
-                //         //     risk: freshExposureMetrics.der.toFixed(2),
-                //         //     profit: freshExposureMetrics.dep.toFixed(2),
-                //         //     delta: freshExposureMetrics.deltaDE.toFixed(2)
-                //         // },
-                //         newExposure: {
-                //             risk: freshExposureMetrics.ner.toFixed(2),
-                //             profit: freshExposureMetrics.nep.toFixed(2),
-                //             delta: freshExposureMetrics.deltaNE.toFixed(2)
-                //         },
-                //         openExposure: {
-                //             risk: freshExposureMetrics.oer.toFixed(2),
-                //             profit: freshExposureMetrics.oep.toFixed(2),
-                //             delta: freshExposureMetrics.deltaOE.toFixed(2)
-                //         }
-                //     }));
-                // }
+                // Set metrics with fresh exposure values
+                setMetrics({
+                    ...latestMetrics,
+                    oer: freshExposureMetrics.oer,
+                    oep: freshExposureMetrics.oep,
+                    deltaOE: freshExposureMetrics.deltaOE,
+                    ner: freshExposureMetrics.ner,
+                    nep: freshExposureMetrics.nep,
+                    deltaNE: freshExposureMetrics.deltaNE
+                });
 
                 // If we have trades, filter for active ones and fetch their market data
                 if (openTrades && openTrades.length > 0) {
@@ -952,11 +917,20 @@ function PortfolioOverview() {
             const latestCapital = capitalHistory[capitalHistory.length - 1].capital_amount;
 
             // Calculate capital composition
-            const capitalComposition = {
-                startingCapital: capitalHistory[0].capital_amount,
-                realizedPnL: latestCapital - capitalHistory[0].capital_amount,
-                unrealizedPnL: totalValue - (latestCapital - capitalHistory[0].capital_amount)
+            const updateCapitalComposition = () => {
+                // Get the latest capital change record
+                const latestCapitalChange = capitalHistory[capitalHistory.length - 1];
+
+                if (latestCapitalChange) {
+                    setCapitalComposition({
+                        startingCapital: currentCapital - (latestCapitalChange.realized_pnl || 0) - (latestCapitalChange.unrealized_pnl || 0),
+                        realizedPnL: latestCapitalChange.realized_pnl || 0,
+                        unrealizedPnL: latestCapitalChange.unrealized_pnl || 0
+                    });
+                }
             };
+
+            updateCapitalComposition();
 
             // Cache the market data with expanded metrics
             const marketData = {
@@ -1000,7 +974,6 @@ function PortfolioOverview() {
             setCurrentCapital(latestCapital);
             setHistoricalMetrics(historicalMetrics);
             setCapitalHistory(capitalHistory);
-            setCapitalComposition(capitalComposition);
             setLastUpdate(dayjs().format('HH:mm:ss'));
         } catch (error) {
             console.error('Error updating market data:', error);
@@ -1066,25 +1039,23 @@ function PortfolioOverview() {
     const calculateCapitalComposition = useCallback(async () => {
         try {
             const updateCapitalComposition = () => {
-                // Use metrics.totalProfits and metrics.totalLosses as source of truth
-                const totalRealizedPnL = (metrics.totalProfits || 0) + (metrics.totalLosses || 0);
+                // Get the latest capital change record
+                const latestCapitalChange = capitalHistory[capitalHistory.length - 1];
 
-                // Calculate unrealized PnL from active trades
-                const totalUnrealizedPnL = activeTrades?.reduce((sum, trade) =>
-                    sum + (trade.unrealized_pnl || 0), 0) || 0;
-
-                setCapitalComposition({
-                    startingCapital: currentCapital - totalRealizedPnL - totalUnrealizedPnL,
-                    realizedPnL: totalRealizedPnL,
-                    unrealizedPnL: totalUnrealizedPnL
-                });
+                if (latestCapitalChange) {
+                    setCapitalComposition({
+                        startingCapital: currentCapital - (latestCapitalChange.realized_pnl || 0) - (latestCapitalChange.unrealized_pnl || 0),
+                        realizedPnL: latestCapitalChange.realized_pnl || 0,
+                        unrealizedPnL: latestCapitalChange.unrealized_pnl || 0
+                    });
+                }
             };
 
             updateCapitalComposition();
         } catch (error) {
             console.error('Error calculating capital composition:', error);
         }
-    }, [currentCapital, metrics.totalProfits, metrics.totalLosses, activeTrades]);
+    }, [currentCapital, capitalHistory]);
 
     // Update composition when trades change
     useEffect(() => {
@@ -1482,85 +1453,84 @@ function PortfolioOverview() {
                 <div className="grid grid-cols-5 gap-5 mb-7">
                     {/* Each metric card with better overflow handling */}
                     <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 h-36">
-                        <div className="stat p-4">
-                            <div className="stat-title text-base text-gray-400 mb-1">Current Capital</div>
-                            <div className="stat-value text-3xl font-bold text-gray-300">
-                                ${(currentCapital || 0).toLocaleString(undefined, {
-                                    minimumFractionDigits: 0,
-                                    maximumFractionDigits: 0
-                                })}
-                            </div>
-                            <div className="stat-desc flex justify-between mt-3">
-                                <div className="flex items-center gap-1">
-                                    <span className="text-gray-400">Realized PnL:</span>
-                                    <span className={`font-medium ${(metrics.total_profits - metrics.total_losses) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
-                                        ${(metrics.total_profits + metrics.total_losses)?.toLocaleString() || '0'}
+                        <div className="stat">
+                            <div className="flex flex-col p-2"> {/* Added wrapper div with padding */}
+                                <div className="stat-title text-base text-gray-400 mb-1">Current Capital</div>
+                                <div className="stat-value text-3xl font-bold text-gray-300">
+                                    ${(currentCapital || 0).toLocaleString(undefined, {
+                                        minimumFractionDigits: 0,
+                                        maximumFractionDigits: 0
+                                    })}
+                                </div>
+                                <div className="stat-desc flex justify-between mt-3">
+                                    <div className="flex items-center gap-1">
+                                        <span className="text-gray-400">Realized PnL:</span>
+                                        <span className={`font-medium ${(metrics.total_profits - metrics.total_losses) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
+                                            ${(metrics.total_profits + metrics.total_losses)?.toLocaleString() || '0'}
+                                        </span>
+                                    </div>
+                                    <span className="text-gray-400 font-medium">
+                                        {metrics.total_trades || 0} trades
                                     </span>
                                 </div>
-                                <span className="text-gray-400 font-medium mt-1">
-                                    {metrics.total_trades || 0} trades
-                                </span>
                             </div>
                         </div>
                     </div>
 
-                    <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 h-36">
-                        <div className="stat p-4">
-                            <div className="stat-title text-base text-gray-400 mb-1">Average RRR</div>
-                            <div className="stat-value text-3xl font-bold text-gray-300">
-                                {typeof metrics?.avg_rrr === 'number'
-                                    ? metrics?.avg_rrr.toFixed(2)
-                                    : 0
-                                }
-                            </div>
-                            <div className="stat-desc flex gap-14 items-center justify-center mt-2">
-                                <span className="text-emerald-500 text-sm font-medium">
-                                    Win: {(metrics?.avg_r_win || 0).toFixed(2)}R
-                                </span>
-                                <span className="text-rose-500 text-sm font-medium">
-                                    Loss: {(Math.abs(metrics?.avg_r_loss || 0).toFixed(2))}R
-                                </span>
-                            </div>
-                        </div>
-                    </div>
-
+                    {/* Average RRR Card */}
                     <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 h-36">
                         <div className="stat">
-                            <div className="stat-title text-base text-gray-400">Win Rate</div>
-                            <div className="flex justify-between">
-                                <div className="flex flex-col">
-                                    <div className="stat-value text-3xl text-gray-300 font-semibold mb-2">
-                                        {typeof metrics.win_rate === 'number' ? metrics.win_rate.toFixed(1) : '0.0'}%
-                                    </div>
-                                    <div className="flex gap-3">
-                                        <div className="flex items-center gap-1 mt-1">
-                                            <span className="text-sm text-emerald-500 font-medium">
-                                                {Math.round((metrics.total_trades || 0) * ((metrics.win_rate || 0) / 100))}
-                                            </span>
-                                            <span className="text-sm text-white">W</span>
-                                        </div>
-                                        <div className="flex items-center gap-1 mt-1">
-                                            <span className="text-sm text-red-500 font-medium">
-                                                {(metrics.total_trades || 0) - Math.round((metrics.total_trades || 0) * ((metrics.win_rate || 0) / 100))}
-                                            </span>
-                                            <span className="text-sm text-white">L</span>
-                                        </div>
-                                    </div>
+                            <div className="flex flex-col p-2"> {/* Added wrapper div with padding */}
+                                <div className="stat-title text-base text-gray-400">Average RRR</div>
+                                <div className="stat-value text-3xl font-bold text-gray-300 mb-2">
+                                    {typeof metrics?.avg_rrr === 'number'
+                                        ? metrics?.avg_rrr.toFixed(2)
+                                        : 0
+                                    }
                                 </div>
-                                <div className="w-20 h-10 flex items-center">
-                                    <canvas ref={winRateChartRef} className={metricsLoading ? 'opacity' : ''} />
+                                <div className="stat-desc flex gap-14 items-center justify-center mt-2">
+                                    <span className="text-emerald-500 text-sm font-medium">
+                                        Win: {(metrics?.avg_r_win || 0).toFixed(2)}R
+                                    </span>
+                                    <span className="text-rose-500 text-sm font-medium">
+                                        Loss: {(Math.abs(metrics?.avg_r_loss || 0).toFixed(2))}R
+                                    </span>
                                 </div>
                             </div>
                         </div>
-                        {/* <div className="stat">
-                        <div className="stat-title text-xs text-gray-500">RRR</div>
-                        <div className="stat-value text-2xl font-semibold">
-                            {typeof metrics.avgRRR === 'number'
-                                ? metrics.avgRRR.toFixed(2)
-                                : '0.00'}
+                    </div>
+
+                    {/* Win Rate Card - Already has good spacing */}
+                    <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 h-36">
+                        <div className="stat">
+                            <div className="flex flex-col p-2"> {/* Made consistent with other cards */}
+                                <div className="stat-title text-base text-gray-400">Win Rate</div>
+                                <div className="flex justify-between">
+                                    <div className="flex flex-col">
+                                        <div className="stat-value text-3xl text-gray-300 font-semibold mb-2">
+                                            {typeof metrics.win_rate === 'number' ? metrics.win_rate.toFixed(1) : '0.0'}%
+                                        </div>
+                                        <div className="flex gap-3">
+                                            <div className="flex items-center gap-1 mt-1">
+                                                <span className="text-sm text-emerald-500 font-medium">
+                                                    {Math.round((metrics.total_trades || 0) * ((metrics.win_rate || 0) / 100))}
+                                                </span>
+                                                <span className="text-sm text-white">W</span>
+                                            </div>
+                                            <div className="flex items-center gap-1 mt-1">
+                                                <span className="text-sm text-red-500 font-medium">
+                                                    {(metrics.total_trades || 0) - Math.round((metrics.total_trades || 0) * ((metrics.win_rate || 0) / 100))}
+                                                </span>
+                                                <span className="text-sm text-white">L</span>
+                                            </div>
+                                        </div>
+                                    </div>
+                                    <div className="w-20 h-10 flex items-center">
+                                        <canvas ref={winRateChartRef} className={metricsLoading ? 'opacity' : ''} />
+                                    </div>
+                                </div>
+                            </div>
                         </div>
-                        <div className="stat-desc text-emerald-500 text-xs mt-3">+4.2% from last</div>
-                    </div> */}
                     </div>
 
                     <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 col-span-2">
@@ -1642,7 +1612,15 @@ function PortfolioOverview() {
                                                 const realizedPnL = trade.realized_pnl || 0;
                                                 const isProfitable = (totalCost + unrealizedPnL + realizedPnL) > totalCost;
                                                 const portfolioImpact = (unrealizedPnL + realizedPnL) / currentCapital;
-
+                                                // Calculate OER and OEP directly
+                                                const calculatedOER = activeTrades.reduce((sum, trade) => {
+                                                    const riskAmount = metricsService.calculateCurrentRiskAmount(trade, trade.entry_price);
+                                                    return sum + (riskAmount / currentCapital * 100);
+                                                }, 0);
+                                                const calculatedOEP = activeTrades.reduce((sum, trade) => {
+                                                    const totalPnL = (trade.unrealized_pnl || 0) + (trade.realized_pnl || 0);
+                                                    return sum + (totalPnL / currentCapital * 100);
+                                                }, 0);
                                                 const getPortfolioWeightClass = (weight) => {
                                                     if (weight > 0.3) {
                                                         return 'text-rose-400';
@@ -1735,9 +1713,8 @@ function PortfolioOverview() {
                                                         {/* <td className="text-center font-semibold tabular-nums">
                                                             {trade.open_risk > 0 ? '-' : ''}{safeToFixed(trade.open_risk, 2)}%
                                                     </td> */}
-
                                                         <td className="text-center font-semibold tabular-nums text-rose-400">
-                                                            {safeToFixed(((trade.action_prices[0] - trade.stop_loss_price) * trade.remaining_shares / currentCapital) * 100, 2)}%
+                                                            {safeToFixed((metricsService.calculateCurrentRiskAmount(trade, trade.entry_price) / currentCapital) * 100, 2)}%
                                                         </td>
 
                                                         <td className={`text-center font-semibold tabular-nums ${trade.current_var > 0 ? 'text-rose-400' : ''}`}>
@@ -1832,8 +1809,7 @@ function PortfolioOverview() {
                     <div className="col-span-4 space-y-4">
                         {/* Win Rate, PnL and Streak Grid */}
                         <div className="grid grid-cols-2 gap-4">
-
-                            {/* Daily Exposure */}
+                            {/* New Exposure */}
                             <div className="h-48 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
                                 <div className="text-primary text-sm font-semibold">New Exposure</div>
                                 {/* Added justify-center to center the content vertically */}
@@ -1953,7 +1929,7 @@ function PortfolioOverview() {
                                     </div>
                                 </div>
                             </div>
-                            
+
                             <div className="h-48 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
                                 <div className="text-primary text-sm font-semibold mb-4">Streaks</div>
                                 <div className="flex-1 flex flex-col justify-center items-center">
@@ -1966,6 +1942,7 @@ function PortfolioOverview() {
                                     </div>
                                 </div>
                             </div>
+
                             <div className="h-48 bg-base-100 p-6 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
                                 <div className="text-primary text-sm font-semibold mb-2">Profit Factor</div>
                                 <div className="flex-1 flex flex-col">
@@ -1991,6 +1968,37 @@ function PortfolioOverview() {
                                 </div>
                             </div>
 
+                            {/* Average Trade Card - Updated to match */}
+                            <div className="h-48 bg-base-100 p-6 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
+                                <div className="text-primary text-sm font-semibold mb-2">Average Trade</div>
+                                <div className="flex-1 flex flex-col justify-center"> {/* Added justify-center */}
+                                    <div className="grid grid-cols-2 gap-x-12 gap-y-6"> {/* Increased gaps */}
+                                        {/* Win Side */}
+                                        <div className="flex flex-col items-center text-center"> {/* Centered content */}
+                                            <span className="text-gray-400 text-sm mb-1">Win ($)</span>
+                                            <span className="text-emerald-500 text-sm font-bold mb-4"> {/* Made value larger */}
+                                                ${(metrics?.avg_win || 0).toLocaleString()}
+                                            </span>
+                                            <span className="text-gray-400 text-sm mb-1">Win %</span>
+                                            <span className="text-emerald-500 text-sm font-bold"> {/* Made value larger */}
+                                                {(metrics?.avg_gain_percentage || 0).toFixed(2)}%
+                                            </span>
+                                        </div>
+
+                                        {/* Loss Side */}
+                                        <div className="flex flex-col items-center text-center"> {/* Centered content */}
+                                            <span className="text-gray-400 text-sm mb-1">Loss ($)</span>
+                                            <span className="text-rose-500 text-sm font-bold mb-4"> {/* Made value larger */}
+                                                ${Math.abs(metrics?.avg_loss || 0).toLocaleString()}
+                                            </span>
+                                            <span className="text-gray-400 text-sm mb-1">Loss %</span>
+                                            <span className="text-rose-500 text-sm font-bold"> {/* Made value larger */}
+                                                {(metrics?.avg_loss_percentage || 0).toFixed(2)}%
+                                            </span>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                         </div>
                         <div className="grid grid-cols-2 gap-4">
                             <div className="h-48 bg-base-100 p-6 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow col-span-2">
@@ -2055,6 +2063,13 @@ function PortfolioOverview() {
                         fetchTrades();
                     }}
                     existingTrade={selectedTrade}
+                />
+                <DayTradesModal
+                    isOpen={isDayModalOpen}
+                    onClose={() => setIsDayModalOpen(false)}
+                    trades={selectedDayTrades}
+                    date={selectedDate}
+                    onTradeClick={handleTradeClick}
                 />
             </div>
         </>

@@ -167,7 +167,7 @@ const TradeCalendar: React.FC<TradeCalendarProps> = ({
                                 key={dateStr}
                                 onClick={() => handleDateClick(day)}
                                 className={`
-                                    p-3.5 h-[120px] flex flex-col justify-between transition-all relative
+                                    p-2 h-[120px] flex flex-col gap-1.5 transition-all relative
                                     ${hasTrades ? 'hover:bg-base-200 cursor-pointer' : ''}
                                     ${!isCurrentMonth ? 'bg-base-200/50' : ''}
                                     ${isCurrentDay ? 'bg-primary/5' : ''}
@@ -176,37 +176,44 @@ const TradeCalendar: React.FC<TradeCalendarProps> = ({
                                     border-base-300
                                 `}
                             >
-                                <span className={`
-                                    text-sm font-semibold w-7 h-7 flex items-center justify-center rounded-full
-                                    ${isToday(day) ? 'bg-primary text-primary-content' : ''}
-                                    ${!isCurrentMonth ? 'opacity-40' : ''}
-                                `}>
-                                    {format(day, 'd')}
-                                </span>
+                                <div className="flex items-center justify-between">
+                                    <span className={`
+                                        text-sm font-semibold w-6 h-6 flex items-center justify-center rounded-full
+                                        ${isToday(day) ? 'bg-primary text-primary-content' : ''}
+                                        ${!isCurrentMonth ? 'opacity-40' : ''}
+                                    `}>
+                                        {format(day, 'd')}
+                                    </span>
+                                    {hasTrades && (
+                                        <span className="badge badge-sm">{dayData.metrics.numTrades} trades</span>
+                                    )}
+                                </div>
+                                
                                 {hasTrades && (
-                                    <div className="flex flex-col gap-1">
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-xs opacity-60">Trades</span>
-                                            <span className="text-xs font-medium">{dayData.metrics.numTrades}</span>
+                                    <div className="flex flex-col gap-1.5 mt-1">
+                                        <div className={`text-right text-sm font-mono ${dayData.metrics.totalPnL > 0 ? 'text-success' : dayData.metrics.totalPnL < 0 ? 'text-rose-400' : ''}`}>
+                                            ${dayData.metrics.totalPnL.toFixed(2)}
                                         </div>
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-xs opacity-60">PnL</span>
-                                            <span className={`text-xs font-medium ${dayData.metrics.totalPnL >= 0 ? 'text-success' : 'text-error'}`}>
-                                                {dayData.metrics.totalPnL >= 0 ? '+' : ''}{formatCurrency(dayData.metrics.totalPnL)}
-                                            </span>
+                                        
+                                        <div className="flex items-center justify-between text-xs">
+                                            <div className="flex gap-1 items-center opacity-60">
+                                                <span>R</span>
+                                                <span className={dayData.metrics.avgR > 0 ? 'text-success' : dayData.metrics.avgR < 0 ? 'text-rose-400' : ''}>
+                                                    {dayData.metrics.avgR.toFixed(2)}
+                                                </span>
+                                            </div>
+                                            <div className="flex gap-1 items-center">
+                                                <span className="opacity-60">Win</span>
+                                                <span>{((dayData.metrics.winRate / dayData.metrics.numTrades)).toFixed(0)}%</span>
+                                            </div>
                                         </div>
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-xs opacity-60">Avg R</span>
-                                            <span className={`text-xs font-medium ${dayData.metrics.avgR >= 1 ? 'text-success' : 'text-error'}`}>
-                                                {dayData.metrics.avgR.toFixed(1)}R
-                                            </span>
-                                        </div>
-                                        <div className="flex items-center justify-between">
-                                            <span className="text-xs opacity-60">Win Rate</span>
-                                            <span className={`text-xs font-medium ${dayData.metrics.winRate >= 50 ? 'text-success' : 'text-error'}`}>
-                                                {dayData.metrics.winRate.toFixed(0)}%
-                                            </span>
-                                        </div>
+
+                                        {/* Visual indicator for day's performance */}
+                                        <div className={`
+                                            absolute bottom-0 left-0 right-0 h-0.5
+                                            ${dayData.metrics.totalPnL > 0 ? 'bg-success' : 'bg-rose-400'}
+                                            opacity-${Math.min(Math.abs(dayData.metrics.totalPnL) / 100, 100)}
+                                        `} />
                                     </div>
                                 )}
                             </div>
