@@ -325,60 +325,65 @@ const TradePlanner: React.FC = () => {
 
     // Initialize inputs from location state if available
     useEffect(() => {
-        if (location.state) {
-            const {
-                ticker,
-                entryPrice,
-                atr,
-                lowOfDay,
-                positionRisk,
-                strategy,
-                setups,
-                direction,
-                entryNotes
-            } = location.state;
+        const initializeTradeData = async () => {
+            try {
+                // First fetch the current capital
+                const currentCapital = await userSettingsService.getCurrentCapital();
+                const parsedCapital = Number(currentCapital);
+                
+                if (isNaN(parsedCapital) || parsedCapital <= 0) {
+                    console.warn('Invalid capital value received, using default');
+                    setAccountSize(25000);
+                    setInputs(prev => ({
+                        ...prev,
+                        currentCapital: '25000'
+                    }));
+                } else {
+                    console.log('Setting account size to:', parsedCapital);
+                    setAccountSize(parsedCapital);
+                }
 
-            setInputs(prev => ({
-                ...prev,
-                ticker: ticker || '',
-                entryPrice: entryPrice || '',
-                atr: atr || '',
-                lowOfDay: lowOfDay || '',
-                positionRisk: positionRisk || '0.5',
-                strategy: strategy || '',
-                setups: setups || [],
-                direction: direction || DIRECTIONS.LONG,
-                entryNotes: entryNotes || ''
-            }));
+                // Then set the trade data if available
+                if (location.state) {
+                    const {
+                        ticker,
+                        entryPrice,
+                        atr,
+                        lowOfDay,
+                        positionRisk,
+                        strategy,
+                        setups,
+                        direction,
+                        entryNotes
+                    } = location.state;
 
-            // Update latest inputs ref
-            latestInputs.current = {
-                ...latestInputs.current,
-                ticker,
-                entryPrice,
-                atr,
-                lowOfDay,
-                positionRisk,
-                strategy,
-                setups,
-                direction,
-                entryNotes
-            };
+                    const newInputs = {
+                        ...inputs,
+                        ticker: ticker || '',
+                        entryPrice: entryPrice || '',
+                        atr: atr || '',
+                        lowOfDay: lowOfDay || '',
+                        positionRisk: positionRisk || '0.5',
+                        strategy: strategy || '',
+                        setups: setups || [],
+                        direction: direction || DIRECTIONS.LONG,
+                        entryNotes: entryNotes || '',
+                        currentCapital: parsedCapital.toFixed(2)
+                    };
 
-            // Trigger metrics calculation with the new values
-            calculateMetricsWithValue({
-                ...inputs,
-                ticker,
-                entryPrice,
-                atr,
-                lowOfDay,
-                positionRisk,
-                strategy,
-                setups,
-                direction,
-                entryNotes
-            });
-        }
+                    setInputs(newInputs);
+                    latestInputs.current = newInputs;
+
+                    // Trigger metrics calculation with the new values
+                    calculateMetricsWithValue(newInputs);
+                }
+            } catch (error) {
+                console.error('Error initializing trade data:', error);
+                toast.error('Failed to initialize trade data');
+            }
+        };
+
+        initializeTradeData();
     }, [location.state]);
 
     // Fetch active trades

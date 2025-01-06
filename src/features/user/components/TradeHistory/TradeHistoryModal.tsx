@@ -1135,8 +1135,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                             : 0   // wash trade
                     : null,  // trade not closed yet
 
-                notes,
-                mistakes,
+                // mistake_notes: tradeDetails.mistakeNotes || null,
 
                 action_types: tradeDetails.actions.map(a => a.type),
                 action_datetimes: tradeDetails.actions.map(a => a.date.toISOString()),

@@ -37,17 +37,6 @@ function Header() {
     }, [])
 
     const loadPlannedTrades = async () => {
-        const cachedData = localStorage.getItem('plannedTrades')
-        const cachedTimestamp = localStorage.getItem('plannedTradesTimestamp')
-        const now = Date.now()
-
-        // Check if cache is valid
-        if (cachedData && cachedTimestamp && (now - Number(cachedTimestamp)) < CACHE_DURATION) {
-            setPlannedTrades(JSON.parse(cachedData))
-            return
-        }
-
-        // Cache expired or doesn't exist, fetch new data
         try {
             const { data: { user } } = await supabase.auth.getUser()
             if (!user) return
@@ -61,10 +50,8 @@ function Header() {
 
             if (error) throw error
             
-            // Update state and cache
+            // Update state only, no caching
             setPlannedTrades(data || [])
-            localStorage.setItem('plannedTrades', JSON.stringify(data || []))
-            localStorage.setItem('plannedTradesTimestamp', String(now))
         } catch (error) {
             console.error('Error fetching planned trades:', error)
         }
@@ -110,7 +97,13 @@ function Header() {
                         </button>
                         <button
                             className="relative group flex items-center btn btn-ghost hover:bg-base-200 px-4 rounded-xl"
-                            onClick={() => setShowWatchlist(!showWatchlist)}
+                            onClick={() => {
+                                setShowWatchlist(!showWatchlist)
+                                // Refresh trades when opening watchlist
+                                if (!showWatchlist) {
+                                    loadPlannedTrades()
+                                }
+                            }}
                         >
                             <div className="flex items-center gap-3">
                                 <div className="w-8 h-8 flex items-center justify-center bg-emerald-400/10 rounded-lg">
