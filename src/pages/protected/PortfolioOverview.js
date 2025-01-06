@@ -841,23 +841,29 @@ function PortfolioOverview() {
             const winCount = closedTrades.filter(t => t.realized_pnl > 0).length;
             const winRate = closedTrades.length > 0 ? (winCount / closedTrades.length) * 100 : 0;
 
-            setMetrics(prevMetrics => ({
-                ...prevMetrics,
-                totalTrades: tradeCounts.length,
-                totalProfits,
-                totalLosses,
-                winRate,
-                newExposure: {
-                    risk: exposureMetrics.ner.toFixed(2),
-                    profit: exposureMetrics.nep.toFixed(2),
-                    delta: exposureMetrics.deltaNE.toFixed(2)
-                },
-                openExposure: {
-                    risk: exposureMetrics.oer.toFixed(2),
-                    profit: exposureMetrics.oep.toFixed(2),
-                    delta: exposureMetrics.deltaOE.toFixed(2)
-                }
-            }));
+            console.log('Setting metrics with exposureMetrics:', exposureMetrics);
+
+            setMetrics(prevMetrics => {
+                const newMetrics = {
+                    ...prevMetrics,
+                    totalTrades: tradeCounts.length,
+                    totalProfits,
+                    totalLosses,
+                    winRate,
+                    newExposure: {
+                        risk: Number(exposureMetrics.ner).toFixed(2),
+                        profit: Number(exposureMetrics.nep).toFixed(2),
+                        delta: Number(exposureMetrics.deltaNE).toFixed(2)
+                    },
+                    openExposure: {
+                        risk: Number(exposureMetrics.oer).toFixed(2),
+                        profit: Number(exposureMetrics.oep).toFixed(2),
+                        delta: Number(exposureMetrics.deltaOE).toFixed(2)
+                    }
+                };
+                console.log('New metrics state:', newMetrics);
+                return newMetrics;
+            });
 
             // Update active trades state
             const updatedTrades = tradesWithMetrics.map(trade => {
@@ -893,7 +899,8 @@ function PortfolioOverview() {
             const historicalMetrics = await metricsService.fetchHistoricalExposureMetrics(user.id);
             const { data: capitalHistory } = await supabase
                 .from('capital_changes')
-                .select('*')
+                .select('date, capital_amount, realized_pnl, unrealized_pnl')
+                .eq('user_id', user.id)
                 .order('date', { ascending: true });
 
             // Use the latest capital from history
@@ -968,7 +975,7 @@ function PortfolioOverview() {
     // Auto-refresh useEffect
     useEffect(() => {
         let intervalId;
-        if (isAutoRefresh && !isTradeModalOpen) {  
+        if (isAutoRefresh && !isTradeModalOpen) {
             const fetchData = async () => {
                 const cachedData = getMarketDataCache();
                 const now = new Date().getTime();
@@ -988,7 +995,7 @@ function PortfolioOverview() {
             intervalId = setInterval(fetchData, MARKET_DATA_CACHE_EXPIRY);
         }
         return () => clearInterval(intervalId);
-    }, [isAutoRefresh, isTradeModalOpen]);  
+    }, [isAutoRefresh, isTradeModalOpen]);
 
     // Fetch capital history when lastUpdate changes
     useEffect(() => {
@@ -1696,21 +1703,21 @@ function PortfolioOverview() {
                                                         </td>
 
                                                         <td className={`
-    text-center font-semibold tabular-nums
-    ${trade.realized_pnl_percentage ? 
-        (trade.realized_pnl_percentage > 0 ? 'text-emerald-400' : 'text-rose-400')
-        : ''
-    }`
-}>
-    {trade.realized_pnl_percentage ? (
-        <>
-            {trade.realized_pnl_percentage > 0 ? '+' : ''}
-            {safeToFixed(trade.realized_pnl_percentage)}%
-        </>
-    ) : (
-        <span className="text-white">-</span>
-    )}
-</td>
+                                                                    text-center font-semibold tabular-nums
+                                                                    ${trade.realized_pnl_percentage ?
+                                                                (trade.realized_pnl_percentage > 0 ? 'text-emerald-400' : 'text-rose-400')
+                                                                : ''
+                                                            }`
+                                                        }>
+                                                            {trade.realized_pnl_percentage ? (
+                                                                <>
+                                                                    {trade.realized_pnl_percentage > 0 ? '+' : ''}
+                                                                    {safeToFixed(trade.realized_pnl_percentage)}%
+                                                                </>
+                                                            ) : (
+                                                                <span className="text-white">-</span>
+                                                            )}
+                                                        </td>
 
 
                                                         <td className={`
@@ -1829,8 +1836,8 @@ function PortfolioOverview() {
                                 <div className="flex-1 flex flex-col justify-center">
                                     <div className="flex flex-col items-center mb-1 mt-auto">
                                         <DeltaGauge
-                                            profit={Number(metrics?.nep || 0)}
-                                            risk={Number(metrics?.ner || 0)}
+                                            profit={Number(metrics?.newExposure?.profit || 0)}
+                                            risk={Number(metrics?.newExposure?.risk || 0)}
                                             size={100}
                                         />
                                     </div>
@@ -1838,13 +1845,13 @@ function PortfolioOverview() {
                                         <div className="flex justify-between items-center">
                                             <div className="text-xs">New Risk</div>
                                             <div className={`text-sm font-bold text-rose-400 ${metricsLoading ? 'opacity-50' : ''}`}>
-                                                {((metrics?.ner || 0).toFixed(2))}%
+                                                {Number(metrics?.newExposure?.risk || 0).toFixed(2)}%
                                             </div>
                                         </div>
                                         <div className="flex justify-between items-center">
                                             <div className="text-xs">New Profit</div>
                                             <div className={`text-sm font-bold text-emerald-400 ${metricsLoading ? 'opacity-50' : ''}`}>
-                                                {((metrics?.nep || 0).toFixed(2))}%
+                                                {Number(metrics?.newExposure?.profit || 0).toFixed(2)}%
                                             </div>
                                         </div>
                                     </div>
@@ -1901,8 +1908,8 @@ function PortfolioOverview() {
                                 <div className="flex-1 flex flex-col justify-center">
                                     <div className="flex flex-col items-center mb-1 mt-auto">
                                         <DeltaGauge
-                                            profit={Number(metrics?.oep || 0)}
-                                            risk={Number(metrics?.oer || 0)}
+                                            profit={Number(metrics?.openExposure?.profit || 0)}
+                                            risk={Number(metrics?.openExposure?.risk || 0)}
                                             size={100}
                                             type="open"
                                         />
@@ -1911,13 +1918,13 @@ function PortfolioOverview() {
                                         <div className="flex justify-between items-center">
                                             <div className="text-xs">Open Risk</div>
                                             <div className={`text-sm font-bold text-rose-500 ${metricsLoading ? 'opacity-50' : ''}`}>
-                                                {((metrics?.oer || 0).toFixed(2))}%
+                                                {Number(metrics?.openExposure?.risk || 0).toFixed(2)}%
                                             </div>
                                         </div>
                                         <div className="flex justify-between items-center">
                                             <div className="text-xs">Open Profit</div>
                                             <div className={`text-sm font-bold text-emerald-500 ${metricsLoading ? 'opacity-50' : ''}`}>
-                                                {((metrics?.oep || 0).toFixed(2))}%
+                                                {Number(metrics?.openExposure?.profit || 0).toFixed(2)}%
                                             </div>
                                         </div>
                                     </div>

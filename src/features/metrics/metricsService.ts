@@ -745,12 +745,23 @@ export class MetricsService {
             const recentTrades = allTrades.filter(trade => 
                 dayjs(trade.entry_datetime).isAfter(dayjs().subtract(7, 'days')));
             
+            // Use a Map to track processed trades
+            const processedTrades = new Map();
+            
             const ner = recentTrades.reduce((sum, trade) => {
+                // Skip if already processed
+                if (processedTrades.has(trade.id)) {
+                    return sum;
+                }
+                processedTrades.set(trade.id, true);
+
                 // Calculate risk_per_share if not available
                 const riskPerShare = trade.risk_per_share ?? 
                     Math.abs(trade.entry_price - trade.stop_loss_price);
-                const riskAmount = riskPerShare * trade.remaining_shares;
+                // Use total_shares to get the initial risk taken
+                const riskAmount = riskPerShare * trade.total_shares;
                 const riskPercentage = (riskAmount / currentCapital) * 100;
+                console.log(`Trade ${trade.ticker} (${trade.id}): Risk Amount = ${riskAmount}, Risk % = ${riskPercentage}%, Total = ${sum + riskPercentage}%`);
                 return sum + riskPercentage;
             }, 0);
 
@@ -1076,6 +1087,7 @@ export class MetricsService {
         exposureMetrics: ExposureMetrics
     ): Promise<void> {
         const today = new Date().toISOString().split('T')[0];  // YYYY-MM-DD
+        console.log('Upserting exposure metrics:', exposureMetrics);
     
         const { error } = await supabase
             .from('trading_metrics')  // New table for exposure metrics
@@ -1086,19 +1098,20 @@ export class MetricsService {
                 // der: exposureMetrics.der,
                 // dep: exposureMetrics.dep,
                 // delta_de: exposureMetrics.deltaDE,
-                ner: exposureMetrics.ner,
-                nep: exposureMetrics.nep,
-                delta_ne: exposureMetrics.deltaNE,
-                oer: exposureMetrics.oer,
-                oep: exposureMetrics.oep,
-                delta_oe: exposureMetrics.deltaOE,
-                updated_at: new Date().toISOString()
+                ner: Number(exposureMetrics.ner.toFixed(2)),
+                nep: Number(exposureMetrics.nep.toFixed(2)),
+                delta_ne: Number(exposureMetrics.deltaNE.toFixed(2)),
+                oer: Number(exposureMetrics.oer.toFixed(2)),
+                oep: Number(exposureMetrics.oep.toFixed(2)),
+                delta_oe: Number(exposureMetrics.deltaOE.toFixed(2))
             }, {
                 onConflict: 'user_id,date'
-            })
-            .select();
+            });
     
-        if (error) throw error;
+        if (error) {
+            console.error('Error upserting exposure metrics:', error);
+            throw error;
+        }
     }
     
     // Keep the original for performance metrics

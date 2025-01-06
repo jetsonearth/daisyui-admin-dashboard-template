@@ -237,8 +237,6 @@ function TradeLog() {
                     action_datetimes,
                     action_prices,
                     action_shares,
-                    notes,
-                    mistakes,
                     mae_price,
                     mae_r,
                     mae_dollars,
@@ -1585,6 +1583,7 @@ function TradeLog() {
                     onTradeAdded={handleTradeUpdated}
                     existingTrade={selectedTrade}
                 />
+                
             </TitleCard>
         </div>
     );

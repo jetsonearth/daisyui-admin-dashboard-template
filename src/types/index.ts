@@ -166,6 +166,7 @@ export interface Trade {
     applied_management_tags?: string[];
     applied_mistake_tags?: string[];
     applied_strength_tags?: string[];
+    outcome_status?: number;
 }
 
 export interface WatchlistTrade {
