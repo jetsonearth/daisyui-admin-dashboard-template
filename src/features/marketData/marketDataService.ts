@@ -157,10 +157,12 @@ class MarketDataService {
 
             // First get the text response
             const textResponse = await response.text();
+            console.log('📡 Raw response:', textResponse);
             
             try {
                 // Then parse it as JSON
                 const data = JSON.parse(textResponse);
+                console.log('🎯 Parsed data:', data);
                 
                 if (!data || data.error) {
                     throw new Error(data?.error || 'Invalid response from server');
@@ -176,7 +178,14 @@ class MarketDataService {
                         };
                         this.cache.set(symbol, { data: quote, timestamp: now });
                         result[symbol] = quote;
+                        console.log(`✅ Cached quote for ${symbol}:`, quote);
                     });
+
+                    // Check for any missing tickers
+                    const missingTickers = symbolsToFetch.filter(symbol => !data.prices[symbol]);
+                    if (missingTickers.length > 0) {
+                        console.warn('⚠️ Missing data for tickers:', missingTickers);
+                    }
                 }
 
                 console.log('✅ Batch quotes fetched successfully');

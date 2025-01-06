@@ -1033,7 +1033,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             }
 
             // Calculate base trade values
-            const { totalShares, remainingShares, entryPrice, exitPrice, avgCost, totalCost, trimmedPercentage } = calculateTradeBaseValues(tradeDetails.actions);
+            const { totalShares, remainingShares, entryPrice, exitPrice, avgCost, totalCost, trimmedPercentage, realizedGain, realizedPercentage } = calculateTradeBaseValues(tradeDetails.actions);
 
             // Calculate metrics
             const metrics = await calculateMetrics(
@@ -1124,8 +1124,8 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 etd_r: updatedMetrics.etd.r,
 
                 r_target_5: updatedMetrics.realized.target,
-                realized_pnl: updatedMetrics.realized.gain,
-                realized_pnl_percentage: updatedMetrics.realized.percentage,
+                realized_pnl: realizedGain,
+                realized_pnl_percentage: realizedPercentage,
                 risk_reward_ratio: updatedMetrics.realized.rrr,
                 outcome_status: remainingShares === 0
                     ? updatedMetrics.realized.gain > 0
@@ -1192,8 +1192,8 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             }
 
             // Handle capital changes for historical trades
-            if (result[0].status === TRADE_STATUS.CLOSED) {
-                console.log('Handling capital changes for closed trade:', result[0]);
+            if (result[0].status === TRADE_STATUS.CLOSED || updatedMetrics.realized.gain !== 0) {
+                console.log('Handling capital changes for trade with realized PnL:', result[0]);
                 await capitalService.handleRealizedPnL(result[0]);
             }
 
@@ -1232,6 +1232,12 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
 
             // For non-closed trades, update list and close modal
             onTradeAdded?.();
+
+            // If onSave is provided (from PortfolioOverview), call it to trigger market data update
+            if (onSave) {
+                onSave();
+            }
+
             onClose();
         } catch (error) {
             console.error('Error submitting trade:', error);
@@ -1247,10 +1253,12 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         let totalShares = 0;
         let remainingShares = 0;
         let totalCost = 0;
-        let entryPrice = 0; // New variable for the opening price
-        let avgCost = 0; // Renamed from entryPrice to avgCost
+        let entryPrice = 0;
+        let avgCost = 0;
         let trimmedPercentage = 0;
         let exitPrice = null;
+        let realizedGain = 0;
+        let realizedPercentage = 0;
 
         for (const action of actions) {
             const shares = parseFloat(action.shares);
@@ -1261,14 +1269,18 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 remainingShares += shares;
                 totalCost += shares * price;
                 if (totalShares > 0) {
-                    avgCost = totalCost / totalShares; // Calculate average cost
+                    avgCost = totalCost / totalShares;
                     if (entryPrice === 0) {
-                        entryPrice = price; // Set opening price only once
+                        entryPrice = price;
                     }
                 }
             } else {
                 remainingShares -= shares;
                 trimmedPercentage = (remainingShares / totalShares) * 100;
+                // Calculate realized PnL for this sell
+                const gainOnThisSell = (price - avgCost) * shares;
+                realizedGain += gainOnThisSell;
+                realizedPercentage = (realizedGain / (avgCost * totalShares)) * 100;
                 if (remainingShares === 0) {
                     exitPrice = price;
                 }
@@ -1278,11 +1290,13 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         return {
             totalShares,
             remainingShares,
-            entryPrice, // Return the opening price
+            entryPrice,
             exitPrice,
-            avgCost, // Return the average cost
+            avgCost,
             totalCost,
-            trimmedPercentage
+            trimmedPercentage,
+            realizedGain,
+            realizedPercentage
         };
     };
 

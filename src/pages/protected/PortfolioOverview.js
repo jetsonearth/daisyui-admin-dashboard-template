@@ -337,14 +337,7 @@ function PortfolioOverview() {
     const handleTradeClick = async (trade) => {
         setLoadingTradeId(trade.id);
 
-        // Check cache first
-        if (tradeCache[trade.id]) {
-            setSelectedTrade(tradeCache[trade.id]);
-            setIsTradeModalOpen(true);
-            setLoadingTradeId(null);
-            return;
-        }
-
+        // Instead of using cache, always fetch fresh data
         try {
             const { data: tradeDetails, error } = await supabase
                 .from('trades')
@@ -353,14 +346,6 @@ function PortfolioOverview() {
                 .single();
 
             if (error) throw error;
-
-            // Cache the trade data
-            const newCache = {
-                ...tradeCache,
-                [trade.id]: tradeDetails
-            };
-            setMemoryTradeCache(newCache);
-            setTradeCache(trade.id, tradeDetails);
 
             setSelectedTrade(tradeDetails);
             setIsTradeModalOpen(true);
@@ -803,7 +788,6 @@ function PortfolioOverview() {
                         status,
                         direction,
                         stop_loss_price,
-                        initial_risk_amount,
                         unrealized_pnl,
                         realized_pnl,
                         entry_datetime,
@@ -984,7 +968,7 @@ function PortfolioOverview() {
     // Auto-refresh useEffect
     useEffect(() => {
         let intervalId;
-        if (isAutoRefresh) {
+        if (isAutoRefresh && !isTradeModalOpen) {  
             const fetchData = async () => {
                 const cachedData = getMarketDataCache();
                 const now = new Date().getTime();
@@ -1001,14 +985,10 @@ function PortfolioOverview() {
                     setLastUpdate(dayjs(cachedData.timestamp).format('HH:mm:ss'));
                 }
             };
-
-            fetchData(); // Initial fetch
             intervalId = setInterval(fetchData, MARKET_DATA_CACHE_EXPIRY);
         }
-        return () => {
-            if (intervalId) clearInterval(intervalId);
-        };
-    }, [isAutoRefresh]);
+        return () => clearInterval(intervalId);
+    }, [isAutoRefresh, isTradeModalOpen]);  
 
     // Fetch capital history when lastUpdate changes
     useEffect(() => {
@@ -1425,6 +1405,34 @@ function PortfolioOverview() {
         };
     }, [capitalComposition]);
 
+    // Add realtime subscription for trade updates
+    useEffect(() => {
+        if (!cachedUser) return;
+
+        const tradesChannel = supabase
+            .channel('trades_changes')
+            .on(
+                'postgres_changes',
+                {
+                    event: '*',
+                    schema: 'public',
+                    table: 'trades',
+                    filter: `user_id=eq.${cachedUser.id}`
+                },
+                async (payload) => {
+                    console.log('Trade change detected:', payload);
+                    // Refresh trades and market data
+                    await fetchTrades();
+                    await updateMarketData();
+                }
+            )
+            .subscribe();
+
+        return () => {
+            tradesChannel.unsubscribe();
+        };
+    }, [cachedUser]);
+
     return (
         <>
             <AnimatePresence>
@@ -1687,20 +1695,23 @@ function PortfolioOverview() {
                                                             )}
                                                         </td>
 
-
                                                         <td className={`
-                                                    text-center font-semibold tabular-nums
-                                                    ${trade.realized_pnl_percentage > 0 ? 'text-emerald-400' : 'text-rose-400'}
-                                                `}>
-                                                            {trade.status === TRADE_STATUS.CLOSED ? (
-                                                                <>
-                                                                    {trade.realized_pnl_percentage > 0 ? '+' : ''}
-                                                                    {safeToFixed(trade.realized_pnl_percentage)}%
-                                                                </>
-                                                            ) : (
-                                                                <span className="text-white">-</span>
-                                                            )}
-                                                        </td>
+    text-center font-semibold tabular-nums
+    ${trade.realized_pnl_percentage ? 
+        (trade.realized_pnl_percentage > 0 ? 'text-emerald-400' : 'text-rose-400')
+        : ''
+    }`
+}>
+    {trade.realized_pnl_percentage ? (
+        <>
+            {trade.realized_pnl_percentage > 0 ? '+' : ''}
+            {safeToFixed(trade.realized_pnl_percentage)}%
+        </>
+    ) : (
+        <span className="text-white">-</span>
+    )}
+</td>
+
 
                                                         <td className={`
                                                     text-center font-semibold tabular-nums
@@ -1779,7 +1790,10 @@ function PortfolioOverview() {
                                 setIsTradeModalOpen(false);
                                 setTimeout(() => {
                                     setSelectedTrade(null);
+                                    // Clear the trade cache to force fresh data fetch
+                                    setMemoryTradeCache({});
                                     fetchTrades();
+                                    updateMarketData();
                                 }, 100);
                             }}
                             existingTrade={selectedTrade}
@@ -2059,7 +2073,10 @@ function PortfolioOverview() {
                     onTradeAdded={() => {
                         setIsTradeModalOpen(false);
                         setSelectedTrade(null);
+                        // Clear the trade cache to force fresh data fetch
+                        setMemoryTradeCache({});
                         fetchTrades();
+                        updateMarketData();
                     }}
                     existingTrade={selectedTrade}
                 />
