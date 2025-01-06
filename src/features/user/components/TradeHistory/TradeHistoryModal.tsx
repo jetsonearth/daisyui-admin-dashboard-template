@@ -243,11 +243,11 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     // Memoize metrics calculation
     const calculatedMetrics = useMemo(() => {
         if (!existingTrade) return initialMetricsState;
-        
+
         const actualEntryPrice = existingTrade.entry_price || 0;
         const actualExitPrice = existingTrade.exit_price || 0;
         const stopLossPrice = existingTrade.stop_loss_price || 0;
-        
+
         return {
             ...initialMetricsState,
             efficiency: {
@@ -1083,6 +1083,9 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 trimmed_percentage: trimmedPercentage,
                 status: remainingShares > 0 ? TRADE_STATUS.OPEN : TRADE_STATUS.CLOSED,
                 risk_per_share: Math.abs(entryPrice - parseFloat(tradeDetails.stopLossPrice)),
+                ...(remainingShares === 0 && {
+                    exit_datetime: tradeDetails.actions[tradeDetails.actions.length - 1].date.toISOString()
+                }),
 
                 // Calculate holding period in days
                 holding_period: exitPrice ?
@@ -1124,10 +1127,10 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 realized_pnl: updatedMetrics.realized.gain,
                 realized_pnl_percentage: updatedMetrics.realized.percentage,
                 risk_reward_ratio: updatedMetrics.realized.rrr,
-                outcome_status: remainingShares === 0 
-                    ? updatedMetrics.realized.gain > 0 
+                outcome_status: remainingShares === 0
+                    ? updatedMetrics.realized.gain > 0
                         ? 1  // winning trade
-                        : updatedMetrics.realized.gain < 0 
+                        : updatedMetrics.realized.gain < 0
                             ? -1  // losing trade
                             : 0   // wash trade
                     : null,  // trade not closed yet
@@ -1546,68 +1549,79 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                         </div>
                                                     </div>
 
-                                                    <div className="overflow-x-auto">
-                                                        <table className="table w-full">
-                                                            <thead>
-                                                                <tr>
-                                                                    <th>Type</th>
-                                                                    <th>Date/Time</th>
-                                                                    <th>Shares</th>
-                                                                    <th>Price</th>
-                                                                </tr>
-                                                            </thead>
-                                                            <tbody>
-                                                                {tradeDetails.actions.map((action, index) => (
-                                                                    <tr key={index}>
-                                                                        <td className="relative">
-                                                                            <button
-                                                                                className={`btn btn-sm ${action.type === 'BUY' ? 'btn-success' : 'btn-error'}`}
-                                                                                onClick={() => toggleActionType(index)}
-                                                                            >
-                                                                                {action.type}
-                                                                            </button>
-                                                                        </td>
-                                                                        <td className="relative" style={{ minWidth: '280px' }}>
-                                                                            <DateTimePicker
-                                                                                value={action.date}
-                                                                                onChange={(date) => handleActionChange(index, 'date', date)}
-                                                                            />
-                                                                        </td>
-                                                                        <td>
-                                                                            <input
-                                                                                type="number"
-                                                                                value={action.shares}
-                                                                                onChange={(e) => handleActionChange(index, 'shares', parseFloat(e.target.value))}
-                                                                                className="input input-bordered input-sm w-full max-w-xs bg-base-200"
-                                                                            />
-                                                                        </td>
-                                                                        <td>
-                                                                            <input
-                                                                                type="number"
-                                                                                value={action.price}
-                                                                                onChange={(e) => handleActionChange(index, 'price', parseFloat(e.target.value))}
-                                                                                className="input input-bordered input-sm w-full max-w-xs bg-base-200"
-                                                                            />
-                                                                        </td>
-                                                                    </tr>
-                                                                ))}
-                                                            </tbody>
-                                                        </table>
-                                                        <div className="flex justify-center items-center gap-4 mt-4">
-                                                            <button
-                                                                className="btn btn-sm btn-primary"
-                                                                onClick={addAction}
-                                                            >
-                                                                +
-                                                            </button>
-                                                            {tradeDetails.actions.length > 0 && (
-                                                                <button
-                                                                    className="btn btn-sm btn-error"
-                                                                    onClick={() => removeAction(tradeDetails.actions.length - 1)}
-                                                                >
-                                                                    -
-                                                                </button>
-                                                            )}
+                                                    {/* Added wrapper div for grouping */}
+                                                    <div className="mt-4 pt-8"> {/* Increased top margin for separation */}
+                                                        <div className="card bg-base-200 shadow-xl"> {/* Using DaisyUI card component */}
+                                                            <div className="card-body p-6">
+                                                                <h3 className="card-title text-gray-300 mb-4">Manage Positions</h3>
+
+                                                                {/* Added max height and overflow for scrolling */}
+                                                                <div className="max-h-[500px] overflow-y-auto overflow-x-auto rounded-lg bg-base-100 p-4">
+                                                                    <table className="table w-full">
+                                                                        <thead className="sticky top-0 bg-base-100 z-10"> {/* Make header sticky */}
+                                                                            <tr>
+                                                                                <th>Type</th>
+                                                                                <th>Date/Time</th>
+                                                                                <th>Shares</th>
+                                                                                <th>Price</th>
+                                                                            </tr>
+                                                                        </thead>
+                                                                        <tbody>
+                                                                            {tradeDetails.actions.map((action, index) => (
+                                                                                <tr key={index}>
+                                                                                    <td className="relative">
+                                                                                        <button
+                                                                                            className={`btn btn-sm ${action.type === 'BUY' ? 'btn-success' : 'btn-error'}`}
+                                                                                            onClick={() => toggleActionType(index)}
+                                                                                        >
+                                                                                            {action.type}
+                                                                                        </button>
+                                                                                    </td>
+                                                                                    <td className="relative" style={{ minWidth: '280px' }}>
+                                                                                        <DateTimePicker
+                                                                                            value={action.date}
+                                                                                            onChange={(date) => handleActionChange(index, 'date', date)}
+                                                                                        />
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input
+                                                                                            type="number"
+                                                                                            value={action.shares}
+                                                                                            onChange={(e) => handleActionChange(index, 'shares', parseFloat(e.target.value))}
+                                                                                            className="input input-bordered input-sm w-full max-w-xs bg-base-200"
+                                                                                        />
+                                                                                    </td>
+                                                                                    <td>
+                                                                                        <input
+                                                                                            type="number"
+                                                                                            value={action.price}
+                                                                                            onChange={(e) => handleActionChange(index, 'price', parseFloat(e.target.value))}
+                                                                                            className="input input-bordered input-sm w-full max-w-xs bg-base-200"
+                                                                                        />
+                                                                                    </td>
+                                                                                </tr>
+                                                                            ))}
+                                                                        </tbody>
+                                                                    </table>
+                                                                </div>
+
+                                                                <div className="flex justify-center items-center gap-4 mt-4">
+                                                                    <button
+                                                                        className="btn btn-sm btn-primary"
+                                                                        onClick={addAction}
+                                                                    >
+                                                                        +
+                                                                    </button>
+                                                                    {tradeDetails.actions.length > 0 && (
+                                                                        <button
+                                                                            className="btn btn-sm btn-error"
+                                                                            onClick={() => removeAction(tradeDetails.actions.length - 1)}
+                                                                        >
+                                                                            -
+                                                                        </button>
+                                                                    )}
+                                                                </div>
+                                                            </div>
                                                         </div>
                                                     </div>
                                                 </div>

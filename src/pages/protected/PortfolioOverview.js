@@ -1535,7 +1535,6 @@ function PortfolioOverview() {
 
                     <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 col-span-2">
                         <div className="stat w-full h-32">
-                            <div className="stat-title text-base text-gray-400">Capital History</div>
                             <div className="w-full h-24 mt-1">
                                 <canvas ref={capitalChartRef} />
                             </div>
