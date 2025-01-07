@@ -81,7 +81,7 @@ const defaultTradeDetails: TradeDetails = {
         price: ''
     }],
     strategy: '',
-    setups: [],
+    setups: []
 };
 
 
@@ -208,12 +208,33 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         };
     }, [existingTrade]);
 
+    const [currentCapital, setCurrentCapital] = useState<number>(0);
+    const [currentPrice] = useState(existingTrade?.last_price || 0);
+    
     useEffect(() => {
         if (existingTrade) {
-            console.log('Setting metrics from existing trade:', existingTrade);
-            setMetrics(calculatedMetrics);
+            const initializeModal = async () => {
+                // Fetch capital
+                const { data: capitalData } = await capitalService.getCurrentCapital();
+                const capital = capitalData?.[0]?.capital_amount || await capitalService.getStartingCapital();
+                setCurrentCapital(capital);
+
+                // Set metrics only once
+                setMetrics(calculatedMetrics);
+            };
+
+            initializeModal();
         }
     }, [existingTrade, calculatedMetrics]);
+
+    useEffect(() => {
+        const fetchCapital = async () => {
+            const { data: capitalData } = await capitalService.getCurrentCapital();
+            const capital = capitalData?.[0]?.capital_amount || await capitalService.getStartingCapital();
+            setCurrentCapital(capital);
+        };
+        fetchCapital();
+    }, []);
 
     // Memoize trade details initialization
     const initialTradeDetails = useMemo(() => {
@@ -648,21 +669,16 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     const handleActionChange = (index: number, field: keyof Action, value: any) => {
         const updatedActions = [...tradeDetails.actions];
         const action = { ...updatedActions[index] };
-    
+
         if (field === 'date') {
             action[field] = new Date(value);
             setReferenceDateTime(action.date);  // Always update reference time when any date changes
         } else {
             action[field] = value;
         }
-    
+
         updatedActions[index] = action;
         setTradeDetails({ ...tradeDetails, actions: updatedActions });
-    
-        // If this is the last action, update currentAction for preview
-        if (index === updatedActions.length - 1) {
-            setCurrentAction(action);
-        }
     };
 
     const toggleActionType = (index: number) => {
@@ -965,11 +981,11 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                     exit: metrics.efficiency?.exit || 0,
                     total: metrics.efficiency?.total || 0
                 },
-                mae: metrics.mae || { price: 0, r: 0, dollars: 0, ticks: 0 },
-                mfe: metrics.mfe || { price: 0, r: 0, dollars: 0, ticks: 0 },
-                etd: metrics.etd || { dollars: 0, r: 0, ticks: 0 },
-                rdt: metrics.rdt || { dollars: 0, r: 0, ticks: 0 },
-                rds: metrics.rds || { dollars: 0, r: 0, ticks: 0 },
+                mae: metrics.mae || { price: 0, r: 0, dollars: 0 },
+                mfe: metrics.mfe || { price: 0, r: 0, dollars: 0},
+                etd: metrics.etd || { dollars: 0, r: 0},
+                rdt: metrics.rdt || { dollars: 0, r: 0},
+                rds: metrics.rds || { dollars: 0, r: 0},
                 realized: metrics.realized || { target: 0, gain: 0, percentage: 0, rrr: 0 },
                 price: metrics.price || { entry: 0, exit: 0, avgCost: 0, stopLoss: 0 },
                 risk: metrics.risk || { perShare: 0, total: 0 },
@@ -1007,12 +1023,10 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
 
                 // Metrics from calculation
                 mae_price: updatedMetrics.mae.price,
-                mae_ticks: updatedMetrics.mae.ticks,
                 mae_r: updatedMetrics.mae.r,
                 mae_dollars: updatedMetrics.mae.dollars,
 
                 mfe_price: updatedMetrics.mfe.price,
-                mfe_ticks: updatedMetrics.mfe.ticks,
                 mfe_r: updatedMetrics.mfe.r,
                 mfe_dollars: updatedMetrics.mfe.dollars,
 
@@ -1025,15 +1039,12 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 total_efficiency: updatedMetrics.efficiency.total,
 
                 rdt_dollars: updatedMetrics.rdt.dollars,
-                rdt_ticks: updatedMetrics.rdt.ticks,
                 rdt_r: updatedMetrics.rdt.r,
 
                 rds_dollars: updatedMetrics.rds.dollars,
-                rds_ticks: updatedMetrics.rds.ticks,
                 rds_r: updatedMetrics.rds.r,
 
                 etd_dollars: updatedMetrics.etd.dollars,
-                etd_ticks: updatedMetrics.etd.ticks,
                 etd_r: updatedMetrics.etd.r,
 
                 r_target_5: updatedMetrics.realized.target,
@@ -1586,6 +1597,9 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                         tradeDetails={tradeDetails}
                                                         currentAction={currentAction}
                                                         trailingStopLoss={tradeDetails.trailingStopLoss}
+                                                        existingTrade={existingTrade}
+                                                        currentCapital={currentCapital}
+                                                        currentPrice={currentPrice}
                                                     />
                                                 ) : (
 

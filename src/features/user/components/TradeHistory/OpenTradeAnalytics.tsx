@@ -1,6 +1,7 @@
 import React, { useMemo } from 'react';
-import { TradeDetails, Action } from '../../../../types';
+import { TradeDetails, Action, OpenTradeAnalyticsProps } from '../../../../types';
 import { ArrowTrendingUpIcon, ArrowTrendingDownIcon, ChartBarIcon } from '@heroicons/react/24/outline';
+import { metricsService } from '../../../metrics/metricsService';
 
 interface MetricItemProps {
     label: string;
@@ -22,22 +23,30 @@ const MetricItem: React.FC<MetricItemProps> = ({ label, value }) => (
     </div>
 );
 
+// const MetricsCard: React.FC<MetricsCardProps> = ({ title, metrics }) => (
+//     <div className="bg-base-200/50 backdrop-blur-sm p-4 rounded-lg">
+//         <h3 className="text-sm font-medium mb-4">{title}</h3>
+//         <div className="space-y-2">
+//             {metrics.map((metric, index) => (
+//                 <MetricItem key={index} {...metric} />
+//             ))}
+//         </div>
+//     </div>
+// );
+
 const MetricsCard: React.FC<MetricsCardProps> = ({ title, metrics }) => (
     <div className="bg-base-200/50 backdrop-blur-sm p-4 rounded-lg">
-        <h3 className="text-sm font-medium mb-4">{title}</h3>
-        <div className="space-y-2">
+        <h3 className="text-base font-medium mb-4 flex items-center gap-2">
+            <ChartBarIcon className="w-5 h-5" />
+            {title}
+        </h3>
+        <div className="grid grid-cols-2 gap-4">
             {metrics.map((metric, index) => (
                 <MetricItem key={index} {...metric} />
             ))}
         </div>
     </div>
 );
-
-interface OpenTradeAnalyticsProps {
-    tradeDetails: TradeDetails;
-    currentAction: Action | null;
-    trailingStopLoss: string;
-}
 
 // Utility functions for formatting
 const formatPrice = (price: number): string => `$${price.toFixed(2)}`;
@@ -49,7 +58,8 @@ const calculateCurrentPosition = (actions: Action[]) => {
     let shares = 0;
     let totalCost = 0;
 
-    actions.forEach(action => {
+    // Only process actions that have both shares and price
+    actions.filter(action => action.shares && action.price).forEach(action => {
         const actionShares = parseFloat(action.shares);
         const actionPrice = parseFloat(action.price);
 
@@ -63,9 +73,11 @@ const calculateCurrentPosition = (actions: Action[]) => {
     });
 
     const avgCost = shares > 0 ? totalCost / shares : 0;
-    const lastPrice = actions.length > 0 ? parseFloat(actions[actions.length - 1].price) : 0;
+    const lastValidAction = actions.filter(a => a.shares && a.price).pop();
+    const lastPrice = lastValidAction ? parseFloat(lastValidAction.price) : 0;
     const unrealizedPnL = shares * (lastPrice - avgCost);
-    const initialRisk = Math.abs(avgCost - parseFloat(actions[0].price));
+    const firstValidAction = actions.filter(a => a.shares && a.price)[0];
+    const initialRisk = firstValidAction ? Math.abs(avgCost - parseFloat(firstValidAction.price)) : 0;
     const unrealizedR = initialRisk ? unrealizedPnL / (initialRisk * shares) : 0;
 
     return {
@@ -121,11 +133,16 @@ const calculateTrailingStopOutcome = (
     };
 };
 
-export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
-    tradeDetails,
-    currentAction,
-    trailingStopLoss
-}) => {
+export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = (props) => {
+    const {
+        tradeDetails,
+        currentAction,
+        trailingStopLoss,
+        existingTrade,
+        currentCapital,
+        currentPrice
+    } = props;
+
     // Calculate current position metrics
     const currentMetrics = useMemo(() => {
         return calculateCurrentPosition(tradeDetails.actions);
@@ -142,6 +159,16 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
         if (!trailingStopLoss) return null;
         return calculateTrailingStopOutcome(currentMetrics, parseFloat(trailingStopLoss));
     }, [currentMetrics, trailingStopLoss]);
+
+    const currentPositionMetrics = [
+        { label: 'Total Shares', value: existingTrade.remaining_shares },
+        { label: 'Average Cost', value: formatPrice(existingTrade.entry_price) },
+        { label: 'Current RRR', value: formatR(existingTrade.risk_reward_ratio) },
+        { label: 'Realized P&L', value: formatPrice(existingTrade.realized_pnl) },
+        { label: 'Realized P&L %', value: formatPercentage((existingTrade.realized_pnl / (existingTrade.entry_price * existingTrade.total_shares)) * 100) },
+        { label: '5R Target Distance', value: formatPercentage(((existingTrade.r_target_5 - currentPrice) / currentPrice) * 100) },
+        { label: 'Portfolio Weight', value: formatPercentage((existingTrade.remaining_shares * existingTrade.entry_price / currentCapital) * 100) },
+        { label: 'Current Heat', value: formatPercentage((metricsService.calculateCurrentRiskAmount(existingTrade, currentPrice) / currentCapital) * 100) }    ];
 
     return (
         <div className="space-y-8">
