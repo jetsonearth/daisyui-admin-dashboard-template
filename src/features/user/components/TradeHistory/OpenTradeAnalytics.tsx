@@ -99,43 +99,82 @@ const calculateCurrentPosition = (actions: Action[]) => {
     };
 };
 
-const calculateActionImpact = (currentMetrics: ReturnType<typeof calculateCurrentPosition>, action: Action) => {
-    const actionShares = parseFloat(action.shares);
-    const actionPrice = parseFloat(action.price);
-    const newShares = action.type === 'BUY'
-        ? currentMetrics.shares + actionShares
-        : currentMetrics.shares - actionShares;
+const calculateActionImpact = (currentPosition: any, action: Action, tradeDetails: TradeDetails) => {
+    console.log('Calculating action impact:', { currentPosition, action });
+    
+    const shares = parseFloat(action.shares);
+    const price = parseFloat(action.price);
+    
+    if (isNaN(shares) || isNaN(price)) {
+        console.log('Invalid shares or price:', { shares, price });
+        return {
+            newShares: currentPosition.shares,
+            newAvgCost: currentPosition.avgCost,
+            realizedPnL: 0,
+            realizedR: 0,
+            remainingRisk: 0
+        };
+    }
 
-    const totalCost = currentMetrics.avgCost * currentMetrics.shares;
-    const actionCost = actionShares * actionPrice;
-    const newAvgCost = action.type === 'BUY'
-        ? (totalCost + actionCost) / newShares
-        : (totalCost - actionCost) / (newShares || 1);
+    // For LONG positions:
+    // - BUY increases position
+    // - SELL decreases position and realizes P&L
+    // For SHORT positions:
+    // - SELL increases position
+    // - BUY decreases position and realizes P&L
+    const isClosingAction = (tradeDetails.direction === 'LONG' && action.type === 'SELL') ||
+                          (tradeDetails.direction === 'SHORT' && action.type === 'BUY');
 
-    const realizedPnL = action.type === 'SELL'
-        ? actionShares * (actionPrice - currentMetrics.avgCost)
-        : 0;
+    console.log('Action type:', { isClosingAction, direction: tradeDetails.direction, actionType: action.type });
 
-    const initialRisk = Math.abs(currentMetrics.avgCost - actionPrice);
-    const realizedR = initialRisk ? realizedPnL / (initialRisk * actionShares) : 0;
+    if (isClosingAction) {
+        // Closing some or all of position
+        const newShares = Math.max(0, currentPosition.shares - shares);
+        const realizedPnL = shares * (price - currentPosition.avgCost);
+        
+        console.log('Closing calculation:', {
+            newShares,
+            realizedPnL,
+            calculation: `${shares} * (${price} - ${currentPosition.avgCost})`
+        });
 
-    return {
-        newAvgCost,
-        newShares,
-        realizedPnL,
-        realizedR,
-        remainingRisk: newShares * Math.abs(newAvgCost - actionPrice)
-    };
+        return {
+            newShares,
+            newAvgCost: newShares > 0 ? currentPosition.avgCost : 0,
+            realizedPnL,
+            realizedR: 0,
+            remainingRisk: 0
+        };
+    } else {
+        // Adding to position
+        const totalShares = currentPosition.shares + shares;
+        const newAvgCost = ((currentPosition.shares * currentPosition.avgCost) + 
+                           (shares * price)) / totalShares;
+        
+        console.log('Adding calculation:', {
+            totalShares,
+            newAvgCost,
+            calculation: `((${currentPosition.shares} * ${currentPosition.avgCost}) + (${shares} * ${price})) / ${totalShares}`
+        });
+
+        return {
+            newShares: totalShares,
+            newAvgCost,
+            realizedPnL: 0,
+            realizedR: 0,
+            remainingRisk: 0
+        };
+    }
 };
 
 const calculateTrailingStopOutcome = (
-    currentMetrics: ReturnType<typeof calculateCurrentPosition>,
+    currentPosition: any,
     stopPrice: number
 ) => {
-    const pnl = currentMetrics.shares * (stopPrice - currentMetrics.avgCost);
-    const initialRisk = Math.abs(currentMetrics.avgCost - stopPrice);
-    const rrr = initialRisk ? pnl / (initialRisk * currentMetrics.shares) : 0;
-    const percentageGain = (pnl / (currentMetrics.avgCost * currentMetrics.shares)) * 100;
+    const pnl = currentPosition.shares * (stopPrice - currentPosition.avgCost);
+    const initialRisk = Math.abs(currentPosition.avgCost - stopPrice);
+    const rrr = initialRisk ? pnl / (initialRisk * currentPosition.shares) : 0;
+    const percentageGain = (pnl / (currentPosition.avgCost * currentPosition.shares)) * 100;
 
     return {
         pnl,
@@ -301,11 +340,33 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
             return null;
         }
         
+        // Only show impact when user has input both shares and price
+        if (!currentAction.shares || !currentAction.price || currentAction.shares === '' || currentAction.price === '') {
+            console.log('Waiting for user input');
+            return null;
+        }
+        
         console.log('--- Action Impact Calculation ---');
         console.log('Current Action:', currentAction);
+        console.log('Trade Direction:', tradeDetails.direction);
         
-        const impact = calculateActionImpact(currentPosition, currentAction);
+        // Parse shares and price from the action
+        const shares = parseFloat(currentAction.shares);
+        const price = parseFloat(currentAction.price);
+        
+        // Use the values if they're valid numbers, otherwise return null
+        if (isNaN(shares) || isNaN(price) || shares <= 0 || price <= 0) {
+            console.log('Invalid shares or price:', { shares, price });
+            return null;
+        }
+        
+        const impact = calculateActionImpact(currentPosition, currentAction, tradeDetails);
         console.log('Action Impact:', impact);
+        
+        if (!impact) {
+            console.log('No impact calculated');
+            return null;
+        }
         
         // Calculate new unrealized P&L after action
         const newUnrealizedPnL = impact.newShares * (currentPrice - impact.newAvgCost);
@@ -317,11 +378,11 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
         // 3. New unrealized P&L from remaining position
         const newTotalReward = (tradeDetails.realized_pnl || 0) + impact.realizedPnL + newUnrealizedPnL;
         console.log('New Total Reward:', `${tradeDetails.realized_pnl || 0} + ${impact.realizedPnL} + ${newUnrealizedPnL} = ${newTotalReward}`);
-        
+
         // New risk based on remaining position and fixed risk per share
         const newRemainingRisk = impact.newShares * riskPerShare;
         console.log('New Risk:', `${impact.newShares} * ${riskPerShare} = ${newRemainingRisk}`);
-        
+
         // New RRR
         const newRRR = newRemainingRisk > 0 ? newTotalReward / newRemainingRisk : 0;
         console.log('New RRR:', `${newTotalReward} / ${newRemainingRisk} = ${newRRR}`);
@@ -360,7 +421,7 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
                 type: newTotalReward >= 0 ? "success" : "error"
             }
         ];
-    }, [currentAction, currentPosition, currentPrice, riskPerShare, tradeDetails?.realized_pnl]);
+    }, [currentAction, currentPosition, currentPrice, riskPerShare, tradeDetails]);
 
     return (
         <div className="space-y-6">

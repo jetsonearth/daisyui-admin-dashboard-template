@@ -657,6 +657,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     };
 
     const handleActionChange = (index: number, field: keyof Action, value: any) => {
+        // Update the actions array
         const updatedActions = [...tradeDetails.actions];
         const action = { ...updatedActions[index] };
 
@@ -669,6 +670,11 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
 
         updatedActions[index] = action;
         setTradeDetails({ ...tradeDetails, actions: updatedActions });
+
+        // Also update currentAction if this is the last action
+        if (index === tradeDetails.actions.length - 1) {
+            setCurrentAction(action);
+        }
     };
 
     const toggleActionType = (index: number) => {
@@ -1533,6 +1539,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                                     <td>
                                                                                         <input
                                                                                             type="number"
+                                                                                            name="shares"
                                                                                             value={action.shares}
                                                                                             onChange={(e) => handleActionChange(index, 'shares', parseFloat(e.target.value))}
                                                                                             className="input input-bordered input-sm w-full max-w-xs bg-base-200"
@@ -1541,6 +1548,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                                     <td>
                                                                                         <input
                                                                                             type="number"
+                                                                                            name="price"
                                                                                             value={action.price}
                                                                                             onChange={(e) => handleActionChange(index, 'price', parseFloat(e.target.value))}
                                                                                             className="input input-bordered input-sm w-full max-w-xs bg-base-200"
