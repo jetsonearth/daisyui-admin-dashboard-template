@@ -9,12 +9,16 @@ import {
   Percent,
   Scale,
   Target,
-  Thermometer
+  Thermometer,
+  LineChart
 } from 'lucide-react';
 
 interface MetricItemProps {
     label: string;
     value: string | number;
+    description: string;
+    icon: JSX.Element;
+    type?: string;
 }
 
 // Helper to determine if a value is negative
@@ -34,11 +38,7 @@ const MetricsCard: React.FC<{ metrics: MetricItemProps[], title?: string }> = ({
                     <div key={index} className="stat">
                         <div className="stat-title">{metric.label}</div>
                         <div className={`stat-value text-lg ${
-                            metric.label.includes('P&L') || metric.label.includes('DD')
-                                ? isNegative(metric.value)
-                                    ? 'text-error'
-                                    : 'text-success'
-                                : ''
+                            metric.type === 'success' ? 'text-success' : metric.type === 'error' ? 'text-error' : ''
                         }`}>
                             {metric.value}
                         </div>
@@ -51,9 +51,20 @@ const MetricsCard: React.FC<{ metrics: MetricItemProps[], title?: string }> = ({
 
 
 // Utility functions for formatting
-const formatPrice = (price: number): string => `$${price.toFixed(2)}`;
-const formatR = (r: number): string => `${r.toFixed(2)}R`;
-const formatPercentage = (percentage: number): string => `${percentage.toFixed(2)}%`;
+const formatPrice = (value: number | undefined | null): string => {
+    if (value === undefined || value === null) return '$0.00';
+    return `$${value.toFixed(2)}`;
+};
+
+const formatR = (value: number | undefined | null): string => {
+    if (value === undefined || value === null) return 'R 0.00';
+    return `R ${value.toFixed(2)}`;
+};
+
+const formatPercentage = (value: number | undefined | null): string => {
+    if (value === undefined || value === null) return '0.00%';
+    return `${value.toFixed(2)}%`;
+};
 
 // Calculation functions
 const calculateCurrentPosition = (actions: Action[]) => {
@@ -133,28 +144,107 @@ const calculateTrailingStopOutcome = (
     };
 };
 
+interface OpenTradeAnalyticsProps {
+    tradeDetails: TradeDetails;
+    currentPrice: number;
+    currentCapital: number;
+    currentAction: Action | null;
+    trailingStopLoss: number | null;
+    riskPerShare: number;
+}
+
 export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
-    existingTrade,
-    currentCapital,
-    currentPrice,
     tradeDetails,
+    currentPrice,
+    currentCapital,
     currentAction,
-    trailingStopLoss
+    trailingStopLoss,
+    riskPerShare
 }) => {
     // Calculate current position using tradeDetails for live updates
     const currentPosition = useMemo(() => 
         calculateCurrentPosition(tradeDetails.actions)
     , [tradeDetails.actions]);
 
-    // Position metrics
+    // Calculate dynamic RRR based on current position state
+    const calculateDynamicRRR = useMemo(() => {
+        console.log('--- Dynamic RRR Calculation ---');
+        
+        if (!currentPrice || !currentPosition?.shares || !riskPerShare) {
+            console.log('Missing required values, returning defaults');
+            return { rrr: 0, remainingRisk: 0, totalReward: 0, unrealizedPnL: 0, realizedPnL: 0 };
+        }
+
+        // Calculate current profit/loss
+        const unrealizedPnL = currentPosition.shares * (currentPrice - currentPosition.avgCost);
+        console.log('Unrealized P&L:', `${currentPosition.shares} * (${currentPrice} - ${currentPosition.avgCost}) = ${unrealizedPnL}`);
+        
+        // Include realized P&L in the calculation
+        const realizedPnL = tradeDetails.realized_pnl || 0;
+        console.log('Realized P&L:', realizedPnL);
+        
+        // Total reward is current unrealized profit plus realized profit
+        const totalReward = unrealizedPnL + realizedPnL;
+        console.log('Total Reward:', `${unrealizedPnL} + ${realizedPnL} = ${totalReward}`);
+
+        // Risk is based on fixed risk per share
+        const remainingRisk = currentPosition.shares * riskPerShare;
+        console.log('Risk Calculation:', `${currentPosition.shares} * ${riskPerShare} = ${remainingRisk}`);
+
+        // Calculate dynamic RRR
+        const rrr = remainingRisk > 0 ? totalReward / remainingRisk : 0;
+        console.log('Dynamic RRR:', `${totalReward} / ${remainingRisk} = ${rrr}`);
+
+        return {
+            rrr,
+            remainingRisk,
+            totalReward,
+            unrealizedPnL,
+            realizedPnL
+        };
+    }, [currentPosition, currentPrice, riskPerShare, tradeDetails?.realized_pnl]);
+
+    // Position metrics with dynamic RRR
     const positionMetrics = [
-        { label: "Shares", value: currentPosition.shares },
-        { label: "Avg Cost", value: formatPrice(currentPosition.avgCost) },
-        { label: "RRR", value: formatR(existingTrade.risk_reward_ratio) },
-        { label: "Weight", value: formatPercentage((currentPosition.shares * currentPosition.avgCost / currentCapital) * 100) }
+        { 
+            label: "Shares",
+            value: currentPosition.shares,
+            description: "Total number of shares currently held in the position",
+            icon: <Scale className="h-5 w-5" />
+        },
+        { 
+            label: "Avg Cost",
+            value: formatPrice(currentPosition.avgCost),
+            description: "Average cost per share of your current position",
+            icon: <DollarSign className="h-5 w-5" />
+        },
+        { 
+            label: "Dynamic RRR",
+            value: formatR(calculateDynamicRRR.rrr),
+            description: "Current Risk-Reward Ratio based on realized profits and current price",
+            icon: <Target className="h-5 w-5" />
+        },
+        { 
+            label: "Current Risk",
+            value: formatPrice(calculateDynamicRRR.remainingRisk),
+            description: "Maximum possible loss from avg cost to stop",
+            icon: <ArrowTrendingDownIcon className="h-5 w-5" />
+        },
+        { 
+            label: "Total Reward",
+            value: formatPrice(calculateDynamicRRR.totalReward),
+            description: "Total profit including realized and unrealized P&L",
+            icon: <ArrowTrendingUpIcon className="h-5 w-5" />,
+            type: calculateDynamicRRR.totalReward >= 0 ? "success" : "error"
+        },
+        { 
+            label: "Weight",
+            value: formatPercentage((currentPosition.shares * currentPosition.avgCost / currentCapital) * 100),
+            description: "Position size as a percentage of total account capital",
+            icon: <Percent className="h-5 w-5" />
+        }
     ];
 
-    console.log("Current price:", currentPrice);
     // P&L metrics with live calculations
     const pnlMetrics = useMemo(() => {
         const unrealizedPnL = currentPosition.shares * (
@@ -162,10 +252,22 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
         );
 
         return [
-            { label: "Realized P&L", value: formatPrice(existingTrade.realized_pnl) },
-            { label: "Unrealized P&L", value: formatPrice(unrealizedPnL) }
+            { 
+                label: "Realized P&L",
+                value: formatPrice(tradeDetails.realized_pnl),
+                description: "Profit/Loss from closed portions of the trade",
+                icon: <BarChart3 className="h-5 w-5" />,
+                type: tradeDetails.realized_pnl >= 0 ? "success" : "error"
+            },
+            { 
+                label: "Unrealized P&L",
+                value: formatPrice(unrealizedPnL),
+                description: "Current floating Profit/Loss based on market price",
+                icon: <TrendingUp className="h-5 w-5" />,
+                type: unrealizedPnL >= 0 ? "success" : "error"
+            }
         ];
-    }, [currentPosition.shares, currentPosition.avgCost, currentPrice, existingTrade.realized_pnl]);
+    }, [currentPosition.shares, currentPosition.avgCost, currentPrice, tradeDetails.realized_pnl]);
 
     // Risk metrics with trailing stop analysis
     const riskMetrics = useMemo(() => {
@@ -177,36 +279,182 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
         const trailingStopOutcome = calculateTrailingStopOutcome(currentPosition, parseFloat(stopPrice));
 
         return [
-            { label: "Heat", value: formatPercentage((maxLoss / currentCapital) * 100) },
-            { label: "Position DD", value: formatPercentage((maxLoss / positionValue) * 100) },
-            { label: "Account DD", value: formatPercentage((maxLoss / currentCapital) * 100) }
+            {
+                label: "Position Drawdown",
+                value: formatPercentage((maxLoss / positionValue) * 100),
+                description: "If were to hit stoploss or trailing stoploss (if set), what would be the max % drawdown for this position",
+                icon: <ArrowTrendingDownIcon className="h-5 w-5" />
+            },
+            {
+                label: "Account Drawdown",
+                value: formatPercentage((maxLoss / currentCapital) * 100),
+                description: "If were to hit stoploss or trailing stoploss (if set), what would be the max % drawdown for the account",
+                icon: <LineChart className="h-5 w-5" />
+            }
         ];
     }, [currentPosition, currentPrice, trailingStopLoss, tradeDetails.stopLossPrice, currentCapital]);
 
-    // Action impact calculation using the utility function
+    // Calculate action impact with updated RRR
     const actionMetrics = useMemo(() => {
-        if (!currentAction?.shares || !currentAction?.price) return null;
-
-        const isClosingAction = (existingTrade.direction === 'LONG' && currentAction.type === 'SELL') ||
-                              (existingTrade.direction === 'SHORT' && currentAction.type === 'BUY');
-
-        if (!isClosingAction) return null;
-
+        if (!currentAction || !currentPrice || !riskPerShare) {
+            console.log('Missing required values for action impact');
+            return null;
+        }
+        
+        console.log('--- Action Impact Calculation ---');
+        console.log('Current Action:', currentAction);
+        
         const impact = calculateActionImpact(currentPosition, currentAction);
+        console.log('Action Impact:', impact);
+        
+        // Calculate new unrealized P&L after action
+        const newUnrealizedPnL = impact.newShares * (currentPrice - impact.newAvgCost);
+        console.log('New Unrealized P&L:', `${impact.newShares} * (${currentPrice} - ${impact.newAvgCost}) = ${newUnrealizedPnL}`);
+        
+        // New total reward includes:
+        // 1. Currently realized P&L
+        // 2. P&L to be realized from this action
+        // 3. New unrealized P&L from remaining position
+        const newTotalReward = (tradeDetails.realized_pnl || 0) + impact.realizedPnL + newUnrealizedPnL;
+        console.log('New Total Reward:', `${tradeDetails.realized_pnl || 0} + ${impact.realizedPnL} + ${newUnrealizedPnL} = ${newTotalReward}`);
+        
+        // New risk based on remaining position and fixed risk per share
+        const newRemainingRisk = impact.newShares * riskPerShare;
+        console.log('New Risk:', `${impact.newShares} * ${riskPerShare} = ${newRemainingRisk}`);
+        
+        // New RRR
+        const newRRR = newRemainingRisk > 0 ? newTotalReward / newRemainingRisk : 0;
+        console.log('New RRR:', `${newTotalReward} / ${newRemainingRisk} = ${newRRR}`);
         
         return [
-            { label: "New Shares", value: impact.newShares },
-            { label: "Impact P&L", value: formatPrice(impact.realizedPnL) },
-            { label: "New Weight", value: formatPercentage((impact.newShares * impact.newAvgCost / currentCapital) * 100) }
+            { 
+                label: "New Position",
+                value: impact.newShares,
+                description: "Number of shares after this action",
+                icon: <Scale className="h-5 w-5" />
+            },
+            { 
+                label: "To Be Realized",
+                value: formatPrice(impact.realizedPnL),
+                description: "P&L to be realized from this action",
+                icon: <BarChart3 className="h-5 w-5" />,
+                type: impact.realizedPnL >= 0 ? "success" : "error"
+            },
+            { 
+                label: "New RRR",
+                value: formatR(newRRR),
+                description: "New Risk-Reward Ratio after this action",
+                icon: <Target className="h-5 w-5" />
+            },
+            { 
+                label: "New Risk",
+                value: formatPrice(newRemainingRisk),
+                description: "Maximum possible loss after action",
+                icon: <ArrowTrendingDownIcon className="h-5 w-5" />
+            },
+            { 
+                label: "New Total P&L",
+                value: formatPrice(newTotalReward),
+                description: "Total P&L after this action (realized + unrealized)",
+                icon: <BarChart3 className="h-5 w-5" />,
+                type: newTotalReward >= 0 ? "success" : "error"
+            }
         ];
-    }, [currentAction, currentPosition, existingTrade.direction, currentCapital]);
+    }, [currentAction, currentPosition, currentPrice, riskPerShare, tradeDetails?.realized_pnl]);
 
     return (
-        <div className="space-y-4">
-            <MetricsCard title="Position" metrics={positionMetrics} />
-            <MetricsCard title="P&L" metrics={pnlMetrics} />
-            <MetricsCard title="Risk Analysis" metrics={riskMetrics} />
-            {actionMetrics && <MetricsCard title="Action Impact" metrics={actionMetrics} />}
+        <div className="space-y-6">
+            {/* Position Section */}
+            <div className="space-y-4">
+                <h3 className="text-lg font-semibold">Position Details</h3>
+                <div className="grid gap-4">
+                    {positionMetrics.map((metric, index) => (
+                        <div key={index} className="bg-base-200/50 backdrop-blur-sm rounded-lg p-4 hover:bg-base-200 transition-all duration-200">
+                            <div className="flex items-start justify-between">
+                                <div className="space-y-1">
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-primary">{metric.icon}</span>
+                                        <span className="font-medium">{metric.label}</span>
+                                    </div>
+                                    <p className="text-sm text-base-content/70">{metric.description}</p>
+                                </div>
+                                <div className={`text-right font-semibold ${metric.type === 'success' ? 'text-success' : 'text-error'}`}>
+                                    {metric.value}
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            {/* P&L Section */}
+            <div className="space-y-4">
+                <h3 className="text-lg font-semibold">Profit & Loss</h3>
+                <div className="grid gap-4">
+                    {pnlMetrics.map((metric, index) => (
+                        <div key={index} className="bg-base-200/50 backdrop-blur-sm rounded-lg p-4 hover:bg-base-200 transition-all duration-200">
+                            <div className="flex items-start justify-between">
+                                <div className="space-y-1">
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-primary">{metric.icon}</span>
+                                        <span className="font-medium">{metric.label}</span>
+                                    </div>
+                                    <p className="text-sm text-base-content/70">{metric.description}</p>
+                                </div>
+                                <div className={`text-right font-semibold ${metric.type === 'success' ? 'text-success' : 'text-error'}`}>
+                                    {metric.value}
+                                </div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            {/* Risk Analysis Section */}
+            <div className="space-y-4">
+                <h3 className="text-lg font-semibold">Risk Analysis</h3>
+                <div className="grid gap-4">
+                    {riskMetrics.map((metric, index) => (
+                        <div key={index} className="bg-base-200/50 backdrop-blur-sm rounded-lg p-4 hover:bg-base-200 transition-all duration-200">
+                            <div className="flex items-start justify-between">
+                                <div className="space-y-1">
+                                    <div className="flex items-center gap-2">
+                                        <span className="text-primary">{metric.icon}</span>
+                                        <span className="font-medium">{metric.label}</span>
+                                    </div>
+                                    <p className="text-sm text-base-content/70">{metric.description}</p>
+                                </div>
+                                <div className="text-right font-semibold">{metric.value}</div>
+                            </div>
+                        </div>
+                    ))}
+                </div>
+            </div>
+
+            {/* Action Impact Section */}
+            {actionMetrics && (
+                <div className="space-y-4">
+                    <h3 className="text-lg font-semibold">Action Impact</h3>
+                    <div className="grid gap-4">
+                        {actionMetrics.map((metric, index) => (
+                            <div key={index} className="bg-base-200/50 backdrop-blur-sm rounded-lg p-4 hover:bg-base-200 transition-all duration-200">
+                                <div className="flex items-start justify-between">
+                                    <div className="space-y-1">
+                                        <div className="flex items-center gap-2">
+                                            <span className="text-primary">{metric.icon}</span>
+                                            <span className="font-medium">{metric.label}</span>
+                                        </div>
+                                        <p className="text-sm text-base-content/70">{metric.description}</p>
+                                    </div>
+                                    <div className={`text-right font-semibold ${metric.type === 'success' ? 'text-success' : 'text-error'}`}>
+                                        {metric.value}
+                                    </div>
+                                </div>
+                            </div>
+                        ))}
+                    </div>
+                </div>
+            )}
         </div>
     );
 };

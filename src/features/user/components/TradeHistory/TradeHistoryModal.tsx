@@ -1592,6 +1592,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                         existingTrade={existingTrade}
                                                         currentCapital={currentCapital}
                                                         currentPrice={currentPrice}
+                                                        riskPerShare={riskPerShare}
                                                     />
                                                     </>
                                                 ) : (
