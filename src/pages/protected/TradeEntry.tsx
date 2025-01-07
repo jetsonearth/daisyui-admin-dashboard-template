@@ -792,7 +792,9 @@ const TradePlanner: React.FC = () => {
                 strategy: inputs.strategy || 'None',
                 setups: inputs.setups || [],
                 atr: inputs.atr ? Number(inputs.atr) : undefined,
-                lod: inputs.lowOfDay ? Number(inputs.lowOfDay) : undefined
+                lod: inputs.lowOfDay ? Number(inputs.lowOfDay) : undefined,
+                hsm_fomo_ratio: positionMetrics.hsmFomoRatio
+
             };
 
             await tradeService.createPlannedTrade({
@@ -823,6 +825,7 @@ const TradePlanner: React.FC = () => {
                 action_datetimes: [new Date().toISOString()],
                 action_shares: [metrics.positionSize],
                 action_prices: [Number(inputs.entryPrice)],
+                hsm_fomo_ratio: positionMetrics.hsmFomoRatio,
                 ...(system === 'tiered' ? {
                     stop_loss_33_percent: (metrics as TieredRiskPositionMetrics).stop33,
                     stop_loss_66_percent: (metrics as TieredRiskPositionMetrics).stop66,

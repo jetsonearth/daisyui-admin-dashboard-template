@@ -188,3 +188,137 @@ export interface WatchlistTrade {
     status: string;
     r_target_5?: number;
 }
+
+export interface TradeDetails {
+    ticker: string;
+    direction: string;
+    assetType: string;
+    stopLossPrice: string;
+    trailingStopLoss: string;
+    actions: Action[];
+    strategy: string;
+    setups: string[];
+}
+
+export interface Action {
+    type: 'BUY' | 'SELL';
+    date: Date;
+    shares: string;
+    price: string;
+}
+
+// Interfaces
+export interface MetricsState {
+    mae: {
+        price: number;
+        r: number;
+        dollars: number;
+        ticks: number;
+    };
+    mfe: {
+        price: number;
+        r: number;
+        dollars: number;
+        ticks: number;
+    };
+    efficiency: {
+        entry: number;
+        exit: number;
+        total: number;
+    };
+    atr: {
+        dollars: number;
+        r: number;
+    };
+    etd: {
+        dollars: number;
+        r: number;
+        ticks: number;
+    };
+    rdt: {
+        dollars: number;
+        r: number;
+        ticks: number;
+    };
+    rds: {
+        dollars: number;
+        r: number;
+        ticks: number;
+    };
+    risk: {
+        perShare: number;
+        total: number;
+    };
+    realized: {
+        target: number;
+        gain: number;
+        percentage: number;
+        rrr: number;
+    };
+    price: {
+        entry: number;     // First action price
+        exit: number;      // Last action price
+        avgCost: number;   // Average cost (for P&L)
+        stopLoss: number;
+    };
+}
+
+export interface TradeMarker {
+    timestamp: number;
+    price: number;
+    type: 'entry' | 'exit';
+}
+
+
+export interface TradeHistoryModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    onTradeAdded: () => void;
+    onSave?: () => void;
+    existingTrade?: Trade;
+}
+
+// Selected tags state with proper typing
+export interface Tag {
+    id: string;
+    value: string;
+    category: string;
+}
+
+export interface PredictiveMetrics {
+    currentPosition: {
+        shares: number;
+        avgCost: number;
+        unrealizedPnL: number;
+        unrealizedR: number;
+    };
+    potentialAction: {
+        type: 'BUY' | 'SELL';
+        shares: number;
+        price: number;
+        impact: {
+            newAvgCost: number;
+            newShares: number;
+            realizedPnL: number;
+            realizedR: number;
+            remainingRisk: number;
+        }
+    };
+    trailingStop: {
+        price: number;
+        potentialOutcome: {
+            pnl: number;
+            rrr: number;
+            percentageGain: number;
+        }
+    }
+}
+
+export interface OpenTradeAnalyticsProps {
+    tradeDetails: TradeDetails;
+    currentAction: Action | null;
+    trailingStopLoss: string;
+    existingTrade: Trade;  // Add this
+    currentCapital: number;  // Add this
+    currentPrice: number;  // Add this
+}
