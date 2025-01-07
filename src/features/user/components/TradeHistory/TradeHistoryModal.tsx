@@ -1339,7 +1339,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                     <div>
                                                         <label className="label">Direction</label>
                                                         <button
-                                                            className={`btn w-full ${tradeDetails.direction === 'LONG' ? 'btn-info' : 'btn-error'}`}
+                                                            className={`btn w-full ${tradeDetails.direction === 'LONG' ? 'btn-success' : 'btn-error'}`}
                                                             onClick={() => setTradeDetails(prev => ({
                                                                 ...prev,
                                                                 direction: prev.direction === 'LONG' ? 'SHORT' : 'LONG'
