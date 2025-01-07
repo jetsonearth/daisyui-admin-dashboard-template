@@ -2,51 +2,53 @@ import React, { useMemo } from 'react';
 import { TradeDetails, Action, OpenTradeAnalyticsProps } from '../../../../types';
 import { ArrowTrendingUpIcon, ArrowTrendingDownIcon, ChartBarIcon } from '@heroicons/react/24/outline';
 import { metricsService } from '../../../metrics/metricsService';
+import { 
+  BarChart3, 
+  DollarSign, 
+  TrendingUp, 
+  Percent,
+  Scale,
+  Target,
+  Thermometer
+} from 'lucide-react';
 
 interface MetricItemProps {
     label: string;
     value: string | number;
 }
 
-interface MetricsCardProps {
-    title: string;
-    metrics: {
-        label: string;
-        value: string | number;
-    }[];
-}
+// Helper to determine if a value is negative
+const isNegative = (value: string | number): boolean => {
+    if (typeof value === 'string') {
+        return value.startsWith('-');
+    }
+    return value < 0;
+};
 
-const MetricItem: React.FC<MetricItemProps> = ({ label, value }) => (
-    <div className="flex justify-between items-center">
-        <span className="text-sm text-base-content/70">{label}</span>
-        <span className="text-sm font-medium">{value}</span>
-    </div>
-);
-
-// const MetricsCard: React.FC<MetricsCardProps> = ({ title, metrics }) => (
-//     <div className="bg-base-200/50 backdrop-blur-sm p-4 rounded-lg">
-//         <h3 className="text-sm font-medium mb-4">{title}</h3>
-//         <div className="space-y-2">
-//             {metrics.map((metric, index) => (
-//                 <MetricItem key={index} {...metric} />
-//             ))}
-//         </div>
-//     </div>
-// );
-
-const MetricsCard: React.FC<MetricsCardProps> = ({ title, metrics }) => (
-    <div className="bg-base-200/50 backdrop-blur-sm p-4 rounded-lg">
-        <h3 className="text-base font-medium mb-4 flex items-center gap-2">
-            <ChartBarIcon className="w-5 h-5" />
-            {title}
-        </h3>
-        <div className="grid grid-cols-2 gap-4">
-            {metrics.map((metric, index) => (
-                <MetricItem key={index} {...metric} />
-            ))}
+const MetricsCard: React.FC<{ metrics: MetricItemProps[], title?: string }> = ({ metrics, title }) => {
+    return (
+        <div className="space-y-2">
+            {title && <h3 className="text-sm font-medium text-base-content/70">{title}</h3>}
+            <div className="stats shadow bg-base-200 w-full">
+                {metrics.map((metric, index) => (
+                    <div key={index} className="stat">
+                        <div className="stat-title">{metric.label}</div>
+                        <div className={`stat-value text-lg ${
+                            metric.label.includes('P&L') || metric.label.includes('DD')
+                                ? isNegative(metric.value)
+                                    ? 'text-error'
+                                    : 'text-success'
+                                : ''
+                        }`}>
+                            {metric.value}
+                        </div>
+                    </div>
+                ))}
+            </div>
         </div>
-    </div>
-);
+    );
+};
+
 
 // Utility functions for formatting
 const formatPrice = (price: number): string => `$${price.toFixed(2)}`;
@@ -58,8 +60,13 @@ const calculateCurrentPosition = (actions: Action[]) => {
     let shares = 0;
     let totalCost = 0;
 
-    // Only process actions that have both shares and price
-    actions.filter(action => action.shares && action.price).forEach(action => {
+    // Filter out actions with invalid shares or price
+    const validActions = actions.filter(action => 
+        action.shares && !isNaN(parseFloat(action.shares)) && 
+        action.price && !isNaN(parseFloat(action.price))
+    );
+
+    validActions.forEach(action => {
         const actionShares = parseFloat(action.shares);
         const actionPrice = parseFloat(action.price);
 
@@ -73,28 +80,21 @@ const calculateCurrentPosition = (actions: Action[]) => {
     });
 
     const avgCost = shares > 0 ? totalCost / shares : 0;
-    const lastValidAction = actions.filter(a => a.shares && a.price).pop();
-    const lastPrice = lastValidAction ? parseFloat(lastValidAction.price) : 0;
-    const unrealizedPnL = shares * (lastPrice - avgCost);
-    const firstValidAction = actions.filter(a => a.shares && a.price)[0];
-    const initialRisk = firstValidAction ? Math.abs(avgCost - parseFloat(firstValidAction.price)) : 0;
-    const unrealizedR = initialRisk ? unrealizedPnL / (initialRisk * shares) : 0;
 
     return {
         shares,
         avgCost,
-        unrealizedPnL,
-        unrealizedR
+        totalCost
     };
 };
 
 const calculateActionImpact = (currentMetrics: ReturnType<typeof calculateCurrentPosition>, action: Action) => {
     const actionShares = parseFloat(action.shares);
     const actionPrice = parseFloat(action.price);
-    const newShares = action.type === 'BUY' 
-        ? currentMetrics.shares + actionShares 
+    const newShares = action.type === 'BUY'
+        ? currentMetrics.shares + actionShares
         : currentMetrics.shares - actionShares;
-    
+
     const totalCost = currentMetrics.avgCost * currentMetrics.shares;
     const actionCost = actionShares * actionPrice;
     const newAvgCost = action.type === 'BUY'
@@ -118,7 +118,7 @@ const calculateActionImpact = (currentMetrics: ReturnType<typeof calculateCurren
 };
 
 const calculateTrailingStopOutcome = (
-    currentMetrics: ReturnType<typeof calculateCurrentPosition>, 
+    currentMetrics: ReturnType<typeof calculateCurrentPosition>,
     stopPrice: number
 ) => {
     const pnl = currentMetrics.shares * (stopPrice - currentMetrics.avgCost);
@@ -133,91 +133,80 @@ const calculateTrailingStopOutcome = (
     };
 };
 
-export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = (props) => {
-    const {
-        tradeDetails,
-        currentAction,
-        trailingStopLoss,
-        existingTrade,
-        currentCapital,
-        currentPrice
-    } = props;
+export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
+    existingTrade,
+    currentCapital,
+    currentPrice,
+    tradeDetails,
+    currentAction,
+    trailingStopLoss
+}) => {
+    // Calculate current position using tradeDetails for live updates
+    const currentPosition = useMemo(() => 
+        calculateCurrentPosition(tradeDetails.actions)
+    , [tradeDetails.actions]);
 
-    // Calculate current position metrics
-    const currentMetrics = useMemo(() => {
-        return calculateCurrentPosition(tradeDetails.actions);
-    }, [tradeDetails.actions]);
+    // Position metrics
+    const positionMetrics = [
+        { label: "Shares", value: currentPosition.shares },
+        { label: "Avg Cost", value: formatPrice(currentPosition.avgCost) },
+        { label: "RRR", value: formatR(existingTrade.risk_reward_ratio) },
+        { label: "Weight", value: formatPercentage((currentPosition.shares * currentPosition.avgCost / currentCapital) * 100) }
+    ];
 
-    // Calculate potential impact of new action
-    const actionImpact = useMemo(() => {
-        if (!currentAction) return null;
-        return calculateActionImpact(currentMetrics, currentAction);
-    }, [currentMetrics, currentAction]);
+    console.log("Current price:", currentPrice);
+    // P&L metrics with live calculations
+    const pnlMetrics = useMemo(() => {
+        const unrealizedPnL = currentPosition.shares * (
+            currentPrice !== undefined ? (currentPrice - currentPosition.avgCost) : 0
+        );
 
-    // Calculate trailing stop scenarios
-    const trailingStopMetrics = useMemo(() => {
-        if (!trailingStopLoss) return null;
-        return calculateTrailingStopOutcome(currentMetrics, parseFloat(trailingStopLoss));
-    }, [currentMetrics, trailingStopLoss]);
+        return [
+            { label: "Realized P&L", value: formatPrice(existingTrade.realized_pnl) },
+            { label: "Unrealized P&L", value: formatPrice(unrealizedPnL) }
+        ];
+    }, [currentPosition.shares, currentPosition.avgCost, currentPrice, existingTrade.realized_pnl]);
 
-    const currentPositionMetrics = [
-        { label: 'Total Shares', value: existingTrade.remaining_shares },
-        { label: 'Average Cost', value: formatPrice(existingTrade.entry_price) },
-        { label: 'Current RRR', value: formatR(existingTrade.risk_reward_ratio) },
-        { label: 'Realized P&L', value: formatPrice(existingTrade.realized_pnl) },
-        { label: 'Realized P&L %', value: formatPercentage((existingTrade.realized_pnl / (existingTrade.entry_price * existingTrade.total_shares)) * 100) },
-        { label: '5R Target Distance', value: formatPercentage(((existingTrade.r_target_5 - currentPrice) / currentPrice) * 100) },
-        { label: 'Portfolio Weight', value: formatPercentage((existingTrade.remaining_shares * existingTrade.entry_price / currentCapital) * 100) },
-        { label: 'Current Heat', value: formatPercentage((metricsService.calculateCurrentRiskAmount(existingTrade, currentPrice) / currentCapital) * 100) }    ];
+    // Risk metrics with trailing stop analysis
+    const riskMetrics = useMemo(() => {
+        const stopPrice = trailingStopLoss || tradeDetails.stopLossPrice;
+        const positionValue = currentPosition.shares * currentPrice;
+        const stopOutValue = currentPosition.shares * parseFloat(stopPrice);
+        const maxLoss = Math.abs(positionValue - stopOutValue);
+
+        const trailingStopOutcome = calculateTrailingStopOutcome(currentPosition, parseFloat(stopPrice));
+
+        return [
+            { label: "Heat", value: formatPercentage((maxLoss / currentCapital) * 100) },
+            { label: "Position DD", value: formatPercentage((maxLoss / positionValue) * 100) },
+            { label: "Account DD", value: formatPercentage((maxLoss / currentCapital) * 100) }
+        ];
+    }, [currentPosition, currentPrice, trailingStopLoss, tradeDetails.stopLossPrice, currentCapital]);
+
+    // Action impact calculation using the utility function
+    const actionMetrics = useMemo(() => {
+        if (!currentAction?.shares || !currentAction?.price) return null;
+
+        const isClosingAction = (existingTrade.direction === 'LONG' && currentAction.type === 'SELL') ||
+                              (existingTrade.direction === 'SHORT' && currentAction.type === 'BUY');
+
+        if (!isClosingAction) return null;
+
+        const impact = calculateActionImpact(currentPosition, currentAction);
+        
+        return [
+            { label: "New Shares", value: impact.newShares },
+            { label: "Impact P&L", value: formatPrice(impact.realizedPnL) },
+            { label: "New Weight", value: formatPercentage((impact.newShares * impact.newAvgCost / currentCapital) * 100) }
+        ];
+    }, [currentAction, currentPosition, existingTrade.direction, currentCapital]);
 
     return (
-        <div className="space-y-8">
-            {/* Current Position Status */}
-            <div className="grid grid-cols-2 gap-4">
-                <MetricsCard
-                    title="Current Position"
-                    metrics={[
-                        { label: "Shares", value: currentMetrics.shares },
-                        { label: "Avg Cost", value: formatPrice(currentMetrics.avgCost) },
-                        { label: "Unrealized P&L", value: formatPrice(currentMetrics.unrealizedPnL) },
-                        { label: "Unrealized R", value: formatR(currentMetrics.unrealizedR) }
-                    ]}
-                />
-                
-                {/* Action Impact Preview */}
-                {actionImpact && (
-                    <MetricsCard
-                        title="Action Impact"
-                        metrics={[
-                            { label: "New Avg Cost", value: formatPrice(actionImpact.newAvgCost) },
-                            { label: "New Position Size", value: actionImpact.newShares },
-                            { label: "Realized P&L", value: formatPrice(actionImpact.realizedPnL) },
-                            { label: "Realized R", value: formatR(actionImpact.realizedR) }
-                        ]}
-                    />
-                )}
-            </div>
-
-            {/* Trailing Stop Analysis */}
-            {trailingStopMetrics && (
-                <div className="bg-base-200/50 backdrop-blur-sm p-4 rounded-lg">
-                    <h3 className="text-sm font-medium mb-4">Trailing Stop Scenario</h3>
-                    <div className="grid grid-cols-3 gap-4">
-                        <MetricItem
-                            label="Potential P&L"
-                            value={formatPrice(trailingStopMetrics.pnl)}
-                        />
-                        <MetricItem
-                            label="Risk-Reward"
-                            value={formatR(trailingStopMetrics.rrr)}
-                        />
-                        <MetricItem
-                            label="% Gain"
-                            value={formatPercentage(trailingStopMetrics.percentageGain)}
-                        />
-                    </div>
-                </div>
-            )}
+        <div className="space-y-4">
+            <MetricsCard title="Position" metrics={positionMetrics} />
+            <MetricsCard title="P&L" metrics={pnlMetrics} />
+            <MetricsCard title="Risk Analysis" metrics={riskMetrics} />
+            {actionMetrics && <MetricsCard title="Action Impact" metrics={actionMetrics} />}
         </div>
     );
 };
