@@ -532,15 +532,15 @@ function PortfolioOverview() {
                     const cacheAge = Date.now() - timestamp;
                     const CACHE_DURATION = 10 * 60 * 1000; // 10 minutes
 
-                    console.log('📊 Cache details:', {
-                        cacheAge: `${Math.round(cacheAge / 1000)} seconds`,
-                        isValid: cacheAge < CACHE_DURATION && userId === user.id,
-                        timestamp: new Date(timestamp).toLocaleString(),
-                        currentCapital: data.currentCapital,
-                        metricsNull: Object.values(data.metrics || {}).every(v => v === null),
-                        userId,
-                        currentUserId: user.id
-                    });
+                    // console.log('📊 Cache details:', {
+                    //     cacheAge: `${Math.round(cacheAge / 1000)} seconds`,
+                    //     isValid: cacheAge < CACHE_DURATION && userId === user.id,
+                    //     timestamp: new Date(timestamp).toLocaleString(),
+                    //     currentCapital: data.currentCapital,
+                    //     metricsNull: Object.values(data.metrics || {}).every(v => v === null),
+                    //     userId,
+                    //     currentUserId: user.id
+                    // });
 
                     if (cacheAge < CACHE_DURATION && userId === user.id) {
                         console.log('🟢 Using cached portfolio metrics');
@@ -597,11 +597,12 @@ function PortfolioOverview() {
                 ]);
                 const currentCapital = capitalData?.[0]?.capital_amount || await capitalService.getStartingCapital();
 
+                setMetrics(latestMetrics);
                 setCurrentCapital(currentCapital);
                 setActiveTrades(openTrades || []);
-
+                
                 // Calculate fresh exposure metrics
-                const freshExposureMetrics = await metricsService.calculateExposureMetrics(openTrades || [], currentCapital);
+                // const freshExposureMetrics = await metricsService.calculateExposureMetrics(openTrades || [], currentCapital);
                 // Merge fresh exposure metrics into latestMetrics
                 // const updatedLatestMetrics = {
                 //     ...latestMetrics,
@@ -617,15 +618,15 @@ function PortfolioOverview() {
                 // };
                 // Update all states
                 // Set metrics with fresh exposure values
-                setMetrics({
-                    ...latestMetrics,
-                    oer: freshExposureMetrics.oer,
-                    oep: freshExposureMetrics.oep,
-                    deltaOE: freshExposureMetrics.deltaOE,
-                    ner: freshExposureMetrics.ner,
-                    nep: freshExposureMetrics.nep,
-                    deltaNE: freshExposureMetrics.deltaNE
-                });
+                // setMetrics({
+                //     ...latestMetrics,
+                //     oer: freshExposureMetrics.oer,
+                //     oep: freshExposureMetrics.oep,
+                //     deltaOE: freshExposureMetrics.deltaOE,
+                //     ner: freshExposureMetrics.ner,
+                //     nep: freshExposureMetrics.nep,
+                //     deltaNE: freshExposureMetrics.deltaNE
+                // });
 
                 // If we have trades, filter for active ones and fetch their market data
                 if (openTrades && openTrades.length > 0) {
@@ -649,13 +650,14 @@ function PortfolioOverview() {
                         };
                     });
 
-                    // Calculate portfolio allocation
+                    // Calculate portfolio allocation BEFORE updating metrics
                     const totalAllocation = updatedTrades.reduce((sum, trade) => {
                         return sum + (trade.current_value || 0);
                     }, 0);
 
                     const portfolioAllocation = (totalAllocation / currentCapital) * 100;
 
+                    // Now update metrics with the calculated allocation
                     setMetrics(prevMetrics => ({
                         ...prevMetrics,
                         portfolioAllocation
@@ -718,6 +720,7 @@ function PortfolioOverview() {
                     //         userId: user.id
                     //     }
                     // };
+
 
                     const cacheData = {
                         timestamp: Date.now(),
@@ -1836,8 +1839,8 @@ function PortfolioOverview() {
                                 <div className="flex-1 flex flex-col justify-center">
                                     <div className="flex flex-col items-center mb-1 mt-auto">
                                         <DeltaGauge
-                                            profit={Number(metrics?.newExposure?.profit || 0)}
-                                            risk={Number(metrics?.newExposure?.risk || 0)}
+                                            profit={Number(metrics?.nep || 0)}
+                                            risk={Number(metrics?.ner || 0)}
                                             size={100}
                                         />
                                     </div>
@@ -1845,13 +1848,13 @@ function PortfolioOverview() {
                                         <div className="flex justify-between items-center">
                                             <div className="text-xs">New Risk</div>
                                             <div className={`text-sm font-bold text-rose-400 ${metricsLoading ? 'opacity-50' : ''}`}>
-                                                {Number(metrics?.newExposure?.risk || 0).toFixed(2)}%
+                                                {Number(metrics?.ner || 0).toFixed(2)}%
                                             </div>
                                         </div>
                                         <div className="flex justify-between items-center">
                                             <div className="text-xs">New Profit</div>
                                             <div className={`text-sm font-bold text-emerald-400 ${metricsLoading ? 'opacity-50' : ''}`}>
-                                                {Number(metrics?.newExposure?.profit || 0).toFixed(2)}%
+                                                {Number(metrics?.nep || 0).toFixed(2)}%
                                             </div>
                                         </div>
                                     </div>
@@ -1908,8 +1911,8 @@ function PortfolioOverview() {
                                 <div className="flex-1 flex flex-col justify-center">
                                     <div className="flex flex-col items-center mb-1 mt-auto">
                                         <DeltaGauge
-                                            profit={Number(metrics?.openExposure?.profit || 0)}
-                                            risk={Number(metrics?.openExposure?.risk || 0)}
+                                            profit={Number(metrics?.oep || 0)}
+                                            risk={Number(metrics?.oer || 0)}
                                             size={100}
                                             type="open"
                                         />
@@ -1918,13 +1921,13 @@ function PortfolioOverview() {
                                         <div className="flex justify-between items-center">
                                             <div className="text-xs">Open Risk</div>
                                             <div className={`text-sm font-bold text-rose-500 ${metricsLoading ? 'opacity-50' : ''}`}>
-                                                {Number(metrics?.openExposure?.risk || 0).toFixed(2)}%
+                                                {Number(metrics?.oer || 0).toFixed(2)}%
                                             </div>
                                         </div>
                                         <div className="flex justify-between items-center">
                                             <div className="text-xs">Open Profit</div>
                                             <div className={`text-sm font-bold text-emerald-500 ${metricsLoading ? 'opacity-50' : ''}`}>
-                                                {Number(metrics?.openExposure?.profit || 0).toFixed(2)}%
+                                                {Number(metrics?.oep || 0).toFixed(2)}%
                                             </div>
                                         </div>
                                     </div>

@@ -119,7 +119,7 @@ export class MetricsService {
     } | null = null;
 
     private readonly CACHE_DURATION = 15 * 60 * 1000; // 15 minutes in milliseconds
-    
+
     // Safely convert value to number with optional default
     public safeNumeric(value: any, defaultValue: number = 0): number {
         const numValue = Number(value);
@@ -129,17 +129,17 @@ export class MetricsService {
     // Validate and clean trades input
     public validateTrades(trades: Trade[]): Trade[] {
         log('info', 'Validating trades', { tradesCount: trades.length });
-        
+
         return trades.filter(trade => {
-            const isValid = trade && 
-                            trade.ticker && 
-                            trade.status !== undefined &&
-                            trade.entry_price !== undefined;
-            
+            const isValid = trade &&
+                trade.ticker &&
+                trade.status !== undefined &&
+                trade.entry_price !== undefined;
+
             if (!isValid) {
                 log('warn', 'Invalid trade filtered out', { trade });
             }
-            
+
             return isValid;
         });
     }
@@ -147,7 +147,7 @@ export class MetricsService {
     async fetchTrades(options: FetchTradesOptions = {}): Promise<Trade[]> {
 
         console.log('-------- 🔄 Attempting to fetch trades --------');
-        try {            
+        try {
             // Get user if not provided
             let userId = options.userId;
             if (!userId) {
@@ -178,7 +178,7 @@ export class MetricsService {
 
             if (error) throw error;
 
-            log('info', 'Trades fetched successfully', { 
+            log('info', 'Trades fetched successfully', {
                 tradesCount: trades?.length || 0,
                 filters: {
                     status: options.status,
@@ -190,17 +190,17 @@ export class MetricsService {
             return trades || [];
 
         } catch (error) {
-            log('error', 'Error fetching trades', { 
+            log('error', 'Error fetching trades', {
                 errorMessage: (error as Error).message,
-                errorStack: (error as Error).stack 
+                errorStack: (error as Error).stack
             });
-            return []; 
+            return [];
         }
     }
 
     public calculateCurrentRiskAmount(trade: Trade, currentPrice: number): number {
         if (trade.status === TRADE_STATUS.CLOSED) return 0;
-        
+
         // Use remaining shares from trade
         const remainingShares = trade.remaining_shares;
         // console.log("Trade Risk Calculation:", {
@@ -212,7 +212,7 @@ export class MetricsService {
         //     entryPrice: trade.entry_price,
         //     stopLossPrice: trade.stop_loss_price
         // });
-        
+
         // If trailing stop is set
         if (trade.trailing_stoploss) {
             const riskAmount = trade.direction === 'LONG'
@@ -221,16 +221,16 @@ export class MetricsService {
             // console.log("Risk Amount (Trailing Stop):", riskAmount);
             return riskAmount;
         }
-        
+
         // If no trailing stop, use original stop based on open_risk
         // const stopPrice = trade.direction === 'LONG'
         //     ? trade.entry_price * (1 - trade.open_risk)
         //     : trade.entry_price * (1 + trade.open_risk);
-        
+
         const riskAmount = trade.direction === 'LONG'
             ? (currentPrice - trade.stop_loss_price) * remainingShares
             : (trade.stop_loss_price - currentPrice) * remainingShares;
-            
+
         return riskAmount;
     }
 
@@ -252,7 +252,7 @@ export class MetricsService {
 
             // Calculate risk per share as difference between opening price and stop loss
             const riskPerShare = Math.abs(openingPrice - trade.stop_loss_price);
-            
+
             // Calculate total risk for the position
             const totalRisk = riskPerShare * trade.total_shares;
 
@@ -274,7 +274,7 @@ export class MetricsService {
             // For open trades, use realized + unrealized PnL
             const totalPnL = (trade.realized_pnl || 0) + (trade.unrealized_pnl || 0);
             const rrr = totalPnL / totalRisk;
-            
+
             // console.log('RRR Calculation (Open Trade):', {
             //     ticker: trade.ticker,
             //     opening_price: openingPrice,
@@ -286,7 +286,7 @@ export class MetricsService {
             //     total_pnl: totalPnL,
             //     rrr
             // });
-            
+
             return rrr;
         } catch (error) {
             console.error('Error calculating RRR:', error);
@@ -295,8 +295,8 @@ export class MetricsService {
     }
 
     public async calculateTradeMetrics(
-        trade: Trade, 
-        quotes: Record<string, Quote>, 
+        trade: Trade,
+        quotes: Record<string, Quote>,
         startingCapital: number,
         currentCapital: number
     ): Promise<{
@@ -317,7 +317,7 @@ export class MetricsService {
         // For closed trades, use stored values and skip market data
         if (trade.status === TRADE_STATUS.CLOSED) {
             const riskRewardRatio = this.calculateRiskRewardRatio(trade);
-            
+
             return {
                 lastPrice: trade.exit_price || 0,
                 marketValue: 0,
@@ -340,14 +340,14 @@ export class MetricsService {
         if (!quote) {
             const currentRiskAmount = this.calculateCurrentRiskAmount(trade, trade.entry_price);
             const initialPositionRisk = ((trade.initial_risk_amount || 0) / currentCapital) * 100;
-            
+
             // Calculate metrics using existing values
             const marketValue = trade.remaining_shares * trade.entry_price;
             const trimmedPercentage = ((trade.total_shares - trade.remaining_shares) / trade.total_shares) * 100;
             const portfolioWeight = (marketValue / currentCapital) * 100;
             const portfolioImpact = (trade.realized_pnl / startingCapital) * 100;
             const currentVar = (currentRiskAmount / currentCapital) * 100;
-            
+
             return {
                 lastPrice: trade.entry_price,
                 marketValue,
@@ -366,7 +366,7 @@ export class MetricsService {
         }
 
         const currentPrice = quote.price;
-        
+
         // Calculate metrics with current market price
         const marketValue = trade.remaining_shares * currentPrice;
         // Only calculate unrealized PnL based on current price
@@ -375,11 +375,11 @@ export class MetricsService {
         const realizedPnL = trade.realized_pnl || 0;
         const realizedPnLPercentage = (realizedPnL / (trade.entry_price * trade.total_shares)) * 100;
         const trimmedPercentage = ((trade.total_shares - trade.remaining_shares) / trade.total_shares) * 100;
-        
+
         // Portfolio metrics
         const portfolioWeight = (marketValue / currentCapital) * 100;
         const portfolioImpact = ((unrealizedPnL + realizedPnL) / startingCapital) * 100;
-        
+
         // Risk metrics
         const currentRiskAmount = this.calculateCurrentRiskAmount(trade, currentPrice);
         // const initialPositionRisk = ((trade.initial_risk_amount!) / currentCapital) * 100;
@@ -410,16 +410,16 @@ export class MetricsService {
     //     const closedTrades = trades
     //         .filter(t => t.status === TRADE_STATUS.CLOSED)
     //         .sort((a, b) => new Date(b.exit_datetime!).getTime() - new Date(a.exit_datetime!).getTime()); // Sort by most recent first
-    
+
     //     let currentStreak = 0;
     //     let longestWinStreak = 0;
     //     let longestLossStreak = 0;
     //     let currentStreakType: 'win' | 'loss' | null = null;
-    
+
     //     // Process trades from most recent to oldest
     //     for (const trade of closedTrades) {
     //         const isWin = trade.realized_pnl > 0;
-            
+
     //         if (currentStreakType === null) {
     //             // First trade sets the streak
     //             currentStreakType = isWin ? 'win' : 'loss';
@@ -439,17 +439,17 @@ export class MetricsService {
     //             currentStreak = isWin ? 1 : -1;
     //         }
     //     }
-    
+
     //     // Don't forget to update longest streaks one final time for the last streak
     //     if (currentStreakType === 'win') {
     //         longestWinStreak = Math.max(longestWinStreak, currentStreak);
     //     } else if (currentStreakType === 'loss') {
     //         longestLossStreak = Math.max(longestLossStreak, Math.abs(currentStreak));
     //     }
-    
+
     //     // For display, currentStreak should be positive for wins, negative for losses
     //     const displayCurrentStreak = currentStreakType === 'loss' ? -Math.abs(currentStreak) : Math.abs(currentStreak);
-    
+
     //     console.log("Streak Calculation:", {
     //         closedTrades: closedTrades.map(t => ({
     //             ticker: t.ticker,
@@ -463,7 +463,7 @@ export class MetricsService {
     //         longestWinStreak,
     //         longestLossStreak
     //     });
-    
+
     //     return {
     //         currentStreak: displayCurrentStreak,
     //         longestWinStreak,
@@ -472,16 +472,16 @@ export class MetricsService {
     // }
 
     // Calculate performance metrics for trades
-    
+
     public calculateTradePerformanceMetrics(trades: Trade[]): PerformanceMetrics {
         log('info', 'Calculating trade performance metrics');
-    
-        const closedTrades = trades.filter(trade => 
+
+        const closedTrades = trades.filter(trade =>
             trade.status === TRADE_STATUS.CLOSED
         );
 
         // Sort trades by exit date for streak calculation
-        const sortedTrades = [...closedTrades].sort((a, b) => 
+        const sortedTrades = [...closedTrades].sort((a, b) =>
             new Date(b.exit_datetime!).getTime() - new Date(a.exit_datetime!).getTime()
         );
 
@@ -557,7 +557,7 @@ export class MetricsService {
             const openingPrice = this.safeNumeric(trade.action_prices?.[0]);
             const stopLossPrice = this.safeNumeric(trade.stop_loss_price);
             const totalShares = this.safeNumeric(trade.total_shares);
-            
+
             if (!openingPrice || !stopLossPrice || !totalShares) {
                 return 0;
             }
@@ -628,7 +628,7 @@ export class MetricsService {
     ///////// Compute using Closed Trades Only ////////
     public async fetchLatestPortfolioMetrics(userId: string, forceRefresh: boolean = false): Promise<any> {
         // Return cached data if available and not expired
-        if (!forceRefresh && this.metricsCache && 
+        if (!forceRefresh && this.metricsCache &&
             (Date.now() - this.metricsCache.timestamp) < this.CACHE_DURATION) {
             console.log('🟢 Using cached metrics data');
             return this.metricsCache.data;
@@ -650,6 +650,16 @@ export class MetricsService {
             return null;
         }
 
+        // NEW LOGIC: Check if latest metrics has everything we need
+        if (latestMetrics?.win_rate !== null && latestMetrics?.avg_rrr !== null) {
+            console.log("🟢 Latest metrics row is complete, it was an active trading day, using as is");
+            this.metricsCache = {
+                data: latestMetrics,
+                timestamp: Date.now()
+            };
+            return latestMetrics;
+        }
+
         // Then get the latest row that has performance metrics
         const { data: latestPerformanceMetrics, error: perfError } = await supabase
             .from('trading_metrics')
@@ -661,56 +671,115 @@ export class MetricsService {
             .limit(1)
             .maybeSingle();  // Use maybeSingle instead of single to prevent error if no rows found
 
-        console.log("🔍 Performance metrics query result:", { 
-            latestPerformanceMetrics, 
-            perfError,
-            hasPerformanceMetrics: !!latestPerformanceMetrics
-        });
+        // console.log("🔍 Performance metrics query result:", {
+        //     latestPerformanceMetrics,
+        //     perfError,
+        //     hasPerformanceMetrics: !!latestPerformanceMetrics
+        // });
 
-        // If no performance metrics found, just return latest metrics
+        // If no performance metrics found at all, return default metrics
         if (!latestPerformanceMetrics) {
-            console.log("⚠️ No historical performance metrics found, returning only latest metrics");
+            console.log("ℹ️ No historical performance metrics found, returning default metrics");
+            const defaultMetrics = {
+                date: latestMetrics?.date || new Date().toISOString().split('T')[0],
+                win_rate: 0,
+                avg_win: 0,
+                avg_loss: 0,
+                profit_factor: 0,
+                expectancy: 0,
+                payoff_ratio: 0,
+                total_trades: 0,
+                profitable_trades_count: 0,
+                loss_trades_count: 0,
+                break_even_trades_count: 0,
+                avg_rrr: 0,
+                avg_r_win: 0,
+                avg_r_loss: 0,
+                avg_gain_percentage: 0,
+                avg_loss_percentage: 0,
+                total_profits: 0,
+                total_losses: 0,
+                largest_win: 0,
+                largest_loss: 0,
+                current_streak: 0,
+                longest_win_streak: 0,
+                longest_loss_streak: 0,
+                // Keep any exposure metrics if they exist
+                ner: latestMetrics?.ner || 0,
+                nep: latestMetrics?.nep || 0,
+                oer: latestMetrics?.oer || 0,
+                oep: latestMetrics?.oep || 0,
+                delta_ne: latestMetrics?.delta_ne || 0,
+                delta_oe: latestMetrics?.delta_oe || 0,
+                updated_at: latestMetrics?.updated_at || new Date().toISOString()
+            };
+        
+            // Cache these default metrics
             this.metricsCache = {
-                data: latestMetrics,
+                data: defaultMetrics,
                 timestamp: Date.now()
             };
-            return latestMetrics;
+        
+            return defaultMetrics;
         }
 
         // Merge the metrics
         const mergedMetrics = {
-            // Take all fields from latest performance metrics
             ...latestPerformanceMetrics,
-            // Only override exposure metrics and date from latest
             date: latestMetrics.date,
-            // Exposure metrics
             ner: latestMetrics.ner,
             nep: latestMetrics.nep,
             oer: latestMetrics.oer,
             oep: latestMetrics.oep,
             delta_ne: latestMetrics.delta_ne,
             delta_oe: latestMetrics.delta_oe,
-            // Keep the latest updated_at
             updated_at: latestMetrics.updated_at
         };
+        
+        // // If no performance metrics found, just return latest metrics
+        // if (!latestPerformanceMetrics) {
+        //     console.log("⚠️ No historical performance metrics found, returning only latest metrics");
+        //     this.metricsCache = {
+        //         data: latestMetrics,
+        //         timestamp: Date.now()
+        //     };
+        //     return latestMetrics;
+        // }
 
-        console.log("🟢 Merged portfolio metrics:", {
-            latestDate: latestMetrics?.date,
-            perfDate: latestPerformanceMetrics?.date,
-            exposureMetrics: {
-                ner: mergedMetrics?.ner,
-                nep: mergedMetrics?.nep,
-                oer: mergedMetrics?.oer,
-                oep: mergedMetrics?.oep,
-            },
-            performanceMetrics: {
-                win_rate: mergedMetrics?.win_rate,
-                avg_win: mergedMetrics?.avg_win,
-                avg_loss: mergedMetrics?.avg_loss,
-                total_trades: mergedMetrics?.total_trades,
-                profitable_trades_count: mergedMetrics?.profitable_trades_count
-            }
-        });
+        // // Merge the metrics
+        // const mergedMetrics = {
+        //     // Take all fields from latest performance metrics
+        //     ...latestPerformanceMetrics,
+        //     // Only override exposure metrics and date from latest
+        //     date: latestMetrics.date,
+        //     // Exposure metrics
+        //     ner: latestMetrics.ner,
+        //     nep: latestMetrics.nep,
+        //     oer: latestMetrics.oer,
+        //     oep: latestMetrics.oep,
+        //     delta_ne: latestMetrics.delta_ne,
+        //     delta_oe: latestMetrics.delta_oe,
+        //     // Keep the latest updated_at
+        //     updated_at: latestMetrics.updated_at
+        // };
+
+        // console.log("🟢 Merged portfolio metrics:", {
+        //     latestDate: latestMetrics?.date,
+        //     perfDate: latestPerformanceMetrics?.date,
+        //     exposureMetrics: {
+        //         ner: mergedMetrics?.ner,
+        //         nep: mergedMetrics?.nep,
+        //         oer: mergedMetrics?.oer,
+        //         oep: mergedMetrics?.oep,
+        //     },
+        //     performanceMetrics: {
+        //         win_rate: mergedMetrics?.win_rate,
+        //         avg_win: mergedMetrics?.avg_win,
+        //         avg_loss: mergedMetrics?.avg_loss,
+        //         total_trades: mergedMetrics?.total_trades,
+        //         profitable_trades_count: mergedMetrics?.profitable_trades_count
+        //     }
+        // });
 
         // Update cache
         this.metricsCache = {
@@ -722,32 +791,32 @@ export class MetricsService {
     }
 
     public async calculateExposureMetrics(
-        trades: Trade[], 
+        trades: Trade[],
         currentCapital: number
     ): Promise<ExposureMetrics> {
         try {
             const activeTrades = trades.filter(trade => trade.status === TRADE_STATUS.OPEN);
             const allTrades = trades.filter(trade => trade.status === TRADE_STATUS.OPEN || trade.status === TRADE_STATUS.CLOSED);
-            
+
             // 1. Daily Exposure
             // const todaysTrades = activeTrades.filter(trade => 
             //     dayjs(trade.entry_datetime).isSame(dayjs(), 'day'));
-            
+
             // const der = todaysTrades.reduce((sum, trade) => 
             //     sum + (trade.initial_position_risk ?? 0), 0);
-            
+
             // const dep = todaysTrades.reduce((sum, trade) => {
             //     const unrealizedPnL = trade.unrealized_pnl ?? 0;
             //     return sum + (unrealizedPnL / currentCapital * 100);
             // }, 0);
-    
+
             // 2. New Exposure (Past Week)
-            const recentTrades = allTrades.filter(trade => 
+            const recentTrades = allTrades.filter(trade =>
                 dayjs(trade.entry_datetime).isAfter(dayjs().subtract(7, 'days')));
-            
+
             // Use a Map to track processed trades
             const processedTrades = new Map();
-            
+
             const ner = recentTrades.reduce((sum, trade) => {
                 // Skip if already processed
                 if (processedTrades.has(trade.id)) {
@@ -756,7 +825,7 @@ export class MetricsService {
                 processedTrades.set(trade.id, true);
 
                 // Calculate risk_per_share if not available
-                const riskPerShare = trade.risk_per_share ?? 
+                const riskPerShare = trade.risk_per_share ??
                     Math.abs(trade.entry_price - trade.stop_loss_price);
                 // Use total_shares to get the initial risk taken
                 const riskAmount = riskPerShare * trade.total_shares;
@@ -769,25 +838,30 @@ export class MetricsService {
                 const unrealizedPnL = trade.unrealized_pnl ?? 0;
                 return sum + (unrealizedPnL / currentCapital * 100);
             }, 0);
-    
+
             // 3. Open Exposure
             const oer = activeTrades.reduce((sum, trade) => {
-                const initialEntryPrice = trade.entry_price;
-                const currentRiskAmount = this.calculateCurrentRiskAmount(trade, initialEntryPrice);
+                const currentPrice = trade.last_price || trade.entry_price;
+                const currentRiskAmount = this.calculateCurrentRiskAmount(trade, currentPrice);
                 const positionRisk = (currentRiskAmount / currentCapital) * 100;
+                console.log(`OER Trade ${trade.ticker}: Current Price = ${currentPrice}, Risk Amount = ${currentRiskAmount}, Risk % = ${positionRisk}%`);
                 return sum + positionRisk;
             }, 0);
 
             const oep = activeTrades.reduce((sum, trade) => {
-                const totalPnL = (trade.unrealized_pnl || 0) + (trade.realized_pnl || 0);
-                return sum + (totalPnL / currentCapital * 100);
+                const unrealizedPnL = trade.unrealized_pnl || 0;
+                const realizedPnL = trade.realized_pnl || 0;
+                const totalPnL = unrealizedPnL + realizedPnL;
+                const profitPercentage = (totalPnL / currentCapital) * 100;
+                console.log(`OEP Trade ${trade.ticker}: Unrealized PnL = ${unrealizedPnL}, Realized PnL = ${realizedPnL}, Total % = ${profitPercentage}%`);
+                return sum + profitPercentage;
             }, 0);
-    
+
             // Delta calculations
             // const deltaDE = dep - der;
             const deltaNE = nep - ner;
             const deltaOE = oep - oer;
-    
+
             return {
                 // der,
                 // dep,
@@ -813,12 +887,12 @@ export class MetricsService {
     //     try {
     //         // 1. Get and validate trades
     //         const validatedTrades = this.validateTrades(trades || await this.fetchTrades());
-            
+
     //         // 2. Get starting capital (could be moved to app initialization)
     //         const actualStartingCapital = startingCapital ?? 
     //             (await userSettingsService.getUserSettings()).starting_cash ?? 
     //             25000;
-    
+
     //         // 3. Calculate current portfolio state
     //         const currentCapital = await capitalService.calculateCurrentCapital();
 
@@ -829,7 +903,7 @@ export class MetricsService {
     //             validatedTrades, 
     //             currentCapital
     //         );
-    
+
     //         return {
     //             startingCapital: actualStartingCapital,
     //             currentCapital,
@@ -874,7 +948,7 @@ export class MetricsService {
             const performanceMetrics = this.calculateTradePerformanceMetrics(trades);
 
             // Get today's trades for checking if we need to carry forward
-            const todaysTrades = trades.filter(trade => 
+            const todaysTrades = trades.filter(trade =>
                 dayjs(trade.created_at).isSame(dayjs(date), 'day')
             );
 
@@ -940,9 +1014,9 @@ export class MetricsService {
                     ...tradeMetrics,
                     updated_at: new Date().toISOString()
                 },
-                {
-                    onConflict: 'user_id,date'
-                });
+                    {
+                        onConflict: 'user_id,date'
+                    });
 
             if (error) throw error;
         } catch (error) {
@@ -958,22 +1032,22 @@ export class MetricsService {
     //             .from('capital_changes')
     //             .select('*')
     //             .order('date', { ascending: true });
-    
+
     //         if (!capitalChanges || capitalChanges.length === 0) {
     //             return { maxDrawdown: 0, maxRunup: 0 };
     //         }
-    
+
     //         let highWaterMark = -Infinity;
     //         let maxDrawdown = 0;
     //         let maxRunup = 0;
     //         let lastValue: number | null = null; // Explicitly define the type
-    
+
     //         capitalChanges.forEach(change => {
     //             const metadata = JSON.parse(change.metadata);
     //             const totalValue = change.capital_amount;
     //             const dayHigh = metadata.day_high || totalValue;
     //             const dayLow = metadata.day_low || totalValue;
-    
+
     //             if (dayHigh > highWaterMark) {
     //                 highWaterMark = dayHigh;
     //                 if (lastValue !== null) {
@@ -981,13 +1055,13 @@ export class MetricsService {
     //                     maxRunup = Math.max(maxRunup, runup);
     //                 }
     //             }
-    
+
     //             const drawdown = ((highWaterMark - dayLow) / highWaterMark) * 100;
     //             maxDrawdown = Math.max(maxDrawdown, drawdown);
-    
+
     //             lastValue = totalValue; // Use EOD value for next day's comparison
     //         });
-    
+
     //         return { maxDrawdown, maxRunup };
     //     } catch (error) {
     //         log('error', 'Error calculating max drawdown and runup:', error);
@@ -997,7 +1071,7 @@ export class MetricsService {
 
     async updateTradesWithDetailedMetrics(quotes: Record<string, Quote>, trades: Trade[]): Promise<Trade[]> {
         log('info', '[MetricsService] Updating trades with detailed metrics');
-    
+
         // Get starting capital
         const startingCapital = await this.retrieveStartingCapital();
 
@@ -1016,12 +1090,12 @@ export class MetricsService {
 
             // Calculate trade-specific metrics
             const tradeMetrics = await this.calculateTradeMetrics(
-                trade, 
+                trade,
                 quotes,
-                startingCapital, 
+                startingCapital,
                 currentCapital
             );
-    
+
             // Prepare trade update payload
             const tradeUpdate = {
                 last_price: tradeMetrics.lastPrice,
@@ -1039,7 +1113,7 @@ export class MetricsService {
                 risk_reward_ratio: tradeMetrics.riskRewardRatio,
                 updated_at: new Date().toISOString()
             };
-    
+
             // Update trade in Supabase
             try {
                 await tradeService.updateTrade(trade.id, tradeUpdate);
@@ -1047,13 +1121,13 @@ export class MetricsService {
             } catch (error) {
                 log('error', `Failed to update trade ${trade.id} metrics`, error);
             }
-    
+
             return { ...trade, ...tradeUpdate };
         }));
 
         return updatedTrades;
     }
-    
+
     // Helper method to retrieve starting capital
     public async retrieveStartingCapital(): Promise<number> {
         try {
@@ -1088,7 +1162,7 @@ export class MetricsService {
     ): Promise<void> {
         const today = new Date().toISOString().split('T')[0];  // YYYY-MM-DD
         console.log('Upserting exposure metrics:', exposureMetrics);
-    
+
         const { error } = await supabase
             .from('trading_metrics')  // New table for exposure metrics
             .upsert({
@@ -1107,22 +1181,22 @@ export class MetricsService {
             }, {
                 onConflict: 'user_id,date'
             });
-    
+
         if (error) {
             console.error('Error upserting exposure metrics:', error);
             throw error;
         }
     }
-    
+
     // Keep the original for performance metrics
     public async upsertPerformanceMetrics(
         userId: string,
         performanceMetrics: PerformanceMetrics
     ): Promise<void> {
         const today = new Date().toISOString().split('T')[0];
-    
+
         console.log(`Upserting performance metrics for user ${userId} on ${today}:`, performanceMetrics);
-    
+
         const { error } = await supabase
             .from('trading_metrics')
             .upsert(
@@ -1161,12 +1235,12 @@ export class MetricsService {
                 }
             )
             .select();
-    
+
         if (error) {
             console.error(`Error upserting performance metrics for user ${userId}:`, error);
             throw error;
         }
-    
+
         console.log(`Successfully upserted performance metrics for user ${userId} on ${today}`);
     }
 
@@ -1178,20 +1252,20 @@ export class MetricsService {
 
     async handleTradeModification(userId: string, modifiedTrade: Trade): Promise<void> {
         try {
-            log('info', 'Handling trade modification', { 
+            log('info', 'Handling trade modification', {
                 tradeId: modifiedTrade.id,
                 status: modifiedTrade.status,
                 hasRealizedPnL: !!modifiedTrade.realized_pnl
             });
 
-        // Find last SELL action index if any
-        const lastSellAction = modifiedTrade.action_types
-            ?.findLastIndex(type => type === 'SELL');
-            
+            // Find last SELL action index if any
+            const lastSellAction = modifiedTrade.action_types
+                ?.findLastIndex(type => type === 'SELL');
+
             // Different handling based on trade status
             if (modifiedTrade.status === TRADE_STATUS.CLOSED) {
                 log('info', 'Processing closed trade');
-                
+
                 // For closed trades: Only fetch closed trades with necessary columns
                 const closedTrades = await this.fetchTrades({
                     userId,
@@ -1203,7 +1277,7 @@ export class MetricsService {
                 });
 
                 const performanceMetrics = this.calculateTradePerformanceMetrics(closedTrades);
-                
+
                 // Update performance metrics
                 await this.upsertPerformanceMetrics(userId, {
                     ...performanceMetrics,
@@ -1214,13 +1288,13 @@ export class MetricsService {
 
                 // Handle realized PnL for closed trade
                 await capitalService.handleRealizedPnL(modifiedTrade);
-                
+
             } else {
                 // Process open trades (with or without SELL actions)
                 log('info', 'Processing open trade', {
                     hasSellAction: !!lastSellAction
                 });
-                
+
                 // Fetch trades with all necessary columns
                 const allTrades = await this.fetchTrades({
                     userId,
@@ -1229,7 +1303,7 @@ export class MetricsService {
 
                 const currentCapital = await capitalService.getCurrentCapital();
                 const exposureMetrics = await this.calculateExposureMetrics(
-                    allTrades, 
+                    allTrades,
                     currentCapital
                 );
 
@@ -1244,7 +1318,7 @@ export class MetricsService {
 
             // Always invalidate cache
             this.invalidateMetricsCache();
-            
+
             log('info', 'Trade modification handled successfully');
         } catch (error) {
             log('error', 'Failed to handle trade modification', error);
@@ -1284,7 +1358,7 @@ export class MetricsService {
                     }
                     return null;
                 }).filter((order): order is NonNullable<typeof order> => order !== null);
-            
+
                 log('info', 'Reversing sell orders:', sellOrders);
 
                 // Reverse capital for each sell order chronologically
@@ -1305,7 +1379,7 @@ export const metricsService = new MetricsService();
 
 // Export the method directly for easier import
 export const calculatePortfolioMetrics = (
-    trades: Trade[] | null = null, 
+    trades: Trade[] | null = null,
     startingCapital: number | null = null
 ) => metricsService.calculatePortfolioMetrics(trades, startingCapital);
 
