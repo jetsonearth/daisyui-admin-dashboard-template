@@ -642,18 +642,49 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             toast.error('Failed to delete trade');
         }
     };
+
+    const toggleActionType = (index: number) => {
+        const updatedActions = [...tradeDetails.actions];
+        const currentType = updatedActions[index].type;
+        const newType = currentType === 'BUY' ? 'SELL' : 'BUY';
+        updatedActions[index] = {
+            ...updatedActions[index],
+            type: newType
+        };
+        
+        setTradeDetails(prev => ({
+            ...prev,
+            actions: updatedActions
+        }));
+
+        // Update currentAction if this is the action being toggled
+        if (currentAction && index === tradeDetails.actions.length - 1) {
+            setCurrentAction({
+                ...currentAction,
+                type: newType
+            });
+        }
+    };
+
     const addAction = (type: 'BUY' | 'SELL') => {
-        const newAction: Action = {
+        const newAction = {
             type,
             date: new Date(),
             shares: '',
-            price: ''
+            price: '',
         };
-        setCurrentAction(newAction); // Set current action for preview
-        setTradeDetails(prev => ({
-            ...prev,
-            actions: [...prev.actions, newAction]
-        }));
+        setTradeDetails({
+            ...tradeDetails,
+            actions: [...tradeDetails.actions, newAction]
+        });
+        setCurrentAction(newAction);
+    };
+
+    const removeAction = (index: number) => {
+        const updatedActions = [...tradeDetails.actions];
+        updatedActions.splice(index, 1);
+        setTradeDetails({ ...tradeDetails, actions: updatedActions });
+        setCurrentAction(null);
     };
 
     const handleActionChange = (index: number, field: keyof Action, value: any) => {
@@ -675,24 +706,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         if (index === tradeDetails.actions.length - 1) {
             setCurrentAction(action);
         }
-    };
-
-    const toggleActionType = (index: number) => {
-        setTradeDetails(prev => ({
-            ...prev,
-            actions: prev.actions.map((action, i) =>
-                i === index
-                    ? { ...action, type: action.type === 'BUY' ? 'SELL' : 'BUY' }
-                    : action
-            )
-        }));
-    };
-
-    const removeAction = (index: number) => {
-        setTradeDetails(prev => ({
-            ...prev,
-            actions: prev.actions.filter((_, i) => i !== index)
-        }));
     };
 
     const calculateMetrics = async (
@@ -978,10 +991,10 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                     total: metrics.efficiency?.total || 0
                 },
                 mae: metrics.mae || { price: 0, r: 0, dollars: 0 },
-                mfe: metrics.mfe || { price: 0, r: 0, dollars: 0},
-                etd: metrics.etd || { dollars: 0, r: 0},
-                rdt: metrics.rdt || { dollars: 0, r: 0},
-                rds: metrics.rds || { dollars: 0, r: 0},
+                mfe: metrics.mfe || { price: 0, r: 0, dollars: 0 },
+                etd: metrics.etd || { dollars: 0, r: 0 },
+                rdt: metrics.rdt || { dollars: 0, r: 0 },
+                rds: metrics.rds || { dollars: 0, r: 0 },
                 realized: metrics.realized || { target: 0, gain: 0, percentage: 0, rrr: 0 },
                 price: metrics.price || { entry: 0, exit: 0, avgCost: 0, stopLoss: 0 },
                 risk: metrics.risk || { perShare: 0, total: 0 },
@@ -1088,7 +1101,12 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 result = data;
 
                 // Recalculate metrics after modifying an existing trade
-                await metricsService.handleTradeModification((await supabase.auth.getUser()).data.user?.id, result[0]);
+                const { data: { user } } = await supabase.auth.getUser();
+                if (!user?.id) {
+                    toast.error('User not authenticated');
+                    return;
+                }
+                await metricsService.handleTradeModification(user.id, result[0]);
 
                 toast.success('Trade updated successfully!');
             } else {
@@ -1249,8 +1267,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                         initial={{ scale: 0.95 }}
                         animate={{ scale: 1 }}
                         exit={{ scale: 0.95 }}
-                        className="relative w-[1800px] h-[1200px] bg-base-100 rounded-lg shadow-xl"
-                    >
+                        className="relative max-w-[90vw] max-h-[90vh] w-full h-full bg-base-100 rounded-lg shadow-xl overflow-auto"                    >
                         <Tab.Group>
                             {/* Modal Header */}
                             <div className="bg-base-100 border-b border-base-200 px-6 py-4">
@@ -1289,7 +1306,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                         <div className="grid grid-cols-2 gap-8">
                                             {/* Left Column - Trade Details */}
                                             <div className="space-y-6">
-                                                <div className="grid grid-cols-2 gap-4">
+                                                <div className="grid grid-cols-4 gap-4">
                                                     {/* Trade Details Fields */}
                                                     <div>
                                                         <label className="label">Ticker</label>
@@ -1313,9 +1330,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                             <option value={ASSET_TYPES.FOREX}>Forex</option>
                                                         </select>
                                                     </div>
-                                                </div>
-
-                                                <div className="grid grid-cols-3 gap-4">
                                                     <div>
                                                         <label className="label">Initial SL</label>
                                                         <input
@@ -1324,16 +1338,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                             className="input input-bordered w-full bg-base-200"
                                                             value={tradeDetails.stopLossPrice}
                                                             onChange={e => setTradeDetails(prev => ({ ...prev, stopLossPrice: e.target.value }))}
-                                                        />
-                                                    </div>
-                                                    <div>
-                                                        <label className="label">Trailing SL</label>
-                                                        <input
-                                                            type="number"
-                                                            step="0.01"
-                                                            className="input input-bordered w-full bg-base-200"
-                                                            value={tradeDetails.trailingStopLoss}
-                                                            onChange={e => setTradeDetails(prev => ({ ...prev, trailingStopLoss: e.target.value }))}
                                                         />
                                                     </div>
                                                     <div>
@@ -1348,6 +1352,41 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                             {tradeDetails.direction}
                                                         </button>
                                                     </div>
+                                                </div>
+
+                                                <div className="grid grid-cols-3 gap-4">
+                                                    {/* <div>
+                                                        <label className="label">Initial SL</label>
+                                                        <input
+                                                            type="number"
+                                                            step="0.01"
+                                                            className="input input-bordered w-full bg-base-200"
+                                                            value={tradeDetails.stopLossPrice}
+                                                            onChange={e => setTradeDetails(prev => ({ ...prev, stopLossPrice: e.target.value }))}
+                                                        />
+                                                    </div> */}
+                                                    <div>
+                                                        <label className="label">Trailing SL</label>
+                                                        <input
+                                                            type="number"
+                                                            step="0.01"
+                                                            className="input input-bordered w-full bg-base-200"
+                                                            value={tradeDetails.trailingStopLoss}
+                                                            onChange={e => setTradeDetails(prev => ({ ...prev, trailingStopLoss: e.target.value }))}
+                                                        />
+                                                    </div>
+                                                    {/* <div>
+                                                        <label className="label">Direction</label>
+                                                        <button
+                                                            className={`btn w-full ${tradeDetails.direction === 'LONG' ? 'btn-success' : 'btn-error'}`}
+                                                            onClick={() => setTradeDetails(prev => ({
+                                                                ...prev,
+                                                                direction: prev.direction === 'LONG' ? 'SHORT' : 'LONG'
+                                                            }))}
+                                                        >
+                                                            {tradeDetails.direction}
+                                                        </button>
+                                                    </div> */}
                                                 </div>
 
                                                 {/* Trade Actions Table */}
@@ -1592,16 +1631,16 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                             <div className="w-full pl-4">
                                                 {existingTrade?.status === TRADE_STATUS.OPEN ? (
                                                     <>
-                                                    {console.log("Passing currentPrice to OpenTradeAnalytics:", currentPrice)}
-                                                    <OpenTradeAnalytics
-                                                        tradeDetails={tradeDetails}
-                                                        currentAction={currentAction}
-                                                        trailingStopLoss={tradeDetails.trailingStopLoss}
-                                                        existingTrade={existingTrade}
-                                                        currentCapital={currentCapital}
-                                                        currentPrice={currentPrice}
-                                                        riskPerShare={riskPerShare}
-                                                    />
+                                                        {/* {console.log("Passing currentPrice to OpenTradeAnalytics:", currentPrice)} */}
+                                                        <OpenTradeAnalytics
+                                                            tradeDetails={tradeDetails}
+                                                            currentAction={currentAction}
+                                                            trailingStopLoss={tradeDetails.trailingStopLoss}
+                                                            existingTrade={existingTrade}
+                                                            currentCapital={currentCapital}
+                                                            currentPrice={currentPrice}
+                                                            riskPerShare={riskPerShare}
+                                                        />
                                                     </>
                                                 ) : (
 

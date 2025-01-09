@@ -9,6 +9,7 @@ import dayjs from 'dayjs';
 import isSameOrBefore from 'dayjs/plugin/isSameOrBefore';
 import isSameOrAfter from 'dayjs/plugin/isSameOrAfter';
 import isToday from 'dayjs/plugin/isToday';  // Use this instead of isSame for checking same day
+import { active } from 'd3';
 
 dayjs.extend(isSameOrBefore);
 dayjs.extend(isSameOrAfter);
@@ -145,7 +146,6 @@ export class MetricsService {
     }
 
     async fetchTrades(options: FetchTradesOptions = {}): Promise<Trade[]> {
-
         console.log('-------- 🔄 Attempting to fetch trades --------');
         try {
             // Get user if not provided
@@ -159,10 +159,15 @@ export class MetricsService {
                 userId = data.user.id;
             }
 
+            // Always include these essential columns
+            const essentialColumns = ['id', 'status', 'ticker'];
+            const requestedColumns = options.columns || [];
+            const uniqueColumns = [...new Set([...essentialColumns, ...requestedColumns])];
+
             // Start building query
             let query = supabase
-                .from('trades')
-                .select(options.columns?.join(',') || '*')
+                .from('trades')  // Make sure this is the correct table name
+                .select(uniqueColumns.join(','))
                 .eq('user_id', userId);
 
             // Apply filters if provided
@@ -178,17 +183,24 @@ export class MetricsService {
 
             if (error) throw error;
 
+            // Deduplicate by ID and ensure consistent format
+            const uniqueTrades = trades ? 
+                Array.from(new Map(trades.map(trade => [trade.id, {
+                    ...trade,
+                    status: trade.status || TRADE_STATUS.OPEN, // Ensure status is always present
+                }])).values()) 
+                : [];
+
             log('info', 'Trades fetched successfully', {
-                tradesCount: trades?.length || 0,
+                tradesCount: uniqueTrades.length || 0,
                 filters: {
                     status: options.status,
                     fromDate: options.fromDate,
-                    columns: options.columns
+                    columns: uniqueColumns
                 }
             });
 
-            return trades || [];
-
+            return uniqueTrades;
         } catch (error) {
             log('error', 'Error fetching trades', {
                 errorMessage: (error as Error).message,
@@ -667,13 +679,13 @@ export class MetricsService {
                 delta_oe: latestMetrics?.delta_oe || 0,
                 updated_at: latestMetrics?.updated_at || new Date().toISOString()
             };
-        
+
             // Cache these default metrics
             this.metricsCache = {
                 data: defaultMetrics,
                 timestamp: Date.now()
             };
-        
+
             return defaultMetrics;
         }
 
@@ -689,7 +701,7 @@ export class MetricsService {
             delta_oe: latestMetrics.delta_oe,
             updated_at: latestMetrics.updated_at
         };
-        
+
         // Update cache
         this.metricsCache = {
             data: mergedMetrics,
@@ -704,42 +716,28 @@ export class MetricsService {
         currentCapital: number
     ): Promise<ExposureMetrics> {
         try {
-            const activeTrades = trades.filter(trade => trade.status === TRADE_STATUS.OPEN);
-            const allTrades = trades.filter(trade => trade.status === TRADE_STATUS.OPEN || trade.status === TRADE_STATUS.CLOSED);
-
-            // 1. Daily Exposure
-            // const todaysTrades = activeTrades.filter(trade => 
-            //     dayjs(trade.entry_datetime).isSame(dayjs(), 'day'));
-
-            // const der = todaysTrades.reduce((sum, trade) => 
-            //     sum + (trade.initial_position_risk ?? 0), 0);
-
-            // const dep = todaysTrades.reduce((sum, trade) => {
-            //     const unrealizedPnL = trade.unrealized_pnl ?? 0;
-            //     return sum + (unrealizedPnL / currentCapital * 100);
-            // }, 0);
+            // Deduplicate trades first by ID
+            const uniqueTrades = Array.from(new Map(trades.map(trade => [trade.id, trade])).values());
+            
+            const activeTrades = uniqueTrades.filter(trade => trade.status === TRADE_STATUS.OPEN);
+            const allTrades = uniqueTrades.filter(trade => trade.status === TRADE_STATUS.OPEN || trade.status === TRADE_STATUS.CLOSED);
 
             // 2. New Exposure (Past Week)
             const recentTrades = allTrades.filter(trade =>
                 dayjs(trade.entry_datetime).isAfter(dayjs().subtract(15, 'days')));
 
-            // Use a Map to track processed trades
-            const processedTrades = new Map();
+            console.log("active trades", activeTrades);
+            console.log("all trades", allTrades);
+            console.log("recent trades", recentTrades);
 
             const ner = recentTrades.reduce((sum, trade) => {
-                // Skip if already processed
-                if (processedTrades.has(trade.id)) {
-                    return sum;
-                }
-                processedTrades.set(trade.id, true);
+                const riskPerShare = trade.stop_loss_price 
+                    ? Math.abs(trade.entry_price - trade.stop_loss_price)
+                    : 0;
 
-                // Calculate risk_per_share if not available
-                const riskPerShare = trade.risk_per_share ??
-                    Math.abs(trade.entry_price - trade.stop_loss_price);
                 // Use total_shares to get the initial risk taken
                 const riskAmount = riskPerShare * trade.total_shares;
                 const riskPercentage = (riskAmount / currentCapital) * 100;
-                console.log(`Trade ${trade.ticker} (${trade.id}): Risk Amount = ${riskAmount}, Risk % = ${riskPercentage}%, Total = ${sum + riskPercentage}%`);
                 return sum + riskPercentage;
             }, 0);
 
@@ -747,6 +745,8 @@ export class MetricsService {
                 const unrealizedPnL = trade.unrealized_pnl ?? 0;
                 return sum + (unrealizedPnL / currentCapital * 100);
             }, 0);
+
+            console.log(`Computed Exposure Metrics: NER: ${ner}, NEP: ${nep}`);
 
             // 3. Open Exposure
             const oer = activeTrades.reduce((sum, trade) => {
@@ -1118,32 +1118,39 @@ export class MetricsService {
     }
 
     async handleTradeModification(userId: string, modifiedTrade: Trade): Promise<void> {
+        // console.log('🚀🚀🚀🚀 🚀🚀 🚀🚀 🚀🚀 🚀🚀 🚀🚀 🚀🚀 🚀🚀 🚀🚀 🚀🚀  Starting handleTradeModification', {
+        //     trade: modifiedTrade,
+        //     timestamp: new Date().toISOString()
+        // });
+        // Find last SELL action index if any
+        const lastSellAction = modifiedTrade.action_types
+            ?.findLastIndex(type => type === 'SELL');
+
         try {
-            log('info', 'Handling trade modification', {
-                tradeId: modifiedTrade.id,
-                status: modifiedTrade.status,
-                hasRealizedPnL: !!modifiedTrade.realized_pnl
+            // Fetch all trades for metrics calculation
+            // console.log('About to fetch trades with options:', {
+            //     activeTrades: true,
+            //     status: 'Open',
+            //     timestamp: new Date().toISOString()
+            // });
+            const allTrades = await this.fetchTrades({
+                userId,
+                columns: ['id', 'status','ticker', 'remaining_shares', 'action_prices', 'stop_loss_price', 'total_shares', 'exit_datetime', 'entry_price', 'realized_pnl', 'realized_pnl_percentage']
             });
 
-            // Find last SELL action index if any
-            const lastSellAction = modifiedTrade.action_types
-                ?.findLastIndex(type => type === 'SELL');
+            console.log("all trades, debugging", allTrades);
 
             // Different handling based on trade status
             if (modifiedTrade.status === TRADE_STATUS.CLOSED) {
                 log('info', 'Processing closed trade');
 
                 // For closed trades: Only fetch closed trades with necessary columns
-                const closedTrades = await this.fetchTrades({
-                    userId,
-                    status: TRADE_STATUS.CLOSED,
-                    columns: [
-                        'id', 'realized_pnl', 'realized_pnl_percentage', 'exit_datetime',
-                        'action_prices', 'stop_loss_price', 'total_shares'
-                    ]
-                });
+                const closedTrades = allTrades.filter(trade => trade.status === TRADE_STATUS.CLOSED);
+                const allClosedTrades = modifiedTrade.status === TRADE_STATUS.CLOSED
+                    ? [...closedTrades, modifiedTrade]
+                    : closedTrades;
 
-                const performanceMetrics = this.calculateTradePerformanceMetrics(closedTrades);
+                const performanceMetrics = this.calculateTradePerformanceMetrics(allClosedTrades);
 
                 // Update performance metrics
                 await this.upsertPerformanceMetrics(userId, {
@@ -1162,13 +1169,9 @@ export class MetricsService {
                     hasSellAction: !!lastSellAction
                 });
 
-                // Fetch trades with all necessary columns
-                const allTrades = await this.fetchTrades({
-                    userId,
-                    columns: ['id', 'ticker', 'remaining_shares', 'entry_price', 'realized_pnl', 'realized_pnl_percentage']
-                });
 
-                const currentCapital = await capitalService.getCurrentCapital();
+                const { data: capitalData } = await capitalService.getCurrentCapital();
+                const currentCapital = capitalData?.[0]?.capital_amount || await capitalService.getStartingCapital();
                 const exposureMetrics = await this.calculateExposureMetrics(
                     allTrades,
                     currentCapital
