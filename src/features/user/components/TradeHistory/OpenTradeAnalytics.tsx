@@ -1,5 +1,5 @@
 import React, { useMemo, useState } from 'react';
-import { TradeDetails, Action, Trade } from '../../../../types';
+import { TradeDetails, Action } from '../../../../types';
 import { ArrowTrendingUpIcon, ArrowTrendingDownIcon, ChartBarIcon } from '@heroicons/react/24/outline';
 import { metricsService } from '../../../metrics/metricsService';
 import {
@@ -25,28 +25,30 @@ interface MetricItemProps {
 
 const MetricsCard: React.FC<{ metrics: MetricItemProps[], title?: string }> = ({ metrics, title }) => {
     return (
-        <div className="card bg-base-300 shadow-lg">
-            {title && (
-                <div className="px-4 py-3 border-b border-base-300">
-                    <h3 className="text-sm font-medium text-base-content/70">{title}</h3>
-                </div>
-            )}
-            <div className="grid grid-cols-4 divide-x divide-base-300">
-                {metrics.map((metric, index) => (
-                    <div key={index} className="px-4 py-1">
-                        <div className="text-xs text-base-content/60 mb-1">{metric.label}</div>
-                        <div className={`text-lg font-bold ${metric.type === 'success' ? 'text-success' :
-                            metric.type === 'error' ? 'text-error' :
+        <div className="card bg-base-200 shadow-xl">
+            <div className="card-body p-4">
+                {title && (
+                    <h3 className="card-title text-base-content/70 text-lg mb-2">
+                        <span className="flex items-center gap-2">
+                            {title}
+                        </span>
+                    </h3>
+                )}
+                <div className="stats bg-base-300 text-base-content">
+                    {metrics.map((metric, index) => (
+                        <div key={index} className="stat">
+                            <div className="stat-title">{metric.label}</div>
+                            <div className={`stat-value text-lg ${
+                                metric.type === 'success' ? 'text-success' :
+                                metric.type === 'error' ? 'text-error' :
                                 metric.type === 'warning' ? 'text-warning' :
-                                    'text-base-content'
+                                'text-base-content'
                             }`}>
-                            {metric.value}
+                                {metric.value}
+                            </div>
                         </div>
-                        {metric.description && (
-                            <div className="text-xs text-base-content/50 mt-4">{metric.description}</div>
-                        )}
-                    </div>
-                ))}
+                    ))}
+                </div>
             </div>
         </div>
     );
@@ -114,26 +116,23 @@ interface PredictiveMetrics {
 
 interface OpenTradeAnalyticsProps {
     tradeDetails: TradeDetails;
-    existingTrade: Trade;
     currentAction: Action | null;
-    isActionValid: boolean;
-    currentPrice: number;
+    trailingStopLoss: number | null;
+    riskPerShare: number;
     currentCapital: number;
-    trailingStopLoss?: number;
+    existingTrade: any;
+    currentPrice: number;
 }
 
 export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
     tradeDetails,
-    existingTrade,
     currentAction,
-    isActionValid,
-    currentPrice: defaultCurrentPrice,
+    trailingStopLoss,
+    riskPerShare,
     currentCapital,
-    trailingStopLoss
+    existingTrade,
+    currentPrice
 }) => {
-    // Use custom current price from tradeDetails if available, otherwise use default
-    const currentPrice = tradeDetails.currentPrice ? parseFloat(tradeDetails.currentPrice) : defaultCurrentPrice;
-
     const currentPosition = useMemo(() =>
         calculateCurrentPosition(tradeDetails.actions),
         [tradeDetails.actions]
@@ -145,6 +144,14 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
         );
         return calculateCurrentPosition(originalActions);
     }, [tradeDetails.actions, currentAction]);
+
+    const isActionValid = useMemo(() => {
+        if (!currentAction) return false;
+        return currentAction.shares && 
+               !isNaN(parseFloat(currentAction.shares)) && 
+               currentAction.price && 
+               !isNaN(parseFloat(currentAction.price));
+    }, [currentAction]);
 
     const predictiveMetrics = useMemo(() => {
         const { shares: currentShares, avgCost } = initialPosition;
@@ -173,7 +180,7 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
 
         // Calculate committed risk based on entry position
         const committedShares = currentAction?.type === 'BUY' ? currentShares + actionShares : currentShares;
-        const committedRisk = committedShares * tradeDetails.riskPerShare;
+        const committedRisk = committedShares * riskPerShare;
         const committedHeat = (committedRisk / currentCapital) * 100;
 
         // Calculate projected P&L combining all components
@@ -223,7 +230,7 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
             portfolioWeight,
             trimmedPercentage
         };
-    }, [initialPosition, currentAction, isActionValid, trailingStopLoss, tradeDetails, existingTrade, currentPrice, currentCapital]);
+    }, [initialPosition, currentAction, isActionValid, trailingStopLoss, tradeDetails, existingTrade, currentPrice, currentCapital, riskPerShare]);
 
     const positionStats = useMemo(() => [
         {
@@ -252,9 +259,6 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
         <div className="space-y-4">
             <div className="prose max-w-none">
                 <h2 className="text-2xl font-semibold mb-2">Predictive Analytics</h2>
-                <p className="text-md text-base-content/70 mb-6">
-                    Analyze your position's risk and potential outcomes based on your stop loss and planned actions.
-                </p>
             </div>
 
             <div className={`alert ${predictiveMetrics.isWin ? 'bg-success/20' : 'bg-error/20'} border-300/30`}>
@@ -280,7 +284,7 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
                 metrics={positionStats}
             />
 
-            {currentAction && (
+            {/* {currentAction && (
                 <div className="alert bg-primary/30 border-300/30">
                     <div>
                         <div className="font-medium">Analyzing Trading Action</div>
@@ -289,52 +293,97 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
                         </div>
                     </div>
                 </div>
-            )}
+            )} */}
 
-            <div className="grid grid-cols-2 gap-4">
-                <div className="space-y-2">
-                    <h3 className="text-lg font-medium text-base-content/70">Position Outcome</h3>
-                    <div className="card bg-base-200 shadow-lg">
-                        <div className="grid grid-cols-1 divide-y divide-base-300">
-                            <div className="px-4 py-3">
-                                <div className="text-xs text-base-content/60 mb-1">Projected P&L</div>
-                                <div className={`text-lg font-bold ${predictiveMetrics.projectedPnL > 0 ? 'text-success' : 'text-error'}`}>
+            <div className="grid grid-cols-2 gap-6">
+                <div className="card bg-base-200 shadow-xl">
+                    <div className="card-body p-4">
+                        <h3 className="card-title text-base-content/70 text-lg mb-2">
+                            <span className="flex items-center gap-2">
+                                Position Outcome
+                            </span>
+                        </h3>
+                        <div className="stats bg-base-300 text-base-content">
+                            <div className="stat">
+                                <div className="stat-title">Projected P&L</div>
+                                <div className={`stat-value text-lg ${predictiveMetrics.projectedPnL > 0 ? 'text-success' : 'text-error'}`}>
                                     {formatPrice(predictiveMetrics.projectedPnL)}
                                 </div>
-                                <div className="text-xs text-base-content/50 mt-1">Total P&L including stop loss</div>
                             </div>
-                            <div className="px-4 py-3">
-                                <div className="text-xs text-base-content/60 mb-1">RRR</div>
-                                <div className={`text-lg font-bold ${predictiveMetrics.realizedRRR >= 1 ? 'text-success' : 'text-warning'}`}>
+                            
+                            <div className="stat">
+                                <div className="stat-title">RRR</div>
+                                <div className={`stat-value text-lg ${predictiveMetrics.realizedRRR >= 1 ? 'text-success' : 'text-warning'}`}>
                                     {predictiveMetrics.realizedRRR.toFixed(2)}
                                 </div>
-                                <div className="text-xs text-base-content/50 mt-1">Risk-reward ratio</div>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                <div className="space-y-2 relative">
-                    <div className="absolute -left-2 top-0 bottom-0 w-[1px] bg-base-300"></div>
-                    <h3 className="text-lg font-medium text-base-content/70">Committed Risk</h3>
-                    <div className="card bg-base-200 shadow-lg">
-                        <div className="grid grid-cols-1 divide-y divide-base-300">
-                            <div className="px-4 py-3">
-                                <div className="text-xs text-base-content/60 mb-1">Risk Amount</div>
-                                <div className={`text-lg font-bold ${predictiveMetrics.committedRisk > currentCapital * 0.01 ? 'text-error' : 'text-warning'}`}>
+                <div className="card bg-base-200 shadow-xl">
+                    <div className="card-body p-4">
+                        <h3 className="card-title text-base-content/70 text-lg mb-2">
+                            <span className="flex items-center gap-2">
+                                Committed Risk
+                            </span>
+                        </h3>
+                        <div className="stats bg-base-300 text-base-content">
+                            <div className="stat">
+                                <div className="stat-title">Risk Amount</div>
+                                <div className={`stat-value text-lg ${predictiveMetrics.committedRisk > currentCapital * 0.01 ? 'text-error' : 'text-warning'}`}>
                                     {formatPrice(predictiveMetrics.committedRisk)}
                                 </div>
-                                <div className="text-xs text-base-content/50 mt-1">Total committed risk</div>
                             </div>
-                            <div className="px-4 py-3">
-                                <div className="text-xs text-base-content/60 mb-1">Heat</div>
-                                <div className={`text-lg font-bold ${predictiveMetrics.committedHeat > 1 ? 'text-error' : 'text-warning'}`}>
+                            
+                            <div className="stat">
+                                <div className="stat-title">Heat</div>
+                                <div className={`stat-value text-lg ${predictiveMetrics.committedHeat > 1 ? 'text-error' : 'text-warning'}`}>
                                     {formatPercentage(predictiveMetrics.committedHeat)}
                                 </div>
-                                <div className="text-xs text-base-content/50 mt-1">Committed risk vs capital</div>
                             </div>
                         </div>
                     </div>
+                </div>
+            </div>
+
+            <div className="card bg-base-200 shadow-xl mt-6">
+                <div className="card-body p-4">
+                    <h3 className="card-title text-base-content/70 text-lg mb-2">
+                        <span className="flex items-center gap-2">
+                            Potential Drawdown Analysis
+                        </span>
+                    </h3>
+                    
+                    {currentPosition.shares > 0 && (
+                        <div className="stats bg-base-300 text-base-content">
+                            <div className="stat">
+                                <div className="stat-title">Position Drawdown</div>
+                                <div className={`stat-value text-lg ${
+                                    (Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares / currentCapital) > 0.02 
+                                    ? 'text-error' 
+                                    : 'text-warning'
+                                }`}>
+                                    {formatPercentage((Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares / currentCapital))}
+                                </div>
+                                <div className="stat-desc">Current position risk</div>
+                            </div>
+
+                            <div className="stat">
+                                <div className="stat-title">Account Risk</div>
+                                <div className={`stat-value text-lg ${
+                                    (Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares / currentCapital) > 0.05
+                                    ? 'text-error' 
+                                    : (Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares / currentCapital) > 0.02
+                                    ? 'text-warning'
+                                    : 'text-success'
+                                }`}>
+                                    {formatPrice(Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares)}
+                                </div>
+                                <div className="stat-desc">Absolute risk amount</div>
+                            </div>
+                        </div>
+                    )}
                 </div>
             </div>
 
