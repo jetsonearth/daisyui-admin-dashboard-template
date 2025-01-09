@@ -743,7 +743,7 @@ function TradeLog() {
                         <div className="flex items-center space-x-5">
                             <button
                                 onClick={() => handleRefreshNow(true)}
-                                className="btn btn-secondary btn-sm"
+                                className="btn btn-info btn-sm"
                             >
                                 Sync Market Data
                             </button>
@@ -1316,8 +1316,8 @@ function TradeLog() {
                                                             ${trade.status === TRADE_STATUS.OPEN
                                                             ? 'bg-emerald-500 text-white'
                                                             : trade.status === TRADE_STATUS.CLOSED
-                                                                ? 'bg-amber-400 text-black'
-                                                                : 'bg-indigo-500 text-white'  // Planned trades get a unique color
+                                                                ? 'bg-amber-500 text-black'
+                                                                : 'bg-info text-black'  // Planned trades get a unique color
                                                         }
                                                     `}>
                                                         {trade.status || 'N/A'}

@@ -1,6 +1,6 @@
-import { 
-    createChart, 
-    IChartApi, 
+import {
+    createChart,
+    IChartApi,
     UTCTimestamp,
     ColorType,
     CrosshairMode,
@@ -21,39 +21,39 @@ const convertNYMarketTimeToLocal = (nyTimestamp: number): number => {
     // NY market close at 4pm = next day 5am China time
     // Add 13 hours to convert 4pm NY to 5am China
     const localDate = new Date(date.getTime() + 13 * 60 * 60 * 1000);
-    
+
     // console.log('🕒 Market time conversion:', {
     //     original: date.toISOString(),
     //     localTime: localDate.toISOString(),
     //     timestamp: Math.floor(localDate.getTime() / 1000)
     // });
-    
+
     return Math.floor(localDate.getTime() / 1000);
 };
 
 // Convert local time to NY time and align with trading day
 const alignTradeTimeToNYTradingDay = (timestamp: number): number => {
     const localDate = new Date(timestamp);
-    
+
     // Convert local time to NY time by subtracting 13 hours
     // If it's 11pm China time on Dec 4, this becomes 10am NY time on Dec 4
     const nyDate = new Date(localDate.getTime() - 13 * 60 * 60 * 1000);
-    
+
     // In NY time: if before 4pm, it belongs to current trading day
     // If after 4pm, it belongs to next trading day
     const nyHours = nyDate.getHours();
     const marketDate = new Date(nyDate);
-    
+
     if (nyHours >= 16) { // After 4pm NY
         marketDate.setDate(marketDate.getDate() + 1);
     }
-    
+
     // Set to market open (we'll display this as 5am China time)
     marketDate.setHours(16, 0, 0, 0);
-    
+
     // Convert back to local display time
     const localDisplayTime = new Date(marketDate.getTime() + 13 * 60 * 60 * 1000);
-    
+
     console.log('🎯 Trade time alignment:', {
         localTime: localDate.toISOString(),
         nyTime: nyDate.toISOString(),
@@ -62,7 +62,7 @@ const alignTradeTimeToNYTradingDay = (timestamp: number): number => {
         displayTime: localDisplayTime.toISOString(),
         timestamp: Math.floor(localDisplayTime.getTime() / 1000)
     });
-    
+
     return Math.floor(localDisplayTime.getTime() / 1000);
 };
 
@@ -102,6 +102,8 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
         layout: {
             background: { color: 'transparent' },
             textColor: '#9ca3af',
+            fontSize: 12,
+            fontFamily: 'system-ui',
         },
         grid: {
             vertLines: { color: '#1f2937' },
@@ -110,6 +112,8 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
         crosshair: {
             vertLine: { color: '#4b5563' },
             horzLine: { color: '#4b5563' },
+            mode: CrosshairMode.Normal,  // Makes crosshair more precise
+            labelVisible: true  // Shows values when hovering
         },
         rightPriceScale: {
             borderColor: '#374151',
@@ -130,6 +134,15 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
             borderColor: '#374151',
             timeVisible: true,
         },
+
+        legends: [
+            {
+                show: true,
+                position: 'top',
+                textColor: '#9ca3af',
+                fontSize: 12
+            }
+        ]
     }), []);
 
     useEffect(() => {
@@ -152,20 +165,20 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
                 date: action.date,
                 shares: action.shares
             });
-            
+
             let timestamp;
             if (typeof action.date === 'string') {
                 timestamp = Math.floor(new Date(action.date).getTime() / 1000);
             } else {
                 timestamp = action.date as number;
             }
-            
+
             const formatted = {
                 ...action,
                 price: typeof action.price === 'string' ? parseFloat(action.price) : action.price,
                 time: alignTradeTimeToNYTradingDay(timestamp)
             };
-            
+
             console.log('Formatted Action:', {
                 type: formatted.type,
                 price: formatted.price,
@@ -174,7 +187,7 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
                 alignedDate: new Date(formatted.time * 1000).toISOString(),
                 shares: formatted.shares
             });
-            
+
             return formatted;
         });
 
@@ -219,30 +232,41 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
         });
 
         // Set volume colors
+        // Better volume coloring with opacity
         const volumeData = sortedData.map((d): HistogramData => ({
             time: d.time,
             value: d.volume,
-            color: d.close >= d.open ? '#34d399' : '#f87171',
+            color: d.close >= d.open
+                ? 'rgba(52, 211, 153, 0.7)'  // Green with opacity
+                : 'rgba(248, 113, 113, 0.7)'  // Red with opacity
         }));
-
         // Add EMAs
-        const ema8Series = chart.addLineSeries({ 
+        // Remove horizontal lines by setting priceLineVisible to false
+        const ema8Series = chart.addLineSeries({
             color: '#60a5fa',
             lineWidth: 1,
             title: 'EMA 8',
-            priceScaleId: 'right'
+            priceScaleId: 'right',
+            priceLineVisible: false,  // Add this
+            lastValueVisible: false   // Add this to remove the last value label
         });
-        const ema21Series = chart.addLineSeries({ 
+
+        const ema21Series = chart.addLineSeries({
             color: '#34d399',
             lineWidth: 1,
             title: 'EMA 21',
-            priceScaleId: 'right'
+            priceScaleId: 'right',
+            priceLineVisible: false,
+            lastValueVisible: false
         });
-        const ema50Series = chart.addLineSeries({ 
+
+        const ema50Series = chart.addLineSeries({
             color: '#f472b6',
             lineWidth: 1,
             title: 'EMA 50',
-            priceScaleId: 'right'
+            priceScaleId: 'right',
+            priceLineVisible: false,
+            lastValueVisible: false
         });
 
         // Calculate EMAs
@@ -283,42 +307,66 @@ export const TradeReplayChart: React.FC<TradeReplayChartProps> = ({
         }));
         candlestickSeries.setMarkers(markers);
 
-        // Add MAE and MFE markers if they exist
-        if (maePrice) {
+        if (formattedActions[0]?.price) {  // First action is entry
             candlestickSeries.createPriceLine({
-                price: maePrice,
-                color: '#f87171',
-                lineWidth: 1,
-                lineStyle: LineStyle.Dotted,
-                axisLabelVisible: true,
-                title: 'MAE'
-            });
-        }
-
-        if (mfePrice) {
-            candlestickSeries.createPriceLine({
-                price: mfePrice,
-                color: '#34d399',
-                lineWidth: 1,
-                lineStyle: LineStyle.Dotted,
-                axisLabelVisible: true,
-                title: 'MFE'
-            });
-        }
-
-        // Add stop loss line
-        if (stopLossPrice) {
-            candlestickSeries.createPriceLine({
-                price: stopLossPrice,
-                color: '#dc2626',
+                price: formattedActions[0].price,
+                color: 'rgba(52, 211, 153, 0.8)',  // Green with opacity
                 lineWidth: 1,
                 lineStyle: LineStyle.Solid,
                 axisLabelVisible: true,
-                title: 'Stop Loss'
+                title: 'Entry',
             });
         }
 
+        const lastAction = formattedActions[formattedActions.length - 1];
+if (lastAction?.price && lastAction.type === 'SELL') {
+    candlestickSeries.createPriceLine({
+        price: lastAction.price,
+        color: 'rgba(239, 68, 68, 0.8)',  // Red with opacity
+        lineWidth: 1,
+        lineStyle: LineStyle.Solid,
+        axisLabelVisible: true,
+        title: 'Exit',
+    });
+}
+
+        // Add MAE and MFE markers if they exist
+        // if (maePrice) {
+        //     candlestickSeries.createPriceLine({
+        //         price: maePrice,
+        //         color: '#f87171',
+        //         lineWidth: 1,
+        //         lineStyle: LineStyle.Dotted,
+        //         axisLabelVisible: false,
+        //         title: 'MAE'
+        //     });
+        // }
+
+        // if (mfePrice) {
+        //     candlestickSeries.createPriceLine({
+        //         price: mfePrice,
+        //         color: '#34d399',
+        //         lineWidth: 1,
+        //         lineStyle: LineStyle.Dotted,
+        //         axisLabelVisible: false,
+        //         title: 'MFE'
+        //     });
+        // }
+
+        // Add stop loss line
+        // if (stopLossPrice) {
+        //     candlestickSeries.createPriceLine({
+        //         price: stopLossPrice,
+        //         color: '#dc2626',
+        //         lineWidth: 1,
+        //         lineStyle: LineStyle.Solid,
+        //         axisLabelVisible: true,
+        //         title: 'Stop Loss'
+        //     });
+        // }
+
         chart.timeScale().fitContent();
+        
 
         // Store refs
         candlestickSeriesRef.current = candlestickSeries;
