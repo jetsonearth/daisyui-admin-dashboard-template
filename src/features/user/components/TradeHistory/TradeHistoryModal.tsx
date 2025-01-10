@@ -1,13 +1,7 @@
 import React, { useEffect, useState, useCallback, Fragment, useMemo } from 'react';
-import { UTCTimestamp } from 'lightweight-charts';
 import "react-datepicker/dist/react-datepicker.css";
-import { supabase } from '../../../../config/supabaseClient';
-import { toast } from 'react-toastify';
 import { Trade, TRADE_STATUS, DIRECTIONS, ASSET_TYPES, STRATEGIES, SETUPS } from '../../../../types';
-import { metricsService } from '../../../../features/metrics/metricsService';
-import { capitalService } from '../../../../services/capitalService';
 import OpenTradeAnalytics from './OpenTradeAnalytics';
-import dayjs from 'dayjs';
 import { TradeReplayChart } from '../../../../components/TradeReplayChart';
 import { useDispatch, useSelector } from 'react-redux';
 import { fetchOHLCVData, selectOHLCVData } from '../../../marketData/ohlcvSlice';
@@ -15,16 +9,9 @@ import { AppDispatch } from '../../../../app/store';
 import { motion, AnimatePresence, useMotionValue, useTransform, animate } from 'framer-motion';
 import { XMarkIcon } from '@heroicons/react/24/outline';
 import { Tab } from '@headlessui/react';
-import { ChevronUpDownIcon, CheckIcon } from '@heroicons/react/20/solid';
-import { Combobox } from '@headlessui/react';
-import {
-    ArrowTrendingUpIcon, ArrowTrendingDownIcon, ArrowsPointingOutIcon,
-    ChartBarIcon, ExclamationTriangleIcon, ShieldCheckIcon
-} from '@heroicons/react/24/outline';
+
 import MetricsCalculationProgress from '../../../../components/TradeMetrics/MetricsCalculationProgress';
-import { ArrowPathIcon } from '@heroicons/react/24/outline';
-import { Line } from 'react-chartjs-2';
-import { AnimatedEfficiency } from './AnimatedEfficiency';
+import { ManageActions } from '../TradeHistoryModal/components/ManageActions/ManageActions';
 import {
     Chart as ChartJS,
     CategoryScale,
@@ -39,7 +26,16 @@ import annotationPlugin from 'chartjs-plugin-annotation';
 import { Transition } from '@headlessui/react';
 import DateTimePicker from '../../../../components/DateTimePicker'; // Import the new DateTimePicker component
 import { TradeDetails, Action, MetricsState, TradeMarker, PredictiveMetrics, TradeHistoryModalProps, Tag } from '../../../../types';
-
+import { useTradeNotes } from '../TradeHistoryModal/components/TradeNotes/useTradeNotes';
+import { calculateTradeBaseValues, calculateMetrics } from '../TradeHistoryModal/utils/calculations';
+import { toggleActionType, addAction, removeAction, handleActionChange } from '../TradeHistoryModal/utils/actionHandlers';
+import { deleteTrade, submitTrade } from '../TradeHistoryModal/utils/tradeOperations';
+import { TradeNotes } from '../TradeHistoryModal/components/TradeNotes/TradeNotes';
+import { TradeHeader } from '../TradeHistoryModal/components/TradeHeader/TradeHeader';
+import { TradeAnalytics } from '../TradeHistoryModal/components/TradeAnalytics/TradeAnalytics';
+import { SetupsSelector } from '../TradeHistoryModal/components/SetupsSelector/SetupsSelector'; // Import the new SetupsSelector component
+import { StrategySelector } from '../TradeHistoryModal/components/StrategySelector/StrategySelector'; // Import the new StrategySelector component
+import StockDetails from '../TradeHistoryModal/components/StockDetails/StockDetails';
 ChartJS.register(
     CategoryScale,
     LinearScale,
@@ -124,24 +120,6 @@ const defaultTradeDetails: TradeDetails = {
 };
 
 // Helper Functions
-const calculateEntryPrice = (actions: Action[]): number => {
-    const buyActions = actions.filter(a => a.type === 'BUY');
-    if (buyActions.length === 0) return 0;
-
-    const totalShares = buyActions.reduce((sum, action) => sum + parseFloat(action.shares), 0);
-    const weightedSum = buyActions.reduce((sum, action) =>
-        sum + parseFloat(action.shares) * parseFloat(action.price), 0);
-
-    return weightedSum / totalShares;
-};
-
-const calculateTotalShares = (actions: Action[]): number => {
-    return actions.reduce((sum, action) => {
-        const shares = parseFloat(action.shares);
-        return action.type === 'BUY' ? sum + shares : sum - shares;
-    }, 0);
-};
-
 const initializeTradeDetails = (existingTrade: Trade): TradeDetails => {
     // Construct actions from the separate arrays in Trade
     const actions = existingTrade.action_types?.map((type, index) => ({
@@ -169,16 +147,15 @@ const initializeTradeDetails = (existingTrade: Trade): TradeDetails => {
     };
 };
 
-const convertActionsToChartFormat = (actions: Action[]) => {
-    return actions.map(action => ({
-        type: action.type,
-        price: parseFloat(action.price),
-        time: action.date.getTime() / 1000 as UTCTimestamp,
-        shares: parseFloat(action.shares)
-    }));
-};
-
 // Component Implementation
+interface TradeHistoryModalProps {
+    isOpen: boolean;
+    onClose: () => void;
+    onTradeAdded?: (trade: Trade) => void;
+    onSave?: (trade: Trade) => void;
+    existingTrade?: Trade;
+}
+
 const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, onTradeAdded, onSave, existingTrade }) => {
     // Core state
     const [tradeDetails, setTradeDetails] = useState<TradeDetails>(
@@ -188,18 +165,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     const [currentCapital, setCurrentCapital] = useState<number>(0);
     const [currentPrice, setCurrentPrice] = useState<number | undefined>(undefined);
     const [metrics, setMetrics] = useState<MetricsState>(initialMetricsState);
-
-    // Track metrics changes
-    // useEffect(() => {
-    //     console.log('🔄 Current metrics state:', metrics);
-    //     if (metrics.efficiency) {
-    //         console.log('Efficiency values:', {
-    //             entry: metrics.efficiency.entry,
-    //             exit: metrics.efficiency.exit,
-    //             total: metrics.efficiency.total
-    //         });
-    //     }
-    // }, [metrics]);
 
     // Initialize trade data and metrics
     useEffect(() => {
@@ -297,7 +262,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                     const shares = parseFloat(existingTrade.action_shares[index]);
                     const price = parseFloat(existingTrade.action_prices[index]);
                     const entryPrice = parseFloat(existingTrade.entry_price);
-                    
+
                     if (type === 'SELL') {
                         const pnl = shares * (price - entryPrice);
                         console.log('💰 Calculated PNL for SELL action:', { shares, price, entryPrice, pnl });
@@ -403,286 +368,20 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         onPricesSubmit?: (minPrice: number, maxPrice: number) => void;
     }>({});
 
-    // State for tags from user_settings
-    const [entryTags, setEntryTags] = useState<string[]>([
-        // Technical Patterns
-        'Inside Bar', 'Upside Reversal', 'Three Weeks Tight', 'High Tight Flag',
-        // Volume Signals
-        'HVE', 'Above Average Volume', 'Volume Climax',
-        // Price Action
-        'Strong RS', 'Breaking Out', 'Tight Price Action', 'Low Volume Pullback',
-        // Moving Averages
-        'Above EMA8', 'Above EMA21', 'EMA8 Cross EMA21',
-        // Market Structure
-        'Higher Lows', 'Higher Highs', 'Base Breakout'
-    ]);
-
-    const [marketContextTags, setMarketContextTags] = useState<string[]>([
-        // QQQ Conditions
-        'QQQ > EMA8', 'QQQ > EMA21', 'QQQ EMA8 > EMA21',
-        // SPY Conditions
-        'SPY > EMA8', 'SPY > EMA21', 'SPY EMA8 > EMA21',
-        // Market Health
-        'IBD Market Uptrend', 'Distribution Day', 'Follow-through Day',
-        // Sector Rotation
-        'Sector Leading', 'Sector Lagging', 'Growth Strong',
-        // Volume Analysis
-        'Market High Volume', 'Market Low Volume', 'Rotation Day'
-    ]);
-
-    const [managementTags, setManagementTags] = useState<string[]>([
-        // Entry Management
-        'Starter Position', 'Full Position', 'Scaled In Lower',
-        // Profit Taking
-        'Trimmed 2R', 'Trimmed 3R', 'Trimmed 5R', 'Partial at Target',
-        // Stop Management
-        'Moved Stop to Entry', 'Trailed with EMA8', 'Trailed with EMA21',
-        // Exit Execution
-        'Stopped Out', 'Mental Stop Hit', 'Technical Exit',
-        // Position Adjustments
-        'Added on Strength', 'Added on Pullback', 'Reduced Size'
-    ]);
-
-    const [mistakeTags, setMistakeTags] = useState<string[]>([
-        // Entry Mistakes
-        'Late Entry', 'Chased Entry', 'Poor Location', 'No Setup',
-        // Technical Mistakes
-        'Ignored Stop', 'Moved Stop Wrong', 'Position Too Large',
-        // Emotional Mistakes
-        'FOMO', 'Revenge Trade', 'Overconfident', 'Rushed Entry',
-        // Analysis Mistakes
-        'Missed Market Context', 'Ignored Weakness', 'Poor Planning'
-    ]);
-
-    // New category for what went well
-    const [strengthTags, setStrengthTags] = useState<string[]>([
-        // Entry Execution
-        'Perfect Entry', 'Great Location', 'Patient Entry',
-        // Management
-        'Perfect Stop', 'Great Scale In', 'Excellent Sizing',
-        // Emotional Control
-        'Stayed Calm', 'Followed Plan', 'Good Patience',
-        // Analysis
-        'Read Price Action', 'Caught Movement', 'Timed Market Well'
-    ]);
-
-    const [newEntryTag, setNewEntryTag] = useState('');
-    const [newMarketTag, setNewMarketTag] = useState('');
-    const [newManagementTag, setNewManagementTag] = useState('');
-    const [newMistakeTag, setNewMistakeTag] = useState('');
-    const [newStrengthTag, setNewStrengthTag] = useState('');
-
-    // Notes states
-    const [entryNotes, setEntryNotes] = useState(existingTrade?.entry_notes || '');
-    const [managementNotes, setManagementNotes] = useState(existingTrade?.management_notes || '');
-    const [contextNotes, setContextNotes] = useState(existingTrade?.context_notes || '');
-    const [mistakeNotes, setMistakeNotes] = useState(existingTrade?.mistake_notes || '');
-    const [strengthNotes, setStrengthNotes] = useState(existingTrade?.strength_notes || '');
-
-    // Selected tags state
-    const [selectedEntryTags, setSelectedEntryTags] = useState<string[]>([]);
-    const [selectedMarketTags, setSelectedMarketTags] = useState<string[]>([]);
-    const [selectedManagementTags, setSelectedManagementTags] = useState<string[]>([]);
-    const [selectedMistakeTags, setSelectedMistakeTags] = useState<string[]>([]);
-    const [selectedStrengthTags, setSelectedStrengthTags] = useState<string[]>([]);
-
-    // Helper functions for tag management
-    const removeTag = (tag: string, category: 'entry' | 'market' | 'management' | 'mistake' | 'strength') => {
-        switch (category) {
-            case 'entry':
-                setSelectedEntryTags(prev => prev.filter(t => t !== tag));
-                break;
-            case 'market':
-                setSelectedMarketTags(prev => prev.filter(t => t !== tag));
-                break;
-            case 'management':
-                setSelectedManagementTags(prev => prev.filter(t => t !== tag));
-                break;
-            case 'mistake':
-                setSelectedMistakeTags(prev => prev.filter(t => t !== tag));
-                break;
-            case 'strength':
-                setSelectedStrengthTags(prev => prev.filter(t => t !== tag));
-                break;
-        }
-    };
-
-    const toggleTag = (tag: string, category: 'entry' | 'market' | 'management' | 'mistake' | 'strength') => {
-        switch (category) {
-            case 'entry':
-                setSelectedEntryTags(prev =>
-                    prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
-                );
-                break;
-            case 'market':
-                setSelectedMarketTags(prev =>
-                    prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
-                );
-                break;
-            case 'management':
-                setSelectedManagementTags(prev =>
-                    prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
-                );
-                break;
-            case 'mistake':
-                setSelectedMistakeTags(prev =>
-                    prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
-                );
-                break;
-            case 'strength':
-                setSelectedStrengthTags(prev =>
-                    prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
-                );
-                break;
-        }
-    };
-
-    // Optional: Helper to check if a tag is selected
-    const isTagSelected = (tag: string, category: 'entry' | 'market' | 'management' | 'mistake' | 'strength'): boolean => {
-        switch (category) {
-            case 'entry':
-                return selectedEntryTags.includes(tag);
-            case 'market':
-                return selectedMarketTags.includes(tag);
-            case 'management':
-                return selectedManagementTags.includes(tag);
-            case 'mistake':
-                return selectedMistakeTags.includes(tag);
-            case 'strength':
-                return selectedStrengthTags.includes(tag);
-            default:
-                return false;
-        }
-    };
-
-    // Optional: Helper to get selected tags for a category
-    const getSelectedTags = (category: 'entry' | 'market' | 'management' | 'mistake' | 'strength'): string[] => {
-        switch (category) {
-            case 'entry':
-                return selectedEntryTags;
-            case 'market':
-                return selectedMarketTags;
-            case 'management':
-                return selectedManagementTags;
-            case 'mistake':
-                return selectedMistakeTags;
-            case 'strength':
-                return selectedStrengthTags;
-            default:
-                return [];
-        }
-    };
-
-    // Function to add new custom tag
-    const addCustomTag = async (tag: string, category: 'entry' | 'market' | 'management' | 'mistake' | 'strength') => {
-        try {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (!user) return;
-
-            // Get current settings
-            const { data: currentSettings, error: fetchError } = await supabase
-                .from('user_settings')
-                .select('*')
-                .eq('user_id', user.id)
-                .single();
-
-            if (fetchError) throw fetchError;
-
-            // Prepare update based on category
-            const columnName = `${category}_tags`;
-            const updatedTags = [...(currentSettings[columnName] || []), tag];
-
-            // Update user_settings
-            const { error: updateError } = await supabase
-                .from('user_settings')
-                .update({ [columnName]: updatedTags })
-                .eq('user_id', user.id);
-
-            if (updateError) throw updateError;
-
-            // Update local state
-            switch (category) {
-                case 'entry':
-                    setEntryTags(prev => [...prev, tag]);
-                    break;
-                case 'market':
-                    setMarketContextTags(prev => [...prev, tag]);
-                    break;
-                case 'management':
-                    setManagementTags(prev => [...prev, tag]);
-                    break;
-                case 'mistake':
-                    setMistakeTags(prev => [...prev, tag]);
-                    break;
-                case 'strength':
-                    setStrengthTags(prev => [...prev, tag]);
-                    break;
-            }
-
-            toast.success('New tag added successfully');
-        } catch (error) {
-            console.error('Error adding custom tag:', error);
-            toast.error('Failed to add new tag');
-        }
-    };
-
-    // useEffect(() => {
-    //     if (existingTrade) {
-    //         console.log('Setting metrics from existing trade:', existingTrade);
-    //         setMetrics(initialMetricsState);
-    //     }
-    // }, [existingTrade]);
-
-    // Load user's custom tags from user_settings
-    useEffect(() => {
-        const loadUserTags = async () => {
-            try {
-                const { data: { user } } = await supabase.auth.getUser();
-                if (!user) return;
-
-                const { data: userSettings, error } = await supabase
-                    .from('user_settings')
-                    .select('entry_tags, market_context_tags, management_tags, mistake_tags')
-                    .eq('user_id', user.id)
-                    .single();
-
-                if (error) throw error;
-
-                if (userSettings) {
-                    setEntryTags(prev => [...new Set([...prev, ...(userSettings.entry_tags || [])])]);
-                    setMarketContextTags(prev => [...new Set([...prev, ...(userSettings.market_context_tags || [])])]);
-                    setManagementTags(prev => [...new Set([...prev, ...(userSettings.management_tags || [])])]);
-                    setMistakeTags(prev => [...new Set([...prev, ...(userSettings.mistake_tags || [])])]);
-                    setStrengthTags(prev => [...new Set([...prev, ...(userSettings.strength_tags || [])])]);
-                }
-            } catch (error) {
-                console.error('Error loading user tags:', error);
-                toast.error('Failed to load custom tags');
-            }
-        };
-
-        loadUserTags();
-    }, []);
-
-    // Load existing trade tags if editing
-    useEffect(() => {
-        if (existingTrade) {
-            setSelectedEntryTags(existingTrade.applied_entry_tags || []);
-            setSelectedMarketTags(existingTrade.applied_market_context_tags || []);
-            setSelectedManagementTags(existingTrade.applied_management_tags || []);
-            setSelectedMistakeTags(existingTrade.applied_mistake_tags || []);
-            setStrengthTags(existingTrade.applied_strength_tags || []);
-        }
-    }, [existingTrade]);
-
-    // useEffect(() => {
-    //     console.log('Initial Metrics State:', metrics);
-    //     console.log('Existing Trade:', existingTrade);
-    // }, []);
+    // Use the useTradeNotes hook
+    const {
+        tags,
+        setTags,
+        notes,
+        setNotes,
+        toggleTag,
+        addCustomTag,
+        updateNote,
+        removeTag,
+        setNewTag
+    } = useTradeNotes(existingTrade);
 
     // UI state
-    const [notes, setNotes] = useState(existingTrade?.notes || '');
-    const [mistakes, setMistakes] = useState(existingTrade?.mistakes || '');
     const [loading, setLoading] = useState(false);
     const [isLoadingChart, setIsLoadingChart] = useState(false);
     const [chartData, setChartData] = useState<any[]>([]);
@@ -749,341 +448,23 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     // Handlers
     const handleDeleteTrade = async () => {
         if (!existingTrade) return;
-
-        try {
-            // First reverse the capital impact
-            await metricsService.handleTradeDelete(existingTrade);
-
-            // Then delete the trade from database
-            const { error } = await supabase
-                .from('trades')
-                .delete()
-                .eq('id', existingTrade.id);
-
-            if (error) throw error;
-
-            toast.success('Trade deleted successfully');
-            onClose();
-            onTradeAdded();
-        } catch (error) {
-            console.error('Error deleting trade:', error);
-            toast.error('Failed to delete trade');
-        }
+        await deleteTrade(existingTrade, onClose, onTradeAdded);
     };
 
-    const toggleActionType = (index: number) => {
-        const updatedActions = [...tradeDetails.actions];
-        const currentType = updatedActions[index].type;
-        const newType = currentType === 'BUY' ? 'SELL' : 'BUY';
-        updatedActions[index] = {
-            ...updatedActions[index],
-            type: newType
-        };
-
-        setTradeDetails(prev => ({
-            ...prev,
-            actions: updatedActions
-        }));
-
-        // Update currentAction if this is the action being toggled
-        if (currentAction && index === tradeDetails.actions.length - 1) {
-            setCurrentAction({
-                ...currentAction,
-                type: newType
-            });
-        }
+    const handleActionTypeToggle = (index: number) => {
+        toggleActionType(index, tradeDetails, setTradeDetails, currentAction, setCurrentAction);
     };
 
-    const addAction = (type: 'BUY' | 'SELL') => {
-        const newAction = {
-            type,
-            date: new Date(),
-            shares: '',
-            price: '',
-        };
-        setTradeDetails({
-            ...tradeDetails,
-            actions: [...tradeDetails.actions, newAction]
-        });
-        setCurrentAction(newAction);
+    const handleAddAction = (type: 'BUY' | 'SELL') => {
+        addAction(type, tradeDetails, setTradeDetails, setCurrentAction);
     };
 
-    const removeAction = (index: number) => {
-        const updatedActions = [...tradeDetails.actions];
-        updatedActions.splice(index, 1);
-        setTradeDetails({ ...tradeDetails, actions: updatedActions });
-        setCurrentAction(null);
+    const handleRemoveAction = (index: number) => {
+        removeAction(index, tradeDetails, setTradeDetails, setCurrentAction);
     };
 
-    const handleActionChange = (index: number, field: keyof Action, value: any) => {
-        // Update the actions array
-        const updatedActions = [...tradeDetails.actions];
-        const action = { ...updatedActions[index] };
-
-        if (field === 'date') {
-            action[field] = new Date(value);
-            setReferenceDateTime(action.date);  // Always update reference time when any date changes
-        } else {
-            action[field] = value;
-        }
-
-        updatedActions[index] = action;
-        setTradeDetails({ ...tradeDetails, actions: updatedActions });
-
-        // Also update currentAction if this is the last action
-        if (index === tradeDetails.actions.length - 1) {
-            setCurrentAction(action);
-        }
-    };
-
-    const calculateMetrics = async (
-        tradeDetails: TradeDetails,
-        entryPrice: number, // This is now the opening price
-        avgCost: number, // This is the average cost
-        exitPrice: number | null,
-        totalShares: number,
-        remainingShares: number
-    ): Promise<MetricsState> => {
-        const newMetrics = { ...initialMetricsState };
-        const isLongTrade = tradeDetails.direction === DIRECTIONS.LONG;
-
-        try {
-            if (!exitPrice) return newMetrics;
-
-            setCalculationStage('fetching');
-            const entryDate = new Date(tradeDetails.actions[0].date);
-            const exitDate = exitPrice
-                ? new Date(tradeDetails.actions[tradeDetails.actions.length - 1].date)  // Use actual exit date if closed
-                : new Date();  // Use current date if still open    
-
-            // Show TradingView chart and wait for user input
-            setShowMetrics(true);
-
-            // Create a promise that will resolve when the user submits prices
-            return new Promise((resolve) => {
-                setMetricsModalProps({
-                    ticker: tradeDetails.ticker,
-                    entryDate,
-                    exitDate,
-                    onPricesSubmit: async (minPrice: number, maxPrice: number) => {
-                        if (minPrice === 0 && maxPrice === 0) {
-                            setCalculationStage(null);
-                            resolve(newMetrics);
-                            return;
-                        }
-
-                        setCalculationStage('calculating');
-                        const riskPerShare = Math.abs(entryPrice - parseFloat(tradeDetails.stopLossPrice));
-
-                        // Set prices
-                        newMetrics.price = {
-                            entry: entryPrice,
-                            exit: exitPrice,
-                            avgCost: avgCost, // Average cost from trades
-                            stopLoss: parseFloat(tradeDetails.stopLossPrice)
-                        };
-
-                        // Calculate risk
-                        newMetrics.risk = {
-                            perShare: riskPerShare,
-                            total: riskPerShare * totalShares
-                        };
-
-                        if (isLongTrade) {
-                            // Long trade calculations
-                            calculateLongTradeMetrics(newMetrics, {
-                                entryPrice,
-                                exitPrice,
-                                minPrice,
-                                maxPrice,
-                                totalShares,
-                                riskPerShare
-                            });
-
-                            // Calculate ATR using effective prices for longs
-                            const availableRange = Math.abs(newMetrics.mfe.price - newMetrics.mae.price);
-                            newMetrics.atr = {
-                                dollars: availableRange * totalShares,
-                                r: availableRange / riskPerShare
-                            };
-                        } else {
-                            // Short trade calculations
-                            calculateShortTradeMetrics(newMetrics, {
-                                entryPrice,
-                                exitPrice,
-                                minPrice,
-                                maxPrice,
-                                totalShares,
-                                riskPerShare
-                            });
-
-                            // Calculate ATR using effective prices for shorts
-                            const availableRange = Math.abs(newMetrics.mfe.price - newMetrics.mae.price);
-                            newMetrics.atr = {
-                                dollars: availableRange * totalShares,
-                                r: availableRange / riskPerShare
-                            };
-                        }
-
-                        setShowMetrics(false); // Close the modal immediately
-                        setCalculationStage(null);
-                        resolve(newMetrics);
-                    }
-                });
-            });
-
-        } catch (error) {
-            console.error('Error calculating metrics:', error);
-            setCalculationStage(null);
-            return newMetrics;
-        }
-    };
-
-    const calculateLongTradeMetrics = (
-        metrics: MetricsState,
-        params: {
-            entryPrice: number;
-            exitPrice: number;
-            minPrice: number;
-            maxPrice: number;
-            totalShares: number;
-            riskPerShare: number;
-        }
-    ) => {
-        const { entryPrice, exitPrice, minPrice, maxPrice, totalShares, riskPerShare } = params;
-
-        // MAE calculations - use stop loss if price went below it
-        const stopLossPrice = parseFloat(tradeDetails.stopLossPrice);
-        const effectiveMinPrice = stopLossPrice && minPrice < stopLossPrice
-            ? stopLossPrice  // If price went below stop loss, use stop loss as MAE
-            : minPrice;     // Otherwise use actual lowest price
-
-        const maeDiff = Math.max(0, entryPrice - effectiveMinPrice);
-        metrics.mae = {
-            price: effectiveMinPrice,
-            r: maeDiff / riskPerShare,
-            dollars: maeDiff * totalShares,
-        };
-
-        // MFE calculations - no capping for profit potential
-        const mfeDiff = Math.max(0, maxPrice - entryPrice);
-        metrics.mfe = {
-            price: maxPrice,
-            r: mfeDiff / riskPerShare,
-            dollars: mfeDiff * totalShares,
-        };
-
-        // ETD calculations - no capping, want to see full potential missed
-        const etdDiff = Math.max(0, maxPrice - exitPrice);
-        metrics.etd = {
-            dollars: etdDiff * totalShares,
-            r: etdDiff / riskPerShare,
-        };
-
-        // RDT calculations - no capping for target potential
-        const target = entryPrice + (5 * riskPerShare);
-        const rdtDiff = target - maxPrice;
-        metrics.rdt = {
-            dollars: rdtDiff * totalShares,
-            r: rdtDiff / riskPerShare,
-        };
-
-        // RDS calculations - use effective min price since it's risk-related
-        const rdsDiff = Math.max(0, effectiveMinPrice - stopLossPrice);
-        metrics.rds = {
-            dollars: rdsDiff * totalShares,
-            r: rdsDiff / riskPerShare,
-        };
-
-        // Efficiency calculations
-        metrics.efficiency = {
-            entry: (maxPrice - entryPrice) / (maxPrice - effectiveMinPrice),
-            exit: 1 - (maxPrice - exitPrice) / (maxPrice - effectiveMinPrice),
-            total: (exitPrice - entryPrice) / (maxPrice - effectiveMinPrice)
-        };
-
-        // Realized gain calculations
-        const realizedDiff = exitPrice - entryPrice;
-        metrics.realized = {
-            target: target,
-            gain: realizedDiff * totalShares,
-            percentage: (realizedDiff / entryPrice) * 100,
-            rrr: realizedDiff / riskPerShare
-        };
-    };
-
-    const calculateShortTradeMetrics = (
-        metrics: MetricsState,
-        params: {
-            entryPrice: number;
-            exitPrice: number;
-            minPrice: number;
-            maxPrice: number;
-            totalShares: number;
-            riskPerShare: number;
-        }
-    ) => {
-        const { entryPrice, exitPrice, minPrice, maxPrice, totalShares, riskPerShare } = params;
-
-        // For short trades, stop loss is our ceiling
-        const stopLossPrice = parseFloat(tradeDetails.stopLossPrice);
-        const effectiveMaxPrice = stopLossPrice && maxPrice > stopLossPrice
-            ? stopLossPrice  // If price went above stop loss, use stop loss as MAE
-            : maxPrice;     // Otherwise use actual highest price
-
-        // MAE calculations - use stop loss if price went above it
-        const maeDiff = Math.max(0, effectiveMaxPrice - entryPrice);
-        metrics.mae = {
-            price: effectiveMaxPrice,
-            r: maeDiff / riskPerShare,
-            dollars: maeDiff * totalShares,
-        };
-
-        // MFE calculations
-        const mfeDiff = Math.max(0, entryPrice - minPrice);
-        metrics.mfe = {
-            price: minPrice,
-            r: mfeDiff / riskPerShare,
-            dollars: mfeDiff * totalShares,
-        };
-
-        // ETD calculations for shorts
-        const etdDiff = Math.max(0, exitPrice - minPrice);
-        metrics.etd = {
-            dollars: etdDiff * totalShares,
-            r: etdDiff / riskPerShare,
-        };
-
-        // RDT calculations for shorts (5R target)
-        const target = entryPrice - (5 * riskPerShare);
-        const rdtDiff = minPrice - target;
-        metrics.rdt = {
-            dollars: rdtDiff * totalShares,
-            r: rdtDiff / riskPerShare,
-        };
-
-        // RDS calculations for shorts
-        const rdsDiff = Math.max(0, parseFloat(tradeDetails.stopLossPrice) - effectiveMaxPrice);
-        metrics.rds = {
-            dollars: rdsDiff * totalShares,
-            r: rdsDiff / riskPerShare,
-        };
-
-        // Efficiency calculations for short trades
-        metrics.efficiency = {
-            entry: 1 - (entryPrice - minPrice) / (effectiveMaxPrice - minPrice),  // How much of the move we captured from entry
-            exit: (exitPrice - minPrice) / (effectiveMaxPrice - minPrice),  // How much we captured to exit
-            total: (entryPrice - exitPrice) / (effectiveMaxPrice - minPrice)  // Total efficiency of the trade
-        };
-
-        // Realized gain calculations for shorts
-        const realizedDiff = entryPrice - exitPrice;
-        metrics.realized = {
-            target: target,
-            gain: realizedDiff * totalShares,
-            percentage: (realizedDiff / entryPrice) * 100,
-            rrr: realizedDiff / riskPerShare
-        };
+    const handleActionFieldChange = (index: number, field: keyof Action, value: any) => {
+        handleActionChange(index, field, value, tradeDetails, setTradeDetails, setCurrentAction, setReferenceDateTime);
     };
 
     const handleSubmit = async (e: React.FormEvent) => {
@@ -1092,278 +473,20 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         setCalculationStage('calculating');
 
         try {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (!user) {
-                toast.error('Please log in to add trades');
-                return;
-            }
-
-            // Calculate base trade values
-            const { totalShares, remainingShares, entryPrice, exitPrice, avgCost, totalCost, trimmedPercentage, realizedGain, realizedPercentage } = calculateTradeBaseValues(tradeDetails.actions);
-
-            // Calculate metrics
-            const metrics = await calculateMetrics(
+            await submitTrade(
                 tradeDetails,
-                entryPrice,
-                avgCost,
-                exitPrice,
-                totalShares,
-                remainingShares
+                existingTrade,
+                metrics,
+                setMetrics,
+                setCalculationStage,
+                setShowMetrics,
+                onClose,
+                onTradeAdded,
+                onSave
             );
-
-            // Update metrics state before saving to database
-            const updatedMetrics = {
-                efficiency: {
-                    entry: metrics.efficiency?.entry || 0,
-                    exit: metrics.efficiency?.exit || 0,
-                    total: metrics.efficiency?.total || 0
-                },
-                mae: metrics.mae || { price: 0, r: 0, dollars: 0 },
-                mfe: metrics.mfe || { price: 0, r: 0, dollars: 0 },
-                etd: metrics.etd || { dollars: 0, r: 0 },
-                rdt: metrics.rdt || { dollars: 0, r: 0 },
-                rds: metrics.rds || { dollars: 0, r: 0 },
-                realized: metrics.realized || { target: 0, gain: 0, percentage: 0, rrr: 0 },
-                price: metrics.price || { entry: 0, exit: 0, avgCost: 0, stopLoss: 0 },
-                risk: metrics.risk || { perShare: 0, total: 0 },
-                atr: metrics.atr || { dollars: 0, r: 0 }
-            };
-
-            setMetrics(updatedMetrics);
-
-            const updatedTrade = {
-                ticker: tradeDetails.ticker,
-                direction: tradeDetails.direction,
-                asset_type: tradeDetails.assetType,
-                stop_loss_price: tradeDetails.stopLossPrice,
-                trailing_stoploss: tradeDetails.trailingStopLoss || null,
-                strategy: tradeDetails.strategy || null,
-                setups: tradeDetails.setups.length > 0 ? tradeDetails.setups : null,
-                user_id: (await supabase.auth.getUser()).data.user?.id,
-                created_at: new Date().toISOString(),
-                entry_datetime: tradeDetails.actions[0].date.toISOString(),
-                entry_price: avgCost,
-                total_shares: totalShares,
-                total_cost: avgCost * totalShares,
-                remaining_shares: remainingShares,
-                trimmed_percentage: trimmedPercentage,
-                status: remainingShares > 0 ? TRADE_STATUS.OPEN : TRADE_STATUS.CLOSED,
-                risk_per_share: Math.abs(entryPrice - parseFloat(tradeDetails.stopLossPrice)),
-                ...(remainingShares === 0 && {
-                    exit_datetime: tradeDetails.actions[tradeDetails.actions.length - 1].date.toISOString()
-                }),
-
-                // Calculate holding period in days
-                holding_period: exitPrice ?
-                    Math.ceil((tradeDetails.actions[tradeDetails.actions.length - 1].date.getTime() -
-                        tradeDetails.actions[0].date.getTime()) / (1000 * 60 * 60 * 24)) : 0,
-
-                // Metrics from calculation
-                mae_price: updatedMetrics.mae.price,
-                mae_r: updatedMetrics.mae.r,
-                mae_dollars: updatedMetrics.mae.dollars,
-
-                mfe_price: updatedMetrics.mfe.price,
-                mfe_r: updatedMetrics.mfe.r,
-                mfe_dollars: updatedMetrics.mfe.dollars,
-
-                // atr_dollars: metrics.atr.dollars,
-                // atr_ticks: metrics.atr.ticks,
-                // atr_r: metrics.atr.r,
-
-                entry_efficiency: updatedMetrics.efficiency.entry,
-                exit_efficiency: updatedMetrics.efficiency.exit,
-                total_efficiency: updatedMetrics.efficiency.total,
-
-                rdt_dollars: updatedMetrics.rdt.dollars,
-                rdt_r: updatedMetrics.rdt.r,
-
-                rds_dollars: updatedMetrics.rds.dollars,
-                rds_r: updatedMetrics.rds.r,
-
-                etd_dollars: updatedMetrics.etd.dollars,
-                etd_r: updatedMetrics.etd.r,
-
-                r_target_5: updatedMetrics.realized.target,
-                realized_pnl: realizedGain,
-                realized_pnl_percentage: realizedPercentage,
-                risk_reward_ratio: updatedMetrics.realized.rrr,
-                outcome_status: remainingShares === 0
-                    ? updatedMetrics.realized.gain > 0
-                        ? 1  // winning trade
-                        : updatedMetrics.realized.gain < 0
-                            ? -1  // losing trade
-                            : 0   // wash trade
-                    : null,  // trade not closed yet
-
-                // mistake_notes: tradeDetails.mistakeNotes || null,
-
-                action_types: tradeDetails.actions.map(a => a.type),
-                action_datetimes: tradeDetails.actions.map(a => a.date.toISOString()),
-                action_prices: tradeDetails.actions.map(a => parseFloat(a.price)),
-                action_shares: tradeDetails.actions.map(a => parseFloat(a.shares))
-            };
-
-            let result: any;
-            // Save to database
-            if (existingTrade) {
-                // console.log('Existing Trade ID:', existingTrade.id);
-                // console.log('Full Existing Trade:', JSON.stringify(existingTrade, null, 2));
-
-                console.log("Trade to be upserted: ", updatedTrade);
-                const { data, error } = await supabase
-                    .from('trades')
-                    .update(updatedTrade)
-                    .eq('id', existingTrade.id)
-                    .eq('user_id', (await supabase.auth.getUser()).data.user?.id)
-                    .select();
-
-                if (error) {
-                    console.error('Update Error:', error);
-                    console.error('Error Details:', error.details);
-                    console.error('Error Hint:', error.hint);
-                    console.error('Error Message:', error.message);
-                    console.log('Attempted Update Record:', JSON.stringify(updatedTrade, null, 2));
-                    throw error;
-                }
-                result = data;
-
-                // Recalculate metrics after modifying an existing trade
-                const { data: { user } } = await supabase.auth.getUser();
-                if (!user?.id) {
-                    toast.error('User not authenticated');
-                    return;
-                }
-                await metricsService.handleTradeModification(user.id, result[0]);
-
-                toast.success('Trade updated successfully!');
-            } else {
-                console.log('Creating new trade record...');
-                console.log('Trade Record to Insert:', JSON.stringify(updatedTrade, null, 2));
-                const { data, error } = await supabase
-                    .from('trades')
-                    .insert(updatedTrade)
-                    .select();
-
-                if (error) {
-                    console.error('Insert Error:', error);
-                    console.error('Error Details:', error.details);
-                    console.error('Error Hint:', error.hint);
-                    console.error('Error Message:', error.message);
-                    console.log('Attempted Insert Record:', JSON.stringify(updatedTrade, null, 2));
-                    throw error;
-                }
-                result = data;
-                toast.success('Trade added successfully!');
-            }
-
-            // Handle capital changes for historical trades
-            if (result[0].status === TRADE_STATUS.CLOSED || updatedMetrics.realized.gain !== 0) {
-                console.log('Handling capital changes for trade with realized PnL:', result[0]);
-                await capitalService.handleRealizedPnL(result[0]);
-            }
-
-            // And for the metrics update when trade is closed:
-            if (remainingShares === 0) {
-                console.log('----------- Computing metrics after trade closure! -----------');
-
-                const { data: { user }, error: userError } = await supabase.auth.getUser();
-                if (userError || !user) {
-                    throw new Error('User not authenticated');
-                }
-
-                const allTrades = await metricsService.fetchTrades();
-                const closedTrades = allTrades.filter(t => t.status === TRADE_STATUS.CLOSED);
-                // const exitDateTime: 
-
-                if (closedTrades.length > 0) {
-                    // Calculate and update metrics
-                    const performanceMetrics = await metricsService.calculateTradePerformanceMetrics(closedTrades);
-                    console.log('Performance Metrics:', performanceMetrics);
-
-                    const combinedMetrics = {
-                        ...performanceMetrics,
-                        currentStreak: performanceMetrics.currentStreak,
-                        longestWinStreak: performanceMetrics.longestWinStreak,
-                        longestLossStreak: performanceMetrics.longestLossStreak
-                    };
-
-                    await metricsService.upsertPerformanceMetrics(user.id, combinedMetrics);
-                }
-
-                // Update trade list but don't close modal
-                onTradeAdded?.();
-                return;
-            }
-
-            // For non-closed trades, update list and close modal
-            onTradeAdded?.();
-
-            // If onSave is provided (from PortfolioOverview), call it to trigger market data update
-            if (onSave) {
-                onSave();
-            }
-
-            onClose();
-        } catch (error) {
-            console.error('Error submitting trade:', error);
-            toast.error(existingTrade ? 'Failed to update trade' : 'Failed to add trade');
-            setCalculationStage(null);
-            setShowMetrics(false);
         } finally {
             setLoading(false);
         }
-    };
-
-    const calculateTradeBaseValues = (actions: Action[]) => {
-        let totalShares = 0;
-        let remainingShares = 0;
-        let totalCost = 0;
-        let entryPrice = 0;
-        let avgCost = 0;
-        let trimmedPercentage = 0;
-        let exitPrice = null;
-        let realizedGain = 0;
-        let realizedPercentage = 0;
-
-        for (const action of actions) {
-            const shares = parseFloat(action.shares);
-            const price = parseFloat(action.price);
-
-            if (action.type === 'BUY') {
-                totalShares += shares;
-                remainingShares += shares;
-                totalCost += shares * price;
-                if (totalShares > 0) {
-                    avgCost = totalCost / totalShares;
-                    if (entryPrice === 0) {
-                        entryPrice = price;
-                    }
-                }
-            } else {
-                remainingShares -= shares;
-                trimmedPercentage = (remainingShares / totalShares) * 100;
-                // Calculate realized PnL for this sell
-                const gainOnThisSell = (price - avgCost) * shares;
-                realizedGain += gainOnThisSell;
-                realizedPercentage = (realizedGain / (avgCost * totalShares)) * 100;
-                if (remainingShares === 0) {
-                    exitPrice = price;
-                }
-            }
-        }
-
-        return {
-            totalShares,
-            remainingShares,
-            entryPrice,
-            exitPrice,
-            avgCost,
-            totalCost,
-            trimmedPercentage,
-            realizedGain,
-            realizedPercentage
-        };
     };
 
     return (
@@ -1418,304 +541,51 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                         <div className="grid grid-cols-2 gap-8">
                                             {/* Left Column - Trade Details */}
                                             <div className="space-y-6">
-                                                <div className="card bg-base-200 shadow-xl">
-                                                    <div className="card-body p-6">
-                                                        <h3 className="card-title text-base-content/70 mb-4">Trade Details</h3>
-                                                        <div className="grid grid-cols-5 gap-4">
-                                                            {/* Trade Details Fields */}
-                                                            <div>
-                                                                <label className="label text-sm font-medium text-base-content/70">Ticker</label>
-                                                                <input
-                                                                    type="text"
-                                                                    className="input input-bordered w-full bg-base-300 font-medium"
-                                                                    value={tradeDetails.ticker}
-                                                                    onChange={e => setTradeDetails(prev => ({ ...prev, ticker: e.target.value.toUpperCase() }))}
-                                                                />
-                                                            </div>
-                                                            <div>
-                                                                <label className="label text-sm font-medium text-base-content/70">Asset Type</label>
-                                                                <select
-                                                                    className="select select-bordered w-full bg-base-300 font-medium"
-                                                                    value={tradeDetails.assetType}
-                                                                    onChange={e => setTradeDetails(prev => ({ ...prev, assetType: e.target.value }))}
-                                                                >
-                                                                    <option value={ASSET_TYPES.STOCK}>Stock</option>
-                                                                    <option value={ASSET_TYPES.OPTION}>Option</option>
-                                                                    <option value={ASSET_TYPES.CRYPTO}>Crypto</option>
-                                                                    <option value={ASSET_TYPES.FOREX}>Forex</option>
-                                                                </select>
-                                                            </div>
-                                                            <div>
-                                                                <label className="label text-sm font-medium text-base-content/70">Initial SL</label>
-                                                                <input
-                                                                    type="number"
-                                                                    step="0.01"
-                                                                    className="input input-bordered w-full bg-base-300 font-medium"
-                                                                    value={tradeDetails.stopLossPrice}
-                                                                    onChange={e => setTradeDetails(prev => ({ ...prev, stopLossPrice: e.target.value }))}
-                                                                />
-                                                            </div>
-                                                            <div>
-                                                                <label className="label text-sm font-medium text-base-content/70">Trailing SL</label>
-                                                                <input
-                                                                    type="number"
-                                                                    step="0.01"
-                                                                    className="input input-bordered w-full bg-base-300 font-medium"
-                                                                    value={tradeDetails.trailingStopLoss}
-                                                                    onChange={e => setTradeDetails(prev => ({ ...prev, trailingStopLoss: e.target.value }))}
-                                                                />
-                                                            </div>
-                                                            <div>
-                                                                <label className="label text-sm font-medium text-base-content/70">Direction</label>
-                                                                <button
-                                                                    className={`btn w-full font-medium ${tradeDetails.direction === 'LONG' ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-rose-500 hover:bg-rose-600'} text-white border-none`}
-                                                                    onClick={() => setTradeDetails(prev => ({
-                                                                        ...prev,
-                                                                        direction: prev.direction === 'LONG' ? 'SHORT' : 'LONG'
-                                                                    }))}
-                                                                >
-                                                                    {tradeDetails.direction}
-                                                                </button>
-                                                            </div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-
+                                                <StockDetails 
+                                                    tradeDetails={tradeDetails}
+                                                    setTradeDetails={setTradeDetails}
+                                                />
                                                 {/* Trade Actions Table */}
                                                 <div className="mt-6">
 
                                                     {/* Strategy and Setups Selection */}
                                                     <div className="grid grid-cols-2 gap-4 mb-4">
                                                         <div>
-                                                            <label className="text-sm text-base-content/70 mb-2 block">Strategy</label>
-                                                            <Combobox
-                                                                as="div"
-                                                                value={tradeDetails.strategy}
-                                                                onChange={(value) => setTradeDetails(prev => ({ ...prev, strategy: value }))}
-                                                            >
-                                                                <div className="relative">
-                                                                    <Combobox.Input
-                                                                        className="w-full rounded-lg border border-base-content/10 bg-base-200/50 py-2 pl-3 pr-10 text-sm leading-5 focus:border-primary/30 focus:ring-2 focus:ring-primary/20 focus:outline-none"
-                                                                        onChange={(event) => setStrategyQuery(event.target.value)}
-                                                                        displayValue={(strategy: string) => strategy}
-                                                                    />
-                                                                    <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
-                                                                        <ChevronUpDownIcon className="h-5 w-5 text-base-content/40" aria-hidden="true" />
-                                                                    </Combobox.Button>
-                                                                </div>
-                                                                <Transition
-                                                                    as={Fragment}
-                                                                    leave="transition ease-in duration-100"
-                                                                    leaveFrom="opacity-100"
-                                                                    leaveTo="opacity-0"
-                                                                    afterLeave={() => setStrategyQuery('')}
-                                                                >
-                                                                    <Combobox.Options className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-base-200 py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none text-sm">
-                                                                        {filteredStrategies.length === 0 && strategyQuery !== '' ? (
-                                                                            <div className="relative cursor-default select-none py-2 px-4 text-base-content/70">
-                                                                                Nothing found.
-                                                                            </div>
-                                                                        ) : (
-                                                                            filteredStrategies.map((strategy) => (
-                                                                                <Combobox.Option
-                                                                                    key={strategy}
-                                                                                    className={({ active }) =>
-                                                                                        `relative cursor-pointer select-none py-2 pl-10 pr-4 ${active ? 'bg-primary/20 text-base-content' : 'text-base-content/70'
-                                                                                        }`
-                                                                                    }
-                                                                                    value={strategy}
-                                                                                >
-                                                                                    {({ selected, active }) => (
-                                                                                        <>
-                                                                                            <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
-                                                                                                {strategy}
-                                                                                            </span>
-                                                                                            {selected ? (
-                                                                                                <span
-                                                                                                    className={`absolute inset-y-0 left-0 flex items-center pl-3 ${active ? 'text-base-content' : 'text-primary'
-                                                                                                        }`
-                                                                                                    }
-                                                                                                >
-                                                                                                    <CheckIcon className="h-5 w-5" aria-hidden="true" />
-                                                                                                </span>
-                                                                                            ) : null}
-                                                                                        </>
-                                                                                    )}
-                                                                                </Combobox.Option>
-                                                                            ))
-                                                                        )}
-                                                                    </Combobox.Options>
-                                                                </Transition>
-                                                            </Combobox>
+                                                            <StrategySelector 
+                                                                strategies={STRATEGIES}
+                                                                selectedStrategy={tradeDetails.strategy}
+                                                                strategyQuery={strategyQuery}
+                                                                setStrategyQuery={setStrategyQuery}
+                                                                onStrategyChange={(value) => setTradeDetails(prev => ({ ...prev, strategy: value }))}
+                                                            />
                                                         </div>
                                                         <div>
-                                                            <label className="text-sm text-base-content/70 mb-2 block">Setups</label>
-                                                            <div className="space-y-2">
-                                                                <Combobox
-                                                                    as="div"
-                                                                    value=""
-                                                                    onChange={(value) => {
-                                                                        if (value && !tradeDetails.setups.includes(value)) {
-                                                                            setTradeDetails(prev => ({
-                                                                                ...prev,
-                                                                                setups: [...prev.setups, value]
-                                                                            }));
-                                                                        }
-                                                                    }}
-                                                                >
-                                                                    <div className="relative">
-                                                                        <Combobox.Input
-                                                                            className="w-full rounded-lg border border-base-content/10 bg-base-200/50 py-2 pl-3 pr-10 text-sm leading-5 focus:border-primary/30 focus:ring-2 focus:ring-primary/20 focus:outline-none"
-                                                                            onChange={(event) => setSetupsQuery(event.target.value)}
-                                                                            displayValue={() => ""}
-                                                                        />
-                                                                        <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
-                                                                            <ChevronUpDownIcon className="h-5 w-5 text-base-content/40" aria-hidden="true" />
-                                                                        </Combobox.Button>
-                                                                    </div>
-                                                                    <Transition
-                                                                        as={Fragment}
-                                                                        leave="transition ease-in duration-100"
-                                                                        leaveFrom="opacity-100"
-                                                                        leaveTo="opacity-0"
-                                                                        afterLeave={() => setSetupsQuery('')}
-                                                                    >
-                                                                        <Combobox.Options className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-base-200 py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none text-sm">
-                                                                            {filteredSetups.length === 0 && setupsQuery !== '' ? (
-                                                                                <div className="relative cursor-default select-none py-2 px-4 text-base-content/70">
-                                                                                    Nothing found.
-                                                                                </div>
-                                                                            ) : (
-                                                                                filteredSetups.map((setup) => (
-                                                                                    <Combobox.Option
-                                                                                        key={setup}
-                                                                                        className={({ active }) =>
-                                                                                            `relative cursor-pointer select-none py-2 pl-10 pr-4 ${active ? 'bg-primary/20 text-base-content' : 'text-base-content/70'}`
-                                                                                        }
-                                                                                        value={setup}
-                                                                                    >
-                                                                                        {({ selected, active }) => (
-                                                                                            <>
-                                                                                                <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
-                                                                                                    {setup}
-                                                                                                </span>
-                                                                                                {selected ? (
-                                                                                                    <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${active ? 'text-base-content' : 'text-primary'}`}>
-                                                                                                        <CheckIcon className="h-5 w-5" aria-hidden="true" />
-                                                                                                    </span>
-                                                                                                ) : null}
-                                                                                            </>
-                                                                                        )}
-                                                                                    </Combobox.Option>
-                                                                                ))
-                                                                            )}
-                                                                        </Combobox.Options>
-                                                                    </Transition>
-                                                                </Combobox>
-
-                                                                <div className="flex flex-wrap gap-2 mt-2">
-                                                                    {tradeDetails.setups.map((setup) => (
-                                                                        <div key={setup} className="badge badge-primary gap-1">
-                                                                            {setup}
-                                                                            <button
-                                                                                onClick={() => setTradeDetails(prev => ({
-                                                                                    ...prev,
-                                                                                    setups: prev.setups.filter(s => s !== setup)
-                                                                                }))}
-                                                                                className="btn btn-ghost btn-xs btn-circle"
-                                                                            >
-                                                                                <XMarkIcon className="h-3 w-3" />
-                                                                            </button>
-                                                                        </div>
-                                                                    ))}
-                                                                </div>
-                                                            </div>
+                                                            <SetupsSelector 
+                                                                setups={SETUPS}
+                                                                selectedSetups={tradeDetails.setups}
+                                                                setupsQuery={setupsQuery}
+                                                                setSetupsQuery={setSetupsQuery}
+                                                                onSetupAdd={(setup) => setTradeDetails(prev => ({
+                                                                    ...prev,
+                                                                    setups: [...prev.setups, setup]
+                                                                }))}
+                                                                onSetupRemove={(setup) => setTradeDetails(prev => ({
+                                                                    ...prev,
+                                                                    setups: prev.setups.filter(s => s !== setup)
+                                                                }))}
+                                                            />
                                                         </div>
                                                     </div>
 
                                                     {/* Added wrapper div for grouping */}
-                                                    <div className="mt-4 pt-8"> {/* Increased top margin for separation */}
-                                                        <div className="card bg-base-200 shadow-xl"> {/* Using DaisyUI card component */}
-
-                                                            <div className="card-body p-6">
-                                                                <h3 className="card-title text-gray-300 mb-4">Manage Positions</h3>
-                                                                {/* Added max height and overflow for scrolling */}
-                                                                <div className="max-h-[500px] overflow-y-auto overflow-x-auto rounded-lg bg-base-100 p-4">
-                                                                    <table className="table w-full">
-                                                                        <thead className="sticky top-0 bg-base-100 z-10"> {/* Make header sticky */}
-                                                                            <tr>
-                                                                                <th>Type</th>
-                                                                                <th>Date/Time</th>
-                                                                                <th>Shares</th>
-                                                                                <th>Price</th>
-                                                                            </tr>
-                                                                        </thead>
-                                                                        <tbody>
-                                                                            {tradeDetails.actions.map((action, index) => (
-                                                                                <tr key={index}>
-                                                                                    <td className="relative">
-                                                                                        <button
-                                                                                            className={`btn btn-sm ${action.type === 'BUY' ? 'btn-success' : 'btn-error'}`}
-                                                                                            onClick={() => toggleActionType(index)}
-                                                                                        >
-                                                                                            {action.type}
-                                                                                        </button>
-                                                                                    </td>
-                                                                                    <td className="relative" style={{ minWidth: '280px' }}>
-                                                                                        <DateTimePicker
-                                                                                            value={action.date}
-                                                                                            onChange={(date) => handleActionChange(index, 'date', date)}
-                                                                                        />
-                                                                                    </td>
-                                                                                    <td>
-                                                                                        <input
-                                                                                            type="number"
-                                                                                            name="shares"
-                                                                                            value={action.shares}
-                                                                                            onChange={(e) => handleActionChange(index, 'shares', parseFloat(e.target.value))}
-                                                                                            className="input input-bordered input-sm w-full max-w-xs bg-base-200"
-                                                                                        />
-                                                                                    </td>
-                                                                                    <td>
-                                                                                        <input
-                                                                                            type="number"
-                                                                                            name="price"
-                                                                                            value={action.price}
-                                                                                            onChange={(e) => handleActionChange(index, 'price', parseFloat(e.target.value))}
-                                                                                            className="input input-bordered input-sm w-full max-w-xs bg-base-200"
-                                                                                        />
-                                                                                    </td>
-                                                                                </tr>
-                                                                            ))}
-                                                                        </tbody>
-                                                                    </table>
-                                                                </div>
-
-                                                                <div className="flex justify-center items-center gap-2 mt-4">
-                                                                    <button
-                                                                        className="btn btn-sm bg-emerald-500 hover:bg-emerald-800 text-white border-none"
-                                                                        onClick={() => addAction('BUY')}
-                                                                    >
-                                                                        Buy
-                                                                    </button>
-                                                                    <button
-                                                                        className="btn btn-sm bg-rose-500 hover:bg-rose-800 text-white border-none"
-                                                                        onClick={() => addAction('SELL')}
-                                                                    >
-                                                                        Sell
-                                                                    </button>
-                                                                    {tradeDetails.actions.length > 0 && (
-                                                                        <button
-                                                                            className="btn btn-sm btn-warning"
-                                                                            onClick={() => removeAction(tradeDetails.actions.length - 1)}
-                                                                        >
-                                                                            Delete Action
-                                                                        </button>
-                                                                    )}
-                                                                </div>
-                                                            </div>
-                                                        </div>
-                                                    </div>
+                                                    {/* Trade Actions */}
+                                                    <ManageActions
+                                                        actions={tradeDetails.actions}
+                                                        onActionTypeToggle={handleActionTypeToggle}
+                                                        onActionFieldChange={handleActionFieldChange}
+                                                        onAddAction={handleAddAction}
+                                                        onRemoveAction={handleRemoveAction}
+                                                    />
                                                 </div>
                                             </div>
 
@@ -1737,330 +607,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                 ) : (
 
                                                     <div className="space-y-8">
-                                                        {/* Efficiency Metrics */}
-                                                        <div className="grid grid-cols-3 gap-4">
-                                                            <AnimatedEfficiency
-                                                                value={metrics.efficiency.entry * 100}
-                                                                label="Entry Efficiency"
-                                                                icon={<ArrowTrendingUpIcon className="w-5 h-5 text-primary" />}
-                                                            />
-                                                            <AnimatedEfficiency
-                                                                value={metrics.efficiency.exit * 100}
-                                                                label="Exit Efficiency"
-                                                                icon={<ArrowTrendingDownIcon className="w-5 h-5 text-primary" />}
-                                                            />
-                                                            <AnimatedEfficiency
-                                                                value={metrics.efficiency.total * 100}
-                                                                label="Total Efficiency"
-                                                                icon={<ChartBarIcon className="w-5 h-5 text-primary" />}
-                                                            />
-                                                        </div>
-
-                                                        <div className="grid grid-cols-2 gap-4">
-                                                            {/* Left Column - Metrics */}
-                                                            <div className="grid grid-cols-1 gap-2">
-                                                                {[
-                                                                    {
-                                                                        label: 'ETD',
-                                                                        icon: <ArrowTrendingDownIcon className="h-6 w-6" />,
-                                                                        r: metrics.etd.r,
-                                                                        // dollars: metrics.etd.dollars,
-                                                                        description: 'End Trade Drawdown',
-                                                                    },
-                                                                    {
-                                                                        label: 'RDT',
-                                                                        icon: <ArrowTrendingUpIcon className="h-6 w-6" />,
-                                                                        r: metrics.rdt.r,
-                                                                        // dollars: metrics.rdt.dollars,
-                                                                        description: 'Remaining Distance to Target',
-                                                                    },
-                                                                    {
-                                                                        label: 'MFE',
-                                                                        icon: <ChartBarIcon className="h-6 w-6" />,
-                                                                        r: metrics.mfe.r,
-                                                                        // dollars: metrics.mfe.dollars,
-                                                                        description: 'Maximum Favorable Excursion'
-                                                                    },
-                                                                    {
-                                                                        label: 'MAE',
-                                                                        icon: <ChartBarIcon className="h-6 w-6" />,
-                                                                        r: metrics.mae.r,
-                                                                        // dollars: metrics.mae.dollars,
-                                                                        description: 'Maximum Adverse Excursion'
-                                                                    },
-                                                                    {
-                                                                        label: 'RDS',
-                                                                        icon: <ArrowPathIcon className="h-6 w-6" />,
-                                                                        r: metrics.rds.r,
-                                                                        // dollars: metrics.rds.dollars,
-                                                                        description: 'Remaining Distance to Stoploss'
-                                                                    }
-                                                                ].map((metric) => (
-                                                                    <div
-                                                                        key={metric.label}
-                                                                        className="bg-base-200/50 backdrop-blur-sm rounded-lg transition-all duration-200 hover:bg-base-200"
-                                                                    >
-                                                                        <div className="flex items-center justify-between p-4">
-                                                                            <div className="flex-1 min-w-0">
-                                                                                <div className="flex items-center gap-3">
-                                                                                    <div className={`${metric.color}`}>
-                                                                                        {metric.icon}
-                                                                                    </div>
-                                                                                </div>
-                                                                                <div>
-                                                                                    <div className="flex items-center gap-2">
-                                                                                        <span className="text-sm font-medium">{metric.label}</span>
-                                                                                        <span className="text-sm text-base-content/50">{metric.description}</span>
-                                                                                    </div>
-                                                                                    {/* <div className="text-xs text-base-content/70 mt-0.5">
-                                                                                    ${metric.dollars.toFixed(2)}
-                                                                                </div> */}
-                                                                                </div>
-                                                                            </div>
-                                                                            <div className="text-right">
-                                                                                <div className="text-base font-semibold text-primary">
-                                                                                    {metric.r.toFixed(2)}R
-                                                                                </div>
-                                                                            </div>
-                                                                        </div>
-                                                                    </div>
-                                                                ))}
-                                                            </div>
-
-                                                            {/* Right Column - Chart */}
-                                                            <div className="bg-base-200/50 backdrop-blur-sm p-4 rounded-lg h-[500px] flex flex-col transition-all duration-200 hover:bg-base-200">
-                                                                <div className="flex justify-between items-center mb-4">
-                                                                    <span className="text-sm font-medium">Price Levels (R)</span>
-                                                                </div>
-                                                                <div className="flex-1 w-full">
-                                                                    <Line
-                                                                        data={{
-                                                                            labels: [''],
-                                                                            datasets: [{
-                                                                                data: [0],
-                                                                                borderWidth: 0,
-                                                                                pointStyle: false
-                                                                            }]
-                                                                        }}
-                                                                        options={{
-                                                                            responsive: true,
-                                                                            maintainAspectRatio: false,
-                                                                            interaction: {
-                                                                                intersect: false,
-                                                                                mode: 'index'
-                                                                            },
-                                                                            scales: {
-                                                                                x: {
-                                                                                    display: true,
-                                                                                    grid: {
-                                                                                        display: false
-                                                                                    }
-                                                                                },
-                                                                                y: {
-                                                                                    grid: {
-                                                                                        color: 'rgba(255, 255, 255, 0.1)',
-                                                                                    },
-                                                                                    min: Math.floor(-Math.max(1.2, metrics.mae.r)),
-                                                                                    max: Math.ceil(Math.max(metrics.mfe.r, metrics.realized.rrr)),
-                                                                                    ticks: {
-                                                                                        color: '#666',
-                                                                                        callback: function (value) {
-                                                                                            return value.toFixed(2) + 'R';
-                                                                                        }
-                                                                                    }
-                                                                                },
-                                                                                x: {
-                                                                                    display: false,
-                                                                                    grid: {
-                                                                                        display: false
-                                                                                    }
-                                                                                }
-                                                                            },
-                                                                            plugins: {
-                                                                                legend: {
-                                                                                    display: false
-                                                                                },
-                                                                                tooltip: {
-                                                                                    enabled: false
-                                                                                },
-                                                                                annotation: {
-                                                                                    clip: false,
-                                                                                    common: {
-                                                                                        drawTime: 'afterDraw'
-                                                                                    },
-                                                                                    annotations: {
-                                                                                        // MFE centered with level value
-                                                                                        mfe: {
-                                                                                            type: 'line',
-                                                                                            scaleID: 'y',
-                                                                                            value: metrics.mfe.r,
-                                                                                            borderColor: '#10B981',
-                                                                                            borderWidth: 2,
-                                                                                            borderDash: [5, 5],
-                                                                                            label: {
-                                                                                                backgroundColor: 'transparent',
-                                                                                                content: `MFE ${metrics.mfe.r.toFixed(2)}R`,
-                                                                                                display: true,
-                                                                                                position: 'center',
-                                                                                                xAdjust: 0,
-                                                                                                yAdjust: -8,
-                                                                                                color: '#10B981',
-                                                                                                font: {
-                                                                                                    size: 12,
-                                                                                                    weight: 'bold'
-                                                                                                }
-                                                                                            }
-                                                                                        },
-                                                                                        // Exit on the left side
-                                                                                        exit: {
-                                                                                            type: 'line',
-                                                                                            scaleID: 'y',
-                                                                                            value: metrics.realized.rrr,
-                                                                                            borderColor: metrics.realized.rrr >= 0 ? '#10B981' : '#EF4444',
-                                                                                            borderWidth: 2,
-                                                                                            label: {
-                                                                                                backgroundColor: 'transparent',
-                                                                                                content: `Exit ${metrics.realized.rrr.toFixed(2)}R`,
-                                                                                                display: true,
-                                                                                                position: 'start',
-                                                                                                xAdjust: 10,
-                                                                                                yAdjust: -8,
-                                                                                                color: metrics.realized.rrr >= 0 ? '#10B981' : '#EF4444',
-                                                                                                font: {
-                                                                                                    size: 12,
-                                                                                                    weight: 'bold'
-                                                                                                }
-                                                                                            }
-                                                                                        },
-                                                                                        // Entry line in white, no label
-                                                                                        entry: {
-                                                                                            type: 'line',
-                                                                                            scaleID: 'y',
-                                                                                            value: 0,
-                                                                                            borderColor: '#FFFFFF',
-                                                                                            borderWidth: 2,
-                                                                                            label: {
-                                                                                                backgroundColor: 'transparent',
-                                                                                                content: `Entry 0R`,
-                                                                                                display: true,
-                                                                                                position: 'center',
-                                                                                                xAdjust: 0,
-                                                                                                yAdjust: -8,
-                                                                                                color: 'white',
-                                                                                                font: {
-                                                                                                    size: 12,
-                                                                                                    weight: 'bold'
-                                                                                                }
-                                                                                            }
-                                                                                        },
-                                                                                        // MAE centered with level value
-                                                                                        mae: {
-                                                                                            type: 'line',
-                                                                                            scaleID: 'y',
-                                                                                            value: -metrics.mae.r,
-                                                                                            borderColor: '#EF4444',
-                                                                                            borderWidth: 2,
-                                                                                            borderDash: [5, 5],
-                                                                                            label: {
-                                                                                                backgroundColor: 'transparent',
-                                                                                                content: `MAE ${(-metrics.mae.r).toFixed(2)}R`,
-                                                                                                display: true,
-                                                                                                position: 'center',
-                                                                                                xAdjust: 0,
-                                                                                                yAdjust: -8,
-                                                                                                color: '#EF4444',
-                                                                                                font: {
-                                                                                                    size: 12,
-                                                                                                    weight: 'bold'
-                                                                                                }
-                                                                                            }
-                                                                                        },
-                                                                                        // Stop on the right side
-                                                                                        stop: {
-                                                                                            type: 'line',
-                                                                                            scaleID: 'y',
-                                                                                            value: -1,
-                                                                                            borderColor: '#EF4444',
-                                                                                            borderWidth: 2,
-                                                                                            label: {
-                                                                                                backgroundColor: 'transparent',
-                                                                                                content: 'Stop -1.00R',
-                                                                                                display: true,
-                                                                                                position: 'end',
-                                                                                                xAdjust: -10,
-                                                                                                yAdjust: -8,
-                                                                                                color: '#EF4444',
-                                                                                                font: {
-                                                                                                    size: 12,
-                                                                                                    weight: 'bold'
-                                                                                                }
-                                                                                            }
-                                                                                        }
-                                                                                    }
-                                                                                }
-                                                                            }
-                                                                        }}
-                                                                    />
-                                                                </div>
-                                                            </div>
-                                                        </div>
-
-                                                        {/* Risk & Profit Metrics */}
-                                                        <div className="grid grid-cols-2 gap-4">
-                                                            {/* Risk Card */}
-                                                            <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg transition-all duration-200 hover:bg-base-200">
-                                                                <div className="flex items-center gap-3 mb-4">
-                                                                    <div className="text-primary/75">
-                                                                        <ExclamationTriangleIcon className="w-5 h-5" />
-                                                                    </div>
-                                                                    <div className="text-sm font-medium">Risk</div>
-                                                                </div>
-                                                                <div className="grid grid-cols-2 gap-6">
-                                                                    <div>
-                                                                        <div className="text-sm opacity-75">Per Share</div>
-                                                                        <div className="text-lg font-semibold mt-1">
-                                                                            ${metrics.price.entry ? Math.abs(metrics.price.entry - parseFloat(tradeDetails.stopLossPrice)).toFixed(2) : '-'}
-                                                                        </div>
-                                                                    </div>
-                                                                    <div>
-                                                                        <div className="text-sm opacity-75">Total</div>
-                                                                        <div className="text-lg font-semibold mt-1">
-                                                                            ${metrics.risk.total.toFixed(2)}
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-
-                                                            {/* Profit Card */}
-                                                            <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg transition-all duration-200 hover:bg-base-200">
-                                                                <div className="flex items-center gap-3 mb-4">
-                                                                    <div className={metrics.realized.gain >= 0 ? "text-emerald-400" : "text-rose-400"}>
-                                                                        <ArrowTrendingUpIcon className="w-5 h-5" />
-                                                                    </div>
-                                                                    <div className="text-sm font-medium">Realized Profit</div>
-                                                                </div>
-                                                                <div className="grid grid-cols-3 gap-6">
-                                                                    <div>
-                                                                        <div className="text-sm opacity-75">P&L</div>
-                                                                        <div className={`text-lg font-semibold mt-1 ${metrics.realized.gain >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                                                                            ${metrics.realized.gain.toFixed(2)}
-                                                                        </div>
-                                                                    </div>
-                                                                    <div>
-                                                                        <div className="text-sm opacity-75">%</div>
-                                                                        <div className={`text-lg font-semibold mt-1 ${metrics.realized.percentage >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                                                                            {metrics.realized.percentage.toFixed(2)}%
-                                                                        </div>
-                                                                    </div>
-                                                                    <div>
-                                                                        <div className="text-sm opacity-75">R</div>
-                                                                        <div className={`text-lg font-semibold mt-1 ${metrics.realized.rrr >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                                                                            {metrics.realized.rrr.toFixed(2)}R
-                                                                        </div>
-                                                                    </div>
-                                                                </div>
-                                                            </div>
-                                                        </div>
+                                                        <TradeAnalytics metrics={metrics} tradeDetails={tradeDetails} />
                                                     </div>
                                                 )}
                                             </div>
@@ -2070,300 +617,20 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                     <Tab.Panel>
                                         <div className="space-y-6">
                                             {/* Trade Header - Now spans full width */}
-                                            <div className="bg-base-200/50 backdrop-blur-sm rounded-lg p-4">
-                                                <div className="flex items-center justify-between mb-4">
-                                                    <div className="flex items-center gap-4">
-                                                        <div className="text-2xl font-bold">{tradeDetails.ticker}</div>
-                                                        <div className="badge badge-lg" style={{
-                                                            backgroundColor: tradeDetails.direction === 'LONG' ? 'rgba(34, 197, 94, 0.2)' : 'rgba(239, 68, 68, 0.2)',
-                                                            color: tradeDetails.direction === 'LONG' ? 'rgb(34, 197, 94)' : 'rgb(239, 68, 68)'
-                                                        }}>
-                                                            {tradeDetails.direction}
-                                                        </div>
-                                                        {metrics.realized.rrr && (
-                                                            <div className={`badge badge-lg ${metrics.realized.rrr >= 1 ? 'badge-success' : 'badge-error'}`}>
-                                                                {metrics.realized.rrr.toFixed(2)}R
-                                                            </div>
-                                                        )}
-                                                        {tradeDetails.strategy && (
-                                                            <div className="badge badge-lg badge-primary">{tradeDetails.strategy}</div>
-                                                        )}
-                                                        {tradeDetails.setups && tradeDetails.setups.map((setup, idx) => (
-                                                            <div key={idx} className="badge badge-lg badge-ghost">{setup}</div>
-                                                        ))}
-                                                    </div>
-                                                </div>
-
-                                                {/* Trade Stats Grid */}
-                                                <div className="grid grid-cols-6 gap-4">
-                                                    {/* P&L Stats */}
-                                                    <div className="stats shadow bg-base-300/30 col-span-2">
-                                                        <div className="stat p-2">
-                                                            <div className="stat-title text-xs">P&L</div>
-                                                            <div className={`stat-value text-lg ${metrics.realized.gain >= 0 ? 'text-success' : 'text-error'}`}>
-                                                                ${metrics.realized.gain.toFixed(2)}
-                                                            </div>
-                                                            <div className="stat-desc text-xs">
-                                                                {metrics.realized.percentage.toFixed(2)}%
-                                                            </div>
-                                                        </div>
-                                                    </div>
-
-                                                    {/* MAE Stats */}
-                                                    <div className="stats shadow bg-base-300/30">
-                                                        <div className="stat p-2">
-                                                            <div className="stat-title text-xs">Max DD</div>
-                                                            <div className="stat-value text-lg text-error">
-                                                                {metrics.mae?.r ? `${metrics.mae.r.toFixed(2)}R` : '-'}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-
-                                                    {/* MFE Stats */}
-                                                    <div className="stats shadow bg-base-300/30">
-                                                        <div className="stat p-2">
-                                                            <div className="stat-title text-xs">Max Profit</div>
-                                                            <div className="stat-value text-lg text-success">
-                                                                {metrics.mfe?.r ? `${metrics.mfe.r.toFixed(2)}R` : '-'}
-                                                            </div>
-                                                        </div>
-                                                    </div>
-
-                                                    {/* Duration */}
-                                                    <div className="stats shadow bg-base-300/30 col-span-2">
-                                                        <div className="stat p-2">
-                                                            <div className="stat-title text-xs">Hold Time</div>
-                                                            <div className="stat-value text-lg">
-                                                                {dayjs(tradeDetails.actions[tradeDetails.actions.length - 1]?.date).diff(dayjs(tradeDetails.actions[0]?.date), 'minute')}m
-                                                            </div>
-                                                            <div className="stat-desc text-xs">Duration</div>
-                                                        </div>
-                                                    </div>
-                                                </div>
-                                            </div>
-
+                                            <TradeHeader tradeDetails={tradeDetails} metrics={metrics} />
                                             {/* Two Column Layout */}
                                             <div className="grid grid-cols-2 gap-6">
                                                 {/* Left Column - Notes and Inputs */}
                                                 <div className="space-y-6">
-                                                    {/* Trade Analysis Section */}
-                                                    <div className="space-y-4">
-                                                        {/* Analysis Text Areas */}
-                                                        <Tab.Group>
-                                                            <Tab.List className="flex space-x-1 rounded-xl bg-base-200/50 p-1 mb-4">
-                                                                {['Entry Reasoning', 'Trade Management', 'Market Context', 'Mistakes', 'What Went Well'].map((tab) => (
-                                                                    <Tab
-                                                                        key={tab}
-                                                                        className={({ selected }) =>
-                                                                            `w-full rounded-lg py-2.5 text-sm font-medium leading-5 ring-white ring-opacity-60 focus:outline-none
-                                                                            ${selected
-                                                                                ? 'bg-secondary text-white shadow'
-                                                                                : 'text-base-content/70 hover:bg-base-300/50 hover:text-base-content'
-                                                                            }`
-                                                                        }
-                                                                    >
-                                                                        {tab}
-                                                                    </Tab>
-                                                                ))}
-                                                            </Tab.List>
-
-                                                            <Tab.Panels className="mt-2">
-                                                                {/* Entry Panel */}
-                                                                <Tab.Panel className="space-y-4">
-                                                                    <div className="flex items-center justify-between">
-                                                                        <h3 className="text-sm font-medium text-base-content/70">Trade Entry Reasoning</h3>
-                                                                        <div className="text-xs text-base-content/60">{entryNotes.length}/1000</div>
-                                                                    </div>
-
-                                                                    <Combobox value={selectedEntryTags} onChange={setSelectedEntryTags} multiple>
-                                                                        <div className="relative">
-                                                                            <Combobox.Input
-                                                                                className="input input-sm input-bordered w-full bg-base-200/50"
-                                                                                placeholder="Add entry pattern or setup..."
-                                                                                displayValue={(tags: string[]) => tags.join(', ')}
-                                                                                onChange={(event) => setNewEntryTag(event.target.value)}
-                                                                            />
-                                                                            <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
-                                                                                <ChevronUpDownIcon className="h-4 w-4 text-base-content/50" aria-hidden="true" />
-                                                                            </Combobox.Button>
-                                                                        </div>
-
-                                                                        <Transition
-                                                                            enter="transition duration-100 ease-out"
-                                                                            enterFrom="transform scale-95 opacity-0"
-                                                                            enterTo="transform scale-100 opacity-100"
-                                                                            leave="transition duration-75 ease-out"
-                                                                            leaveFrom="transform scale-100 opacity-100"
-                                                                            leaveTo="transform scale-95 opacity-0"
-                                                                        >
-                                                                            <Combobox.Options className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-base-200 py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none text-sm z-10">
-                                                                                {entryTags.map((tag) => (
-                                                                                    <Combobox.Option
-                                                                                        key={tag}
-                                                                                        value={tag}
-                                                                                        className={({ active }) =>
-                                                                                            `relative cursor-pointer select-none py-2 pl-10 pr-4 ${active ? 'bg-primary/20 text-primary' : 'text-base-content'}`
-                                                                                        }
-                                                                                    >
-                                                                                        {({ selected, active }) => (
-                                                                                            <>
-                                                                                                <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
-                                                                                                    {tag}
-                                                                                                </span>
-                                                                                                {selected && (
-                                                                                                    <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${active ? 'text-primary' : 'text-primary/70'}`}>
-                                                                                                        <CheckIcon className="h-4 w-4" aria-hidden="true" />
-                                                                                                    </span>
-                                                                                                )}
-                                                                                            </>
-                                                                                        )}
-                                                                                    </Combobox.Option>
-                                                                                ))}
-                                                                            </Combobox.Options>
-                                                                        </Transition>
-                                                                    </Combobox>
-
-                                                                    <div className="flex flex-wrap gap-2">
-                                                                        {selectedEntryTags.map((tag) => (
-                                                                            <div key={tag} className="badge badge-primary gap-1">
-                                                                                {tag}
-                                                                                <button onClick={() => removeTag(tag, 'entry')} className="btn btn-ghost btn-xs btn-circle">
-                                                                                    <XMarkIcon className="h-3 w-3" />
-                                                                                </button>
-                                                                            </div>
-                                                                        ))}
-                                                                    </div>
-
-                                                                    <textarea
-                                                                        className="textarea textarea-bordered w-full bg-base-200/50 min-h-[200px] focus:border-primary/30 focus:ring-2 focus:ring-primary/20 text-sm"
-                                                                        placeholder="Describe your analysis and rationale for entering the trade..."
-                                                                        value={entryNotes}
-                                                                        onChange={(e) => setEntryNotes(e.target.value)}
-                                                                    />
-                                                                </Tab.Panel>
-
-                                                                {/* Management Panel */}
-                                                                <Tab.Panel className="space-y-4">
-                                                                    <div className="flex items-center justify-between">
-                                                                        <h3 className="text-sm font-medium text-base-content/70">Trade Management</h3>
-                                                                        <div className="text-xs text-base-content/60">{managementNotes.length}/1000</div>
-                                                                    </div>
-
-                                                                    <div className="flex flex-wrap gap-2">
-                                                                        {managementTags.map((tag) => (
-                                                                            <button
-                                                                                key={tag}
-                                                                                onClick={() => toggleTag(tag, 'management')}
-                                                                                className={`btn btn-xs ${selectedManagementTags.includes(tag)
-                                                                                    ? 'btn-primary'
-                                                                                    : 'btn-ghost'
-                                                                                    }`}
-                                                                            >
-                                                                                {tag}
-                                                                            </button>
-                                                                        ))}
-                                                                    </div>
-
-                                                                    <textarea
-                                                                        className="textarea textarea-bordered w-full bg-base-200/50 min-h-[200px] focus:border-primary/30 focus:ring-2 focus:ring-primary/20 text-sm"
-                                                                        placeholder="Document your trade management decisions and rationale..."
-                                                                        value={managementNotes}
-                                                                        onChange={(e) => setManagementNotes(e.target.value)}
-                                                                    />
-                                                                </Tab.Panel>
-
-                                                                {/* Context Panel */}
-                                                                <Tab.Panel className="space-y-4">
-                                                                    <div className="flex items-center justify-between">
-                                                                        <h3 className="text-sm font-medium text-base-content/70">Market Context</h3>
-                                                                        <div className="text-xs text-base-content/60">{contextNotes.length}/1000</div>
-                                                                    </div>
-
-                                                                    <div className="flex flex-wrap gap-2">
-                                                                        {marketContextTags.map((tag) => (
-                                                                            <button
-                                                                                key={tag}
-                                                                                onClick={() => toggleTag(tag, 'market')}
-                                                                                className={`btn btn-xs ${selectedMarketTags.includes(tag)
-                                                                                    ? 'btn-info'
-                                                                                    : 'btn-ghost'
-                                                                                    }`}
-                                                                            >
-                                                                                {tag}
-                                                                            </button>
-                                                                        ))}
-                                                                    </div>
-
-                                                                    <textarea
-                                                                        className="textarea textarea-bordered w-full bg-base-200/50 min-h-[200px] focus:border-primary/30 focus:ring-2 focus:ring-primary/20 text-sm"
-                                                                        placeholder="Describe overall market conditions and sector performance..."
-                                                                        value={contextNotes}
-                                                                        onChange={(e) => setContextNotes(e.target.value)}
-                                                                    />
-                                                                </Tab.Panel>
-
-                                                                {/* Mistakes Panel */}
-                                                                <Tab.Panel className="space-y-4">
-                                                                    <div className="flex items-center justify-between">
-                                                                        <h3 className="text-sm font-medium text-base-content/70">Mistakes & Lessons</h3>
-                                                                        <div className="text-xs text-base-content/60">{mistakeNotes.length}/1000</div>
-                                                                    </div>
-
-                                                                    <div className="flex flex-wrap gap-2">
-                                                                        {mistakeTags.map((tag) => (
-                                                                            <button
-                                                                                key={tag}
-                                                                                onClick={() => toggleTag(tag, 'mistake')}
-                                                                                className={`btn btn-xs ${selectedMistakeTags.includes(tag)
-                                                                                    ? 'btn-error'
-                                                                                    : 'btn-ghost'
-                                                                                    }`}
-                                                                            >
-                                                                                {tag}
-                                                                            </button>
-                                                                        ))}
-                                                                    </div>
-
-                                                                    <textarea
-                                                                        className="textarea textarea-bordered w-full bg-base-200/50 min-h-[200px] focus:border-primary/30 focus:ring-2 focus:ring-primary/20 text-sm"
-                                                                        placeholder="Reflect on mistakes made and lessons learned..."
-                                                                        value={mistakeNotes}
-                                                                        onChange={(e) => setMistakeNotes(e.target.value)}
-                                                                    />
-                                                                </Tab.Panel>
-
-                                                                {/* Strengths Panel */}
-                                                                <Tab.Panel className="space-y-4">
-                                                                    <div className="flex items-center justify-between">
-                                                                        <h3 className="text-sm font-medium text-base-content/70">What Went Well</h3>
-                                                                        <div className="text-xs text-base-content/60">{strengthNotes.length}/1000</div>
-                                                                    </div>
-
-                                                                    <div className="flex flex-wrap gap-2">
-                                                                        {strengthTags.map((tag) => (
-                                                                            <button
-                                                                                key={tag}
-                                                                                onClick={() => toggleTag(tag, 'strength')}
-                                                                                className={`btn btn-xs ${selectedStrengthTags.includes(tag)
-                                                                                    ? 'btn-success'
-                                                                                    : 'btn-ghost'
-                                                                                    }`}
-                                                                            >
-                                                                                {tag}
-                                                                            </button>
-                                                                        ))}
-                                                                    </div>
-
-                                                                    <textarea
-                                                                        className="textarea textarea-bordered w-full bg-base-200/50 min-h-[200px] focus:border-primary/30 focus:ring-2 focus:ring-primary/20 text-sm"
-                                                                        placeholder="Highlight what you did well in this trade..."
-                                                                        value={strengthNotes}
-                                                                        onChange={(e) => setStrengthNotes(e.target.value)}
-                                                                    />
-                                                                </Tab.Panel>
-                                                            </Tab.Panels>
-                                                        </Tab.Group>
-                                                    </div>
+                                                    <TradeNotes
+                                                        notes={notes}
+                                                        tags={tags}
+                                                        updateNote={updateNote}
+                                                        setTags={setTags}
+                                                        setNewTag={setNewTag}
+                                                        removeTag={removeTag}
+                                                        toggleTag={toggleTag}
+                                                    />
                                                 </div>
 
                                                 {/* Right Column - Chart */}
@@ -2408,7 +675,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                             ticker={tradeDetails.ticker}
                             entryDate={tradeDetails.actions[0]?.date}
                             exitDate={tradeDetails.actions[tradeDetails.actions.length - 1]?.date}
-                            entryPrice={calculateEntryPrice(tradeDetails.actions)}
+                            entryPrice={calculateTradeBaseValues(tradeDetails.actions).entryPrice}
                             exitPrice={tradeDetails.actions[tradeDetails.actions.length - 1]?.price ? parseFloat(tradeDetails.actions[tradeDetails.actions.length - 1].price) : null}
                             isLongTrade={tradeDetails.direction === DIRECTIONS.LONG}
                             onClose={() => setShowMetrics(false)}
