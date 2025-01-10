@@ -47,43 +47,34 @@ const LoadingBar = ({ tradeId }) => {
     );
 };
 
-const getTradeCache = () => {
-    try {
-        const cache = localStorage.getItem(TRADE_CACHE_KEY);
-        if (!cache) return {};
-        
-        const parsedCache = JSON.parse(cache);
-        const now = new Date().getTime();
-        
-        // Clean expired entries
-        const cleanedCache = Object.entries(parsedCache).reduce((acc, [key, value]) => {
-            if (now - value.timestamp < CACHE_EXPIRY_DAYS * 24 * 60 * 60 * 1000) {
-                acc[key] = value.data;
-            }
-            return acc;
-        }, {});
-        
-        return cleanedCache;
-    } catch (error) {
-        console.error('Error reading trade cache:', error);
-        return {};
+// Cache management
+const getTradeCache = async (tradeId) => {
+    // console.log('🔍 Checking cache for trade:', tradeId);
+    const cacheKey = `trade_${tradeId}`;
+    const cached = localStorage.getItem(cacheKey);
+    if (cached) {
+        const { data, timestamp } = JSON.parse(cached);
+        const age = Date.now() - timestamp;
+        const maxAge = 24 * 60 * 60 * 1000; 
+        if (age < maxAge) {
+            console.log('✅ Found valid cache for trade:', data);
+            return data;
+        } else {
+            console.log('❌ Cache expired for trade:', tradeId);
+            localStorage.removeItem(cacheKey);
+        }
     }
+    // console.log('❌ No cache found for trade:', tradeId);
+    return null;
 };
 
-const setTradeCache = (tradeId, tradeData) => {
-    try {
-        const existingCache = JSON.parse(localStorage.getItem(TRADE_CACHE_KEY) || '{}');
-        const updatedCache = {
-            ...existingCache,
-            [tradeId]: {
-                data: tradeData,
-                timestamp: new Date().getTime()
-            }
-        };
-        localStorage.setItem(TRADE_CACHE_KEY, JSON.stringify(updatedCache));
-    } catch (error) {
-        console.error('Error saving to trade cache:', error);
-    }
+const setTradeCache = async (tradeId, tradeData) => {
+    console.log('💾 Caching trade data:', { tradeId, tradeData });
+    const cacheKey = `trade_${tradeId}`;
+    localStorage.setItem(cacheKey, JSON.stringify({
+        data: tradeData,
+        timestamp: Date.now()
+    }));
 };
 
 function TradeLog() {
@@ -337,6 +328,8 @@ function TradeLog() {
                 .order('entry_datetime', { ascending: false });
 
             if (error) throw error;
+
+            console.log('Fetched trades:', data);
 
             // Preserve the original data from Supabase for closed trades
             const tradesWithPreservedValues = data.map(trade => {
@@ -616,6 +609,8 @@ function TradeLog() {
 
             if (error) throw error;
 
+            console.log('Fetched trades:', data);
+
             // Preserve the original data from Supabase for closed trades
             const tradesWithPreservedValues = data.map(trade => {
                 if (trade.status === TRADE_STATUS.CLOSED) {
@@ -705,6 +700,71 @@ function TradeLog() {
         : uniqueTickers.filter((ticker) =>
             ticker.toLowerCase().includes(searchQuery.toLowerCase())
         );
+
+    const fetchSelectedTradeInfo = async (tradeId) => {
+        console.log('🎯 Fetching selected trade info for tradeId:', tradeId);
+        
+        try {
+            // First check our trades array
+            const existingTrade = trades.find(t => t.id === tradeId);
+            console.log('📊 Found trade in local state:', existingTrade);
+
+            if (existingTrade) {
+                console.log('🔄 Trade status:', existingTrade.status);
+                console.log('📈 Trade actions:', {
+                    types: existingTrade.action_types,
+                    dates: existingTrade.action_datetimes,
+                    prices: existingTrade.action_prices,
+                    shares: existingTrade.action_shares
+                });
+
+                // For closed trades, use the data we already have
+                if (existingTrade.status === TRADE_STATUS.CLOSED) {
+                    console.log('✅ Using existing closed trade data');
+                    setSelectedTrade(existingTrade);
+                    setIsModalOpen(true);
+                    return;
+                }
+            }
+
+            // If not closed or not found, fetch fresh data
+            console.log('🔄 Fetching fresh trade data');
+            const { data: trade, error } = await supabase
+                .from('trades')
+                .select('*')
+                .eq('id', tradeId)
+                .single();
+
+            if (error) {
+                console.error('❌ Error fetching trade:', error);
+                throw error;
+            }
+
+            console.log('✨ Fresh trade data:', trade);
+            
+            // Merge with existing data if we have it
+            const mergedTrade = existingTrade ? {
+                ...existingTrade,
+                ...trade,
+                // Preserve arrays from existing trade if they're longer
+                action_types: existingTrade.action_types?.length > trade.action_types?.length ? 
+                    existingTrade.action_types : trade.action_types,
+                action_datetimes: existingTrade.action_datetimes?.length > trade.action_datetimes?.length ?
+                    existingTrade.action_datetimes : trade.action_datetimes,
+                action_prices: existingTrade.action_prices?.length > trade.action_prices?.length ?
+                    existingTrade.action_prices : trade.action_prices,
+                action_shares: existingTrade.action_shares?.length > trade.action_shares?.length ?
+                    existingTrade.action_shares : trade.action_shares,
+            } : trade;
+
+            console.log('🔄 Final trade data to use:', mergedTrade);
+            setSelectedTrade(mergedTrade);
+            setIsModalOpen(true);
+        } catch (err) {
+            console.error('Error fetching trade info:', err);
+            toast.error('Failed to load trade details');
+        }
+    };
 
     return (
         <div className="p-4">

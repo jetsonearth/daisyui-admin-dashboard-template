@@ -38,8 +38,6 @@ import {
 import annotationPlugin from 'chartjs-plugin-annotation';
 import { Transition } from '@headlessui/react';
 import DateTimePicker from '../../../../components/DateTimePicker'; // Import the new DateTimePicker component
-import { Disclosure } from '@headlessui/react';
-import { ChevronUpIcon } from '@heroicons/react/20/solid';
 import { TradeDetails, Action, MetricsState, TradeMarker, PredictiveMetrics, TradeHistoryModalProps, Tag } from '../../../../types';
 
 ChartJS.register(
@@ -53,19 +51,60 @@ ChartJS.register(
     annotationPlugin,
 );
 
-
 // Initial States
 const initialMetricsState: MetricsState = {
-    mae: { price: 0, r: 0, dollars: 0, ticks: 0 },
-    mfe: { price: 0, r: 0, dollars: 0, ticks: 0 },
-    efficiency: { entry: 0, exit: 0, total: 0 },
-    atr: { dollars: 0, r: 0 },
-    etd: { dollars: 0, r: 0, ticks: 0 },
-    rdt: { dollars: 0, r: 0, ticks: 0 },
-    rds: { dollars: 0, r: 0, ticks: 0 },
-    risk: { perShare: 0, total: 0 },
-    realized: { target: 0, gain: 0, percentage: 0, rrr: 0 },
-    price: { entry: 0, exit: 0, avgCost: 0, stopLoss: 0 }
+    mae: {
+        price: 0,
+        r: 0,
+        dollars: 0,
+        ticks: 0
+    },
+    mfe: {
+        price: 0,
+        r: 0,
+        dollars: 0,
+        ticks: 0
+    },
+    efficiency: {
+        entry: 0,
+        exit: 0,
+        total: 0
+    },
+    atr: {
+        dollars: 0,
+        r: 0
+    },
+    etd: {
+        dollars: 0,
+        r: 0,
+        ticks: 0
+    },
+    rdt: {
+        dollars: 0,
+        r: 0,
+        ticks: 0
+    },
+    rds: {
+        dollars: 0,
+        r: 0,
+        ticks: 0
+    },
+    risk: {
+        perShare: 0,
+        total: 0
+    },
+    realized: {
+        target: 0,
+        gain: 0,
+        percentage: 0,
+        rrr: 0
+    },
+    price: {
+        entry: 0,
+        exit: 0,
+        avgCost: 0,
+        stopLoss: 0
+    }
 };
 
 const defaultTradeDetails: TradeDetails = {
@@ -83,7 +122,6 @@ const defaultTradeDetails: TradeDetails = {
     strategy: '',
     setups: []
 };
-
 
 // Helper Functions
 const calculateEntryPrice = (actions: Action[]): number => {
@@ -151,78 +189,168 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     const [currentPrice, setCurrentPrice] = useState<number | undefined>(undefined);
     const [metrics, setMetrics] = useState<MetricsState>(initialMetricsState);
 
+    // Track metrics changes
+    // useEffect(() => {
+    //     console.log('🔄 Current metrics state:', metrics);
+    //     if (metrics.efficiency) {
+    //         console.log('Efficiency values:', {
+    //             entry: metrics.efficiency.entry,
+    //             exit: metrics.efficiency.exit,
+    //             total: metrics.efficiency.total
+    //         });
+    //     }
+    // }, [metrics]);
+
     // Initialize trade data and metrics
     useEffect(() => {
-        if (!existingTrade) return;
+        if (existingTrade) {
+            console.log('🎯 Raw trade data:', {
+                entry_efficiency: existingTrade.entry_efficiency,
+                exit_efficiency: existingTrade.exit_efficiency,
+                total_efficiency: existingTrade.total_efficiency,
+                mae_r: existingTrade.mae_r,
+                mfe_r: existingTrade.mfe_r,
+                etd_r: existingTrade.etd_r,
+                rdt_r: existingTrade.rdt_r,
+                rds_r: existingTrade.rds_r
+            });
 
-        const initializeModal = async () => {
-            // Fetch capital
-            const { data: capitalData } = await capitalService.getCurrentCapital();
-            const capital = capitalData?.[0]?.capital_amount || await capitalService.getStartingCapital();
-            setCurrentCapital(capital);
+            console.log('🎯 TradeHistoryModal: Initializing with trade:', existingTrade);
+            console.log('📊 Raw efficiency values from trade:', {
+                entry: existingTrade.entry_efficiency,
+                exit: existingTrade.exit_efficiency,
+                total: existingTrade.total_efficiency
+            });
 
-            // Calculate metrics directly
-            const actualEntryPrice = existingTrade.entry_price || 0;
-            const actualExitPrice = existingTrade.exit_price || 0;
-            const stopLossPrice = existingTrade.stop_loss_price || 0;
+            // Calculate remaining shares from actions
+            const remainingShares = existingTrade.action_types?.reduce((total, type, index) => {
+                const shares = parseFloat(existingTrade.action_shares[index]);
+                return type === 'BUY' ? total + shares : total - shares;
+            }, 0) || 0;
 
-            const metrics = {
-                ...initialMetricsState,
-                efficiency: {
-                    entry: existingTrade.entry_efficiency || 0,
-                    exit: existingTrade.exit_efficiency || 0,
-                    total: existingTrade.total_efficiency || 0
-                },
-                mae: {
-                    price: existingTrade.mae_price || 0,
-                    r: existingTrade.mae_r || 0,
-                    dollars: existingTrade.mae_dollars || 0,
-                    ticks: existingTrade.mae_ticks || 0,
-                },
-                mfe: {
-                    price: existingTrade.mfe_price || 0,
-                    r: existingTrade.mfe_r || 0,
-                    dollars: existingTrade.mfe_dollars || 0,
-                    ticks: existingTrade.mfe_ticks || 0,
-                },
-                etd: {
-                    dollars: existingTrade.etd_dollars || 0,
-                    r: existingTrade.etd_r || 0,
-                    ticks: existingTrade.etd_ticks || 0,
-                },
-                rdt: {
-                    dollars: existingTrade.rdt_dollars || 0,
-                    r: existingTrade.rdt_r || 0,
-                    ticks: existingTrade.rdt_ticks || 0,
-                },
-                rds: {
-                    dollars: existingTrade.rds_dollars || 0,
-                    r: existingTrade.rds_r || 0,
-                    ticks: existingTrade.rds_ticks || 0,
-                },
-                realized: {
-                    target: existingTrade.r_target_5 || 0,
-                    gain: existingTrade.realized_pnl || 0,
-                    percentage: existingTrade.realized_pnl_percentage || 0,
-                    rrr: existingTrade.risk_reward_ratio || 0
-                },
-                price: {
-                    entry: actualEntryPrice,
-                    exit: actualExitPrice,
-                    avgCost: existingTrade.entry_price || 0,
-                    stopLoss: stopLossPrice
-                },
-                risk: {
-                    perShare: Math.abs(actualEntryPrice - stopLossPrice),
-                    total: Math.abs(actualEntryPrice - stopLossPrice) * (existingTrade.total_shares || 0)
-                },
-            };
+            // For closed trades, use the values directly from the database
+            if (existingTrade.status === TRADE_STATUS.CLOSED || remainingShares === 0) {
+                console.log('✅ Setting closed trade metrics from database');
 
-            setMetrics(metrics);
-        };
+                // Ensure all metrics are properly parsed as numbers
+                const newMetrics: MetricsState = {
+                    mae: {
+                        price: Number(existingTrade.mae_price) || 0,
+                        r: Number(existingTrade.mae_r) || 0,
+                        dollars: Number(existingTrade.mae_dollars) || 0,
+                        ticks: Number(existingTrade.mae_ticks) || 0
+                    },
+                    mfe: {
+                        price: Number(existingTrade.mfe_price) || 0,
+                        r: Number(existingTrade.mfe_r) || 0,
+                        dollars: Number(existingTrade.mfe_dollars) || 0,
+                        ticks: Number(existingTrade.mfe_ticks) || 0
+                    },
+                    efficiency: {
+                        entry: Number(existingTrade.entry_efficiency) || 0,
+                        exit: Number(existingTrade.exit_efficiency) || 0,
+                        total: Number(existingTrade.total_efficiency) || 0
+                    },
+                    atr: {
+                        dollars: Number(existingTrade.atr) || 0,
+                        r: Number(existingTrade.atr) / (Number(existingTrade.risk_per_share) || 1)
+                    },
+                    etd: {
+                        dollars: Number(existingTrade.etd_dollars) || 0,
+                        r: Number(existingTrade.etd_r) || 0,
+                        ticks: Number(existingTrade.etd_ticks) || 0
+                    },
+                    rdt: {
+                        dollars: Number(existingTrade.rdt_dollars) || 0,
+                        r: Number(existingTrade.rdt_r) || 0,
+                        ticks: Number(existingTrade.rdt_ticks) || 0
+                    },
+                    rds: {
+                        dollars: Number(existingTrade.rds_dollars) || 0,
+                        r: Number(existingTrade.rds_r) || 0,
+                        ticks: Number(existingTrade.rds_ticks) || 0
+                    },
+                    risk: {
+                        perShare: Number(existingTrade.risk_per_share) || 0,
+                        total: Number(existingTrade.current_risk_amount) || 0
+                    },
+                    realized: {
+                        target: Number(existingTrade.r_target_5) || 0,
+                        gain: Number(existingTrade.realized_pnl) || 0,
+                        percentage: Number(existingTrade.realized_pnl_percentage) || 0,
+                        rrr: Number(existingTrade.risk_reward_ratio) || 0
+                    },
+                    price: {
+                        entry: Number(existingTrade.entry_price) || 0,
+                        exit: Number(existingTrade.exit_price) || 0,
+                        avgCost: Number(existingTrade.entry_price) || 0,
+                        stopLoss: Number(existingTrade.stop_loss_price) || 0
+                    }
+                };
 
-        initializeModal();
-    }, [existingTrade]); // Only depend on existingTrade
+                console.log('📊 Setting metrics with explicit number conversion:', newMetrics);
+                setMetrics(newMetrics);
+            } else {
+                console.log('🔄 Calculating metrics for open trade');
+                // For open trades, calculate metrics
+                const realizedPnl = existingTrade.action_types?.reduce((total, type, index) => {
+                    const shares = parseFloat(existingTrade.action_shares[index]);
+                    const price = parseFloat(existingTrade.action_prices[index]);
+                    const entryPrice = parseFloat(existingTrade.entry_price);
+                    
+                    if (type === 'SELL') {
+                        const pnl = shares * (price - entryPrice);
+                        console.log('💰 Calculated PNL for SELL action:', { shares, price, entryPrice, pnl });
+                        return total + pnl;
+                    }
+                    return total;
+                }, 0) || 0;
+
+                console.log('💰 Total realized PNL:', realizedPnl);
+
+                setMetrics({
+                    mae: {
+                        price: existingTrade.mae_price || 0,
+                        r: existingTrade.mae_r || 0,
+                        dollars: existingTrade.mae_dollars || 0,
+                        ticks: existingTrade.mae_ticks || 0
+                    },
+                    mfe: {
+                        price: existingTrade.mfe_price || 0,
+                        r: existingTrade.mfe_r || 0,
+                        dollars: existingTrade.mfe_dollars || 0,
+                        ticks: existingTrade.mfe_ticks || 0
+                    },
+                    etd: {
+                        dollars: existingTrade.etd_dollars || 0,
+                        r: existingTrade.etd_r || 0,
+                        ticks: existingTrade.etd_ticks || 0
+                    },
+                    rdt: {
+                        dollars: existingTrade.rdt_dollars || 0,
+                        r: existingTrade.rdt_r || 0,
+                        ticks: existingTrade.rdt_ticks || 0
+                    },
+                    rds: {
+                        dollars: existingTrade.rds_dollars || 0,
+                        r: existingTrade.rds_r || 0,
+                        ticks: existingTrade.rds_ticks || 0
+                    },
+                    realized: {
+                        target: existingTrade.r_target_5 || 0,
+                        gain: realizedPnl,
+                        percentage: existingTrade.realized_pnl_percentage || 0,
+                        rrr: existingTrade.risk_reward_ratio || 0
+                    }
+                });
+            }
+
+            // Initialize trade details
+            const tradeDetails = initializeTradeDetails(existingTrade);
+            console.log('📊 Initialized trade details:', tradeDetails);
+            setTradeDetails(tradeDetails);
+        }
+    }, [existingTrade]);
 
     // Memoize trade details initialization
     const initialTradeDetails = useMemo(() => {
@@ -498,12 +626,12 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         }
     };
 
-    useEffect(() => {
-        if (existingTrade) {
-            console.log('Setting metrics from existing trade:', existingTrade);
-            setMetrics(initialMetricsState);
-        }
-    }, [existingTrade]);
+    // useEffect(() => {
+    //     if (existingTrade) {
+    //         console.log('Setting metrics from existing trade:', existingTrade);
+    //         setMetrics(initialMetricsState);
+    //     }
+    // }, [existingTrade]);
 
     // Load user's custom tags from user_settings
     useEffect(() => {
@@ -1237,22 +1365,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             realizedPercentage
         };
     };
-
-    // New state for structured analysis fields
-    // const [setupNotes, setSetupNotes] = useState('');
-    // const [managementNotes, setManagementNotes] = useState('');
-    // const [contextNotes, setContextNotes] = useState('');
-    // const [mistakeTags, setMistakeTags] = useState(['Overtrading', 'Poor risk management', 'Insufficient research']);
-    // const [selectedMistakeTags, setSelectedMistakeTags] = useState<string[]>([]);
-    // const emotions = ['Happy', 'Sad', 'Neutral', 'Angry', 'Fearful'];
-
-    // const toggleMistakeTag = (tag: string) => {
-    //     if (selectedMistakeTags.includes(tag)) {
-    //         setSelectedMistakeTags(selectedMistakeTags.filter(t => t !== tag));
-    //     } else {
-    //         setSelectedMistakeTags([...selectedMistakeTags, tag]);
-    //     }
-    // };
 
     return (
         <AnimatePresence>
