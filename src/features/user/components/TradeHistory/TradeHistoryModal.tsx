@@ -23,11 +23,9 @@ import {
     Legend,
 } from 'chart.js';
 import annotationPlugin from 'chartjs-plugin-annotation';
-import { Transition } from '@headlessui/react';
-import DateTimePicker from '../../../../components/DateTimePicker'; // Import the new DateTimePicker component
-import { TradeDetails, Action, MetricsState, TradeMarker, PredictiveMetrics, TradeHistoryModalProps, Tag } from '../../../../types';
+import { TradeDetails, Action, MetricsState, TradeHistoryModalProps, Tag } from '../../../../types';
 import { useTradeNotes } from '../TradeHistoryModal/components/TradeNotes/useTradeNotes';
-import { calculateTradeBaseValues, calculateMetrics } from '../TradeHistoryModal/utils/calculations';
+import { calculateTradeBaseValues } from '../TradeHistoryModal/utils/calculations';
 import { toggleActionType, addAction, removeAction, handleActionChange } from '../TradeHistoryModal/utils/actionHandlers';
 import { deleteTrade, submitTrade } from '../TradeHistoryModal/utils/tradeOperations';
 import { TradeNotes } from '../TradeHistoryModal/components/TradeNotes/TradeNotes';
@@ -36,6 +34,8 @@ import { TradeAnalytics } from '../TradeHistoryModal/components/TradeAnalytics/T
 import { SetupsSelector } from '../TradeHistoryModal/components/SetupsSelector/SetupsSelector'; // Import the new SetupsSelector component
 import { StrategySelector } from '../TradeHistoryModal/components/StrategySelector/StrategySelector'; // Import the new StrategySelector component
 import StockDetails from '../TradeHistoryModal/components/StockDetails/StockDetails';
+import { capitalService } from '../../../../services/capitalService';
+
 ChartJS.register(
     CategoryScale,
     LinearScale,
@@ -445,6 +445,20 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         }
     }, [ohlcvState?.data, ohlcvState?.loading, isOpen]);
 
+    // Fetch current capital on mount
+    useEffect(() => {
+        const fetchCapital = async () => {
+            try {
+                const capital = await capitalService.getCurrentCapital();
+                setCurrentCapital(capital || 0);
+            } catch (error) {
+                console.error('Error fetching current capital:', error);
+                setCurrentCapital(0);
+            }
+        };
+        fetchCapital();
+    }, []);
+
     // Handlers
     const handleDeleteTrade = async () => {
         if (!existingTrade) return;
@@ -597,11 +611,11 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                         <OpenTradeAnalytics
                                                             tradeDetails={tradeDetails}
                                                             currentAction={currentAction}
-                                                            trailingStopLoss={tradeDetails.trailingStopLoss}
-                                                            existingTrade={existingTrade}
+                                                            trailingStopLoss={parseFloat(tradeDetails.trailingStopLoss)}
+                                                            riskPerShare={Math.abs(parseFloat(tradeDetails.stopLossPrice) - actualEntryPrice)}
                                                             currentCapital={currentCapital}
+                                                            existingTrade={existingTrade}
                                                             currentPrice={currentPrice}
-                                                            riskPerShare={riskPerShare}
                                                         />
                                                     </>
                                                 ) : (

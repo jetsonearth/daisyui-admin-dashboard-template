@@ -892,50 +892,6 @@ export class MetricsService {
         }
     }
 
-    // public async calculateMaxDrawdownAndRunup(trades: Trade[]): Promise<{maxDrawdown: number, maxRunup: number}> {
-    //     try {
-    //         // Get capital changes data
-    //         const { data: capitalChanges } = await supabase
-    //             .from('capital_changes')
-    //             .select('*')
-    //             .order('date', { ascending: true });
-
-    //         if (!capitalChanges || capitalChanges.length === 0) {
-    //             return { maxDrawdown: 0, maxRunup: 0 };
-    //         }
-
-    //         let highWaterMark = -Infinity;
-    //         let maxDrawdown = 0;
-    //         let maxRunup = 0;
-    //         let lastValue: number | null = null; // Explicitly define the type
-
-    //         capitalChanges.forEach(change => {
-    //             const metadata = JSON.parse(change.metadata);
-    //             const totalValue = change.capital_amount;
-    //             const dayHigh = metadata.day_high || totalValue;
-    //             const dayLow = metadata.day_low || totalValue;
-
-    //             if (dayHigh > highWaterMark) {
-    //                 highWaterMark = dayHigh;
-    //                 if (lastValue !== null) {
-    //                     const runup = ((dayHigh - lastValue) / lastValue) * 100;
-    //                     maxRunup = Math.max(maxRunup, runup);
-    //                 }
-    //             }
-
-    //             const drawdown = ((highWaterMark - dayLow) / highWaterMark) * 100;
-    //             maxDrawdown = Math.max(maxDrawdown, drawdown);
-
-    //             lastValue = totalValue; // Use EOD value for next day's comparison
-    //         });
-
-    //         return { maxDrawdown, maxRunup };
-    //     } catch (error) {
-    //         log('error', 'Error calculating max drawdown and runup:', error);
-    //         return { maxDrawdown: 0, maxRunup: 0 };
-    //     }
-    // }
-
     async updateTradesWithDetailedMetrics(quotes: Record<string, Quote>, trades: Trade[]): Promise<Trade[]> {
         log('info', '[MetricsService] Updating trades with detailed metrics');
 
@@ -1118,81 +1074,80 @@ export class MetricsService {
     }
 
     async handleTradeModification(userId: string, modifiedTrade: Trade): Promise<void> {
+        // console.log('🚀🚀🚀🚀 🚀🚀 🚀🚀 🚀🚀 🚀🚀 🚀🚀 🚀🚀 🚀🚀 🚀🚀 🚀🚀  Starting handleTradeModification', {
+        //     trade: modifiedTrade,
+        //     timestamp: new Date().toISOString()
+        // });
+        // Find last SELL action index if any
+        const lastSellAction = modifiedTrade.action_types
+            ?.findLastIndex(type => type === 'SELL');
+
         try {
-            log('info', 'Handling trade modification', modifiedTrade);
+            // Fetch all trades for metrics calculation
+            // console.log('About to fetch trades with options:', {
+            //     activeTrades: true,
+            //     status: 'Open',
+            //     timestamp: new Date().toISOString()
+            // });
+            const allTrades = await this.fetchTrades({
+                userId,
+                columns: ['id', 'status','ticker', 'remaining_shares', 'action_prices', 'stop_loss_price', 'total_shares', 'exit_datetime', 'entry_price', 'realized_pnl', 'realized_pnl_percentage']
+            });
 
-            // Calculate metrics for the trade
-            const remainingShares = modifiedTrade.action_types?.reduce((total, type, index) => {
-                const shares = parseFloat(modifiedTrade.action_shares[index]);
-                return type === 'BUY' ? total + shares : total - shares;
-            }, 0) || 0;
+            console.log("all trades, debugging", allTrades);
 
-            // For closed trades, calculate final metrics
-            if (modifiedTrade.status === TRADE_STATUS.CLOSED || remainingShares === 0) {
-                const actions = modifiedTrade.action_types.map((type, index) => ({
-                    type,
-                    price: modifiedTrade.action_prices[index],
-                    shares: modifiedTrade.action_shares[index],
-                    datetime: modifiedTrade.action_datetimes[index]
-                }));
+            // Different handling based on trade status
+            if (modifiedTrade.status === TRADE_STATUS.CLOSED) {
+                log('info', 'Processing closed trade');
 
-                // Sort actions by datetime
-                actions.sort((a, b) => new Date(a.datetime).getTime() - new Date(b.datetime).getTime());
+                // For closed trades: Only fetch closed trades with necessary columns
+                const closedTrades = allTrades.filter(trade => trade.status === TRADE_STATUS.CLOSED);
+                const allClosedTrades = modifiedTrade.status === TRADE_STATUS.CLOSED
+                    ? [...closedTrades, modifiedTrade]
+                    : closedTrades;
 
-                // Get first and last prices
-                const entryPrice = parseFloat(actions[0].price);
-                const exitPrice = parseFloat(actions[actions.length - 1].price);
-                const stopLossPrice = parseFloat(modifiedTrade.stop_loss_price);
+                const performanceMetrics = this.calculateTradePerformanceMetrics(allClosedTrades);
 
-                // Calculate price range
-                const maxPrice = Math.max(...modifiedTrade.action_prices.map(p => parseFloat(p)));
-                const minPrice = Math.min(...modifiedTrade.action_prices.map(p => parseFloat(p)));
-
-                // Calculate efficiencies
-                let entryEfficiency, exitEfficiency, totalEfficiency;
-
-                if (modifiedTrade.direction === 'LONG') {
-                    const effectiveMinPrice = stopLossPrice;
-                    entryEfficiency = ((maxPrice - entryPrice) / (maxPrice - effectiveMinPrice)) * 100;
-                    exitEfficiency = (1 - ((maxPrice - exitPrice) / (maxPrice - effectiveMinPrice))) * 100;
-                    totalEfficiency = ((exitPrice - entryPrice) / (maxPrice - effectiveMinPrice)) * 100;
-                } else {
-                    const effectiveMaxPrice = stopLossPrice;
-                    entryEfficiency = ((entryPrice - minPrice) / (effectiveMaxPrice - minPrice)) * 100;
-                    exitEfficiency = (1 - ((exitPrice - minPrice) / (effectiveMaxPrice - minPrice))) * 100;
-                    totalEfficiency = ((entryPrice - exitPrice) / (effectiveMaxPrice - minPrice)) * 100;
-                }
-
-                console.log('📊 Calculated efficiencies:', {
-                    entry: entryEfficiency,
-                    exit: exitEfficiency,
-                    total: totalEfficiency
+                // Update performance metrics
+                await this.upsertPerformanceMetrics(userId, {
+                    ...performanceMetrics,
+                    currentStreak: performanceMetrics.currentStreak,
+                    longestWinStreak: performanceMetrics.longestWinStreak,
+                    longestLossStreak: performanceMetrics.longestLossStreak
                 });
 
-                // Update the trade with calculated metrics
-                const { error: updateError } = await supabase
-                    .from('trades')
-                    .update({
-                        entry_efficiency: entryEfficiency,
-                        exit_efficiency: exitEfficiency,
-                        total_efficiency: totalEfficiency
-                    })
-                    .eq('id', modifiedTrade.id)
-                    .eq('user_id', userId);
+                // Handle realized PnL for closed trade
+                await capitalService.handleRealizedPnL(modifiedTrade);
 
-                if (updateError) {
-                    throw new Error(`Failed to update trade metrics: ${updateError.message}`);
+            } else {
+                // Process open trades (with or without SELL actions)
+                log('info', 'Processing open trade', {
+                    hasSellAction: !!lastSellAction
+                });
+
+
+                const { data: capitalData } = await capitalService.getCurrentCapital();
+                const currentCapital = capitalData?.[0]?.capital_amount || await capitalService.getStartingCapital();
+                const exposureMetrics = await this.calculateExposureMetrics(
+                    allTrades,
+                    currentCapital
+                );
+
+                // Update exposure metrics
+                await this.upsertExposureMetrics(userId, exposureMetrics);
+
+                // Handle realized P&L if there are SELL actions
+                if (lastSellAction) {
+                    await capitalService.handleRealizedPnL(modifiedTrade);
                 }
             }
 
-            // Invalidate cache to force refresh of metrics
+            // Always invalidate cache
             this.invalidateMetricsCache();
 
-            // Update portfolio metrics
-            await this.fetchLatestPortfolioMetrics(userId, true);
-
+            log('info', 'Trade modification handled successfully');
         } catch (error) {
-            log('error', 'Error handling trade modification', error);
+            log('error', 'Failed to handle trade modification', error);
             throw error;
         }
     }

@@ -122,10 +122,11 @@ export const calculateLongTradeMetrics = (
     };
 
     // Efficiency calculations
+    const priceRange = maxPrice - effectiveMinPrice;
     metrics.efficiency = {
-        entry: (maxPrice - entryPrice) / (maxPrice - effectiveMinPrice),
-        exit: 1 - (maxPrice - exitPrice) / (maxPrice - effectiveMinPrice),
-        total: (exitPrice - entryPrice) / (maxPrice - effectiveMinPrice)
+        entry: priceRange !== 0 ? (maxPrice - entryPrice) / priceRange : 0,
+        exit: priceRange !== 0 ? 1 - (maxPrice - exitPrice) / priceRange : 0,
+        total: priceRange !== 0 ? (exitPrice - entryPrice) / priceRange : 0
     };
 
     // Realized gain calculations
@@ -196,10 +197,11 @@ export const calculateShortTradeMetrics = (
     };
 
     // Efficiency calculations for short trades
+    const priceRange = effectiveMaxPrice - minPrice;
     metrics.efficiency = {
-        entry: 1 - (entryPrice - minPrice) / (effectiveMaxPrice - minPrice),  // How much of the move we captured from entry
-        exit: (exitPrice - minPrice) / (effectiveMaxPrice - minPrice),  // How much we captured to exit
-        total: (entryPrice - exitPrice) / (effectiveMaxPrice - minPrice)  // Total efficiency of the trade
+        entry: priceRange !== 0 ? 1 - (entryPrice - minPrice) / priceRange : 0,
+        exit: priceRange !== 0 ? (exitPrice - minPrice) / priceRange : 0,
+        total: priceRange !== 0 ? (entryPrice - exitPrice) / priceRange : 0
     };
 
     // Realized gain calculations for shorts
@@ -225,64 +227,66 @@ export const calculateMetrics = async (
     const isLongTrade = tradeDetails.direction === DIRECTIONS.LONG;
 
     try {
+        // Set initial price data even if we don't have an exit price
+        newMetrics.price = {
+            entry: entryPrice,
+            exit: exitPrice,
+            avgCost: avgCost,
+            stopLoss: parseFloat(tradeDetails.stopLossPrice)
+        };
+
+        if (!entryPrice || entryPrice === 0) return newMetrics;
+
+        const riskPerShare = Math.abs(entryPrice - parseFloat(tradeDetails.stopLossPrice));
+        if (!riskPerShare || riskPerShare === 0) return newMetrics;
+
+        // Calculate risk
+        newMetrics.risk = {
+            perShare: riskPerShare,
+            total: riskPerShare * totalShares
+        };
+
+        // If we don't have an exit price, we can't calculate full metrics
         if (!exitPrice) return newMetrics;
 
-        const entryDate = new Date(tradeDetails.actions[0].date);
-        const exitDate = exitPrice
-            ? new Date(tradeDetails.actions[tradeDetails.actions.length - 1].date)  // Use actual exit date if closed
-            : new Date();  // Use current date if still open    
+        try {
+            // Wait for min/max prices
+            const { minPrice, maxPrice } = await onMetricsSubmit(0, 0);
+            
+            if (!minPrice || !maxPrice || minPrice === 0 || maxPrice === 0) {
+                return newMetrics;
+            }
 
-        // Create a promise that will resolve when the user submits prices
-        return new Promise((resolve) => {
-            onMetricsSubmit(async (minPrice: number, maxPrice: number) => {
-                if (minPrice === 0 && maxPrice === 0) {
-                    resolve(newMetrics);
-                    return;
-                }
+            const params = {
+                entryPrice,
+                exitPrice,
+                minPrice,
+                maxPrice,
+                totalShares,
+                riskPerShare,
+                stopLossPrice: parseFloat(tradeDetails.stopLossPrice)
+            };
 
-                const riskPerShare = Math.abs(entryPrice - parseFloat(tradeDetails.stopLossPrice));
+            if (isLongTrade) {
+                calculateLongTradeMetrics(newMetrics, params);
+            } else {
+                calculateShortTradeMetrics(newMetrics, params);
+            }
 
-                // Set prices
-                newMetrics.price = {
-                    entry: entryPrice,
-                    exit: exitPrice,
-                    avgCost: avgCost,
-                    stopLoss: parseFloat(tradeDetails.stopLossPrice)
-                };
-
-                // Calculate risk
-                newMetrics.risk = {
-                    perShare: riskPerShare,
-                    total: riskPerShare * totalShares
-                };
-
-                const params = {
-                    entryPrice,
-                    exitPrice,
-                    minPrice,
-                    maxPrice,
-                    totalShares,
-                    riskPerShare,
-                    stopLossPrice: parseFloat(tradeDetails.stopLossPrice)
-                };
-
-                if (isLongTrade) {
-                    calculateLongTradeMetrics(newMetrics, params);
-                } else {
-                    calculateShortTradeMetrics(newMetrics, params);
-                }
-
-                // Calculate ATR using effective prices
+            // Calculate ATR using effective prices
+            if (newMetrics.mfe?.price && newMetrics.mae?.price) {
                 const availableRange = Math.abs(newMetrics.mfe.price - newMetrics.mae.price);
                 newMetrics.atr = {
                     dollars: availableRange * totalShares,
                     r: availableRange / riskPerShare
                 };
+            }
 
-                resolve(newMetrics);
-            });
-        });
-
+            return newMetrics;
+        } catch (error) {
+            console.error('Error getting min/max prices:', error);
+            return newMetrics;
+        }
     } catch (error) {
         console.error('Error calculating metrics:', error);
         return newMetrics;
