@@ -163,8 +163,11 @@ export const capitalService = {
     // Efficiently get base capital
     async getCurrentCapital(): Promise<{data: {capital_amount: number}[]}> {
         try {
+            console.log('🏦 Getting current user...');
             const { data: { user } } = await supabase.auth.getUser();
+            console.log('🏦 Got user:', user?.id);
             
+            console.log('🏦 Fetching capital changes...');
             const { data: latestRecord } = await supabase
                 .from('capital_changes')
                 .select('capital_amount')
@@ -172,19 +175,23 @@ export const capitalService = {
                 .order('date', { ascending: false })
                 .limit(1);
 
-            console.log('Latest capital changes:', latestRecord);
+            console.log('🏦 Latest capital changes:', latestRecord);
             
             // If no capital changes found, return starting capital
             if (!latestRecord || latestRecord.length === 0) {
-                console.log('No capital changes found, using starting capital');
+                console.log('🏦 No capital changes found, getting starting capital...');
                 const startingCapital = await this.getStartingCapital();
+                console.log('🏦 Using starting capital:', startingCapital);
                 return { data: [{ capital_amount: startingCapital }] };
             }
 
+            console.log('🏦 Returning latest capital record:', latestRecord);
             return { data: latestRecord };
         } catch (error) {
-            console.error('Error getting base capital:', error);
+            console.error('🏦 Error getting base capital:', error);
+            console.log('🏦 Falling back to starting capital...');
             const startingCapital = await this.getStartingCapital();
+            console.log('🏦 Using fallback starting capital:', startingCapital);
             return { data: [{ capital_amount: startingCapital }] };
         }
     },
@@ -192,10 +199,12 @@ export const capitalService = {
     // Get starting capital
     async getStartingCapital(): Promise<number> {
         try {
+            console.log('🏦 Getting user settings...');
             const settings = await userSettingsService.getUserSettings();
+            console.log('🏦 User settings:', settings);
             return settings?.starting_cash || 25000;
         } catch (error) {
-            console.error('Error getting starting capital:', error);
+            console.error('🏦 Error getting starting capital:', error);
             return 25000;
         }
     },

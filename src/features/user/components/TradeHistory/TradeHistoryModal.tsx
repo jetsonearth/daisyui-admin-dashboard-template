@@ -162,9 +162,30 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         existingTrade ? initializeTradeDetails(existingTrade) : defaultTradeDetails
     );
 
-    const [currentCapital, setCurrentCapital] = useState<number>(0);
+    const [currentCapital, setCurrentCapital] = useState<any>(null);
     const [currentPrice, setCurrentPrice] = useState<number | undefined>(undefined);
     const [metrics, setMetrics] = useState<MetricsState>(initialMetricsState);
+
+    // Fetch current capital on mount
+    useEffect(() => {
+        const fetchCapital = async () => {
+            try {
+                console.log('🏦 Fetching current capital...');
+                const capital = await capitalService.getCurrentCapital();
+                console.log('🏦 Current capital in TradeHistoryModal:', capital);
+                setCurrentCapital(capital);
+            } catch (error) {
+                console.error('Error fetching capital:', error);
+                setCurrentCapital({ data: [{ capital_amount: 0 }] });
+            }
+        };
+        fetchCapital();
+    }, []);
+
+    // Log whenever currentCapital changes
+    useEffect(() => {
+        console.log('🏦 Current capital state updated:', currentCapital);
+    }, [currentCapital]);
 
     const {
         entryTags,
@@ -703,7 +724,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                             <div className="space-y-6">
                                                 <div className="card bg-base-200 shadow-xl">
                                                     <div className="card-body p-6">
-                                                        <h3 className="card-title text-base-content/70 mb-4">Trade Details</h3>
+                                                        <h3 className="card-title text-gray-300 mb-4">Trade Details</h3>
                                                         <div className="grid grid-cols-5 gap-4">
                                                             {/* Trade Details Fields */}
                                                             <div>
@@ -762,11 +783,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                             </div>
                                                         </div>
                                                     </div>
-                                                </div>
-
-                                                {/* Trade Actions Table */}
-                                                <div className="mt-6">
-
                                                     {/* Strategy and Setups Selection */}
                                                     <div className="grid grid-cols-2 gap-4 mb-4">
                                                         <div>
@@ -910,6 +926,10 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                             </div>
                                                         </div>
                                                     </div>
+                                                </div>
+
+                                                {/* Trade Actions Table */}
+                                                <div className="mt-6">
 
                                                     {/* Added wrapper div for grouping */}
                                                     <div className="mt-4 pt-8"> {/* Increased top margin for separation */}

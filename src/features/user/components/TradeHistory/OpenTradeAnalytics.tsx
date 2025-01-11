@@ -38,12 +38,11 @@ const MetricsCard: React.FC<{ metrics: MetricItemProps[], title?: string }> = ({
                     {metrics.map((metric, index) => (
                         <div key={index} className="stat">
                             <div className="stat-title">{metric.label}</div>
-                            <div className={`stat-value text-lg ${
-                                metric.type === 'success' ? 'text-success' :
+                            <div className={`stat-value text-lg ${metric.type === 'success' ? 'text-success' :
                                 metric.type === 'error' ? 'text-error' :
-                                metric.type === 'warning' ? 'text-warning' :
-                                'text-base-content'
-                            }`}>
+                                    metric.type === 'warning' ? 'text-warning' :
+                                        'text-base-content'
+                                }`}>
                                 {metric.value}
                             </div>
                         </div>
@@ -112,6 +111,7 @@ interface PredictiveMetrics {
     avgCost: number;
     portfolioWeight: number;
     trimmedPercentage: number;
+    committedShares: number;
 }
 
 interface OpenTradeAnalyticsProps {
@@ -119,7 +119,7 @@ interface OpenTradeAnalyticsProps {
     currentAction: Action | null;
     trailingStopLoss: number | null;
     riskPerShare: number;
-    currentCapital: number;
+    currentCapital: any;
     existingTrade: any;
     currentPrice: number;
 }
@@ -133,6 +133,7 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
     existingTrade,
     currentPrice
 }) => {
+
     const currentPosition = useMemo(() =>
         calculateCurrentPosition(tradeDetails.actions),
         [tradeDetails.actions]
@@ -147,105 +148,190 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
 
     const isActionValid = useMemo(() => {
         if (!currentAction) return false;
-        return currentAction.shares && 
-               !isNaN(parseFloat(currentAction.shares)) && 
-               currentAction.price && 
-               !isNaN(parseFloat(currentAction.price));
+        return currentAction.shares &&
+            currentAction.shares !== '' &&
+            !isNaN(parseFloat(currentAction.shares)) &&
+            currentAction.price &&
+            currentAction.price !== '' &&
+            !isNaN(parseFloat(currentAction.price));
     }, [currentAction]);
 
     const predictiveMetrics = useMemo(() => {
         const { shares: currentShares, avgCost } = initialPosition;
-        const actionShares = currentAction?.shares ? parseFloat(currentAction.shares) : 0;
-        const actionPrice = currentAction?.price ? parseFloat(currentAction.price) : 0;
+        const actionShares = isActionValid ? parseFloat(currentAction!.shares) : 0;
+        const actionPrice = isActionValid ? parseFloat(currentAction!.price) : 0;
         const stopLoss = trailingStopLoss || tradeDetails.stopLossPrice;
 
-        // Calculate total shares after action
+        // Calculate total invested shares (this never decreases)
+        const totalInvestedShares = existingTrade?.total_shares || 0;
+        // Only count new shares if action is valid
+        const newInvestedShares = isActionValid ? actionShares : 0;
+        const committedShares = totalInvestedShares + newInvestedShares;
+
+        // Calculate remaining shares after action - only if action is valid
+        const remainingShares = isActionValid ? (
+            currentAction!.type === 'BUY'
+                ? currentShares + actionShares
+                : Math.max(0, currentShares - actionShares)
+        ) : currentShares;
+
+        // Keep the average cost fixed - it doesn't change when selling
+        let newAvgCost = existingTrade?.entry_price || 0;
+        if (isActionValid) {
+            if (
+                (tradeDetails.direction === 'LONG' && currentAction!.type === 'BUY') ||
+                (tradeDetails.direction === 'SHORT' && currentAction!.type === 'SELL')
+            ) {
+                const totalCost = (currentShares * (existingTrade?.entry_price || 0)) + (actionShares * actionPrice);
+                newAvgCost = totalCost / committedShares;
+            }
+        }
+
+        // Calculate committed risk based on total invested shares
+        const committedRisk = committedShares * (riskPerShare || 0);
+
+        // Calculate projected realized PnL
+        let projectedPnL = existingTrade?.realized_pnl || 0;
+
+        // Add PnL from current action if it's a closing action and has valid price/shares
+        if (isActionValid) {
+            if (
+                (tradeDetails.direction === 'LONG' && currentAction!.type === 'SELL') ||
+                (tradeDetails.direction === 'SHORT' && currentAction!.type === 'BUY')
+            ) {
+                const actionPnL = actionShares * (
+                    tradeDetails.direction === 'LONG'
+                        ? (actionPrice - newAvgCost)
+                        : (newAvgCost - actionPrice)
+                );
+                projectedPnL += actionPnL;
+            }
+        }
+
+        // Add PnL if remaining shares hit stop loss
+        const remainingSharesStopPnL = remainingShares * (
+            tradeDetails.direction === 'LONG'
+                ? (stopLoss - newAvgCost)
+                : (newAvgCost - stopLoss)
+        );
+        projectedPnL += remainingSharesStopPnL;
+
+        console.log('PnL Components:', {
+            existingPnL: existingTrade?.realized_pnl || 0,
+            actionPnL: currentAction ? (projectedPnL - remainingSharesStopPnL - (existingTrade?.realized_pnl || 0)) : 0,
+            remainingSharesStopPnL,
+            totalProjectedPnL: projectedPnL,
+            committedRisk,
+            isWinning: projectedPnL > -Math.abs(committedRisk)
+        });
+
+        // Calculate RRR as projected realized PnL divided by committed risk
+        const rrr = Math.abs(committedRisk) > 0 ? projectedPnL / Math.abs(committedRisk) : 0;
+
+        const capitalAmount = currentCapital?.data?.[0]?.capital_amount ?? 0;
+        const committedHeat = capitalAmount === 0 ? 0 : (committedRisk / capitalAmount) * 100;
+
+        console.log('Risk Metrics calculation:', {
+            totalInvestedShares,
+            newInvestedShares,
+            committedShares,
+            riskPerShare,
+            committedRisk,
+            projectedPnL,
+            actionPnL: currentAction ? (projectedPnL - (existingTrade?.realized_pnl || 0)) : 0,
+            pnl: projectedPnL,
+            rrr,
+            capitalAmount,
+            committedHeat
+        });
+
+        return {
+            totalInvestedShares,
+            newInvestedShares,
+            committedShares,
+            committedRisk,
+            projectedPnL,
+            rrr,
+            committedHeat,
+            remainingShares,
+            newAvgCost,
+            currentShares,
+            actionShares,
+            actionPrice
+        };
+    }, [initialPosition, currentAction, tradeDetails.direction, existingTrade, riskPerShare, currentCapital, trailingStopLoss, currentPrice]);
+
+    // Format values for display
+
+    console.log("current acitons debug ", currentAction);
+
+    const formattedPortfolioWeight = useMemo(() => {
+        if (!currentCapital?.data?.[0]?.capital_amount || currentCapital.data[0].capital_amount === 0) return 'N/A';
+        const { shares: currentShares } = initialPosition;
+        const actionShares = currentAction?.shares ? parseFloat(currentAction.shares) : 0;
         const totalShares = currentAction ? (
             currentAction.type === 'BUY'
                 ? currentShares + actionShares
                 : Math.max(0, currentShares - actionShares)
         ) : currentShares;
-
-        // Calculate new average cost only for relevant actions
-        let newAvgCost = existingTrade.entry_price;
-        if (currentAction && !isNaN(actionPrice) && !isNaN(actionShares)) {
-            if (
-                (tradeDetails.direction === 'LONG' && currentAction.type === 'BUY') ||
-                (tradeDetails.direction === 'SHORT' && currentAction.type === 'SELL')
-            ) {
-                const totalCost = (currentShares * existingTrade.entry_price) + (actionShares * actionPrice);
-                newAvgCost = totalCost / (currentShares + actionShares);
-            }
-        }
-
-        // Calculate committed risk based on entry position
-        const committedShares = currentAction?.type === 'BUY' ? currentShares + actionShares : currentShares;
-        const committedRisk = committedShares * riskPerShare;
-        const committedHeat = (committedRisk / currentCapital) * 100;
-
-        // Calculate projected P&L combining all components
-        let projectedPnL = existingTrade.realized_pnl || 0;  // Start with existing realized P&L
-
-        // Add P&L from current action if valid
-        if (currentAction && isActionValid) {
-            if (tradeDetails.direction === 'LONG' && currentAction.type === 'SELL') {
-                projectedPnL += actionShares * (actionPrice - existingTrade.entry_price);
-            } else if (tradeDetails.direction === 'SHORT' && currentAction.type === 'BUY') {
-                projectedPnL += actionShares * (existingTrade.entry_price - actionPrice);
-            }
-        }
-
-        // Add P&L from remaining shares at stop loss
-        const remainingPnL = tradeDetails.direction === 'LONG'
-            ? totalShares * (stopLoss - newAvgCost)
-            : totalShares * (newAvgCost - stopLoss);
-        projectedPnL += remainingPnL;
-
-        // Calculate RRR based on total projected P&L
-        const realizedRRR = committedRisk > 0 ? projectedPnL / committedRisk : 0;
-
-        // Calculate portfolio weight based on current price
-        const portfolioWeight = (totalShares * currentPrice / currentCapital) * 100;
-
-        // Calculate trimmed percentage
-        let trimmedPercentage = existingTrade.trimmed_percentage || 0;
-        if (currentAction && !isNaN(actionShares)) {
-            const originalShares = existingTrade.total_shares;
-            if (
-                (tradeDetails.direction === 'LONG' && currentAction.type === 'SELL') ||
-                (tradeDetails.direction === 'SHORT' && currentAction.type === 'BUY')
-            ) {
-                trimmedPercentage = (actionShares / originalShares) * 100;
-            }
-        }
-
-        return {
-            projectedPnL,
-            realizedRRR,
-            committedRisk,
-            committedHeat,
-            isWin: projectedPnL > 0,
+        const weight = (totalShares * existingTrade.entry_price) / currentCapital.data[0].capital_amount * 100;
+        console.log('Portfolio Weight calculation:', {
             totalShares,
-            avgCost: newAvgCost,
-            portfolioWeight,
-            trimmedPercentage
-        };
-    }, [initialPosition, currentAction, isActionValid, trailingStopLoss, tradeDetails, existingTrade, currentPrice, currentCapital, riskPerShare]);
+            entryPrice: existingTrade.entry_price,
+            currentCapital: currentCapital.data[0].capital_amount,
+            weight
+        });
+        return `${weight.toFixed(2)}%`;
+    }, [currentCapital, initialPosition, currentAction, existingTrade.entry_price]);
+
+
+    const formattedHeat = useMemo(() => {
+        if (!currentCapital?.data?.[0]?.capital_amount || currentCapital.data[0].capital_amount === 0) return 'N/A';
+        return `${predictiveMetrics.committedHeat.toFixed(2)}%`;
+    }, [predictiveMetrics.committedHeat, currentCapital]);
+
+    const formattedPositionRisk = useMemo(() => {
+        if (!currentCapital?.data?.[0]?.capital_amount || currentCapital.data[0].capital_amount === 0) return 'N/A';
+        const riskAmount = Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares;
+        const riskPercent = (riskAmount / currentCapital.data[0].capital_amount) * 100;
+
+        console.log('Position Risk calculation:', {
+            currentPrice,
+            stopLoss: trailingStopLoss || tradeDetails.stopLossPrice,
+            shares: currentPosition.shares,
+            riskAmount,
+            currentCapital: currentCapital.data[0].capital_amount,
+            riskPercent
+        });
+
+        return `${riskPercent.toFixed(2)}%`;
+    }, [currentPrice, trailingStopLoss, tradeDetails.stopLossPrice, currentPosition.shares, currentCapital]);
+
+    const accountRisk = useMemo(() => {
+        const riskAmount = Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares;
+        console.log('Account Risk calculation:', {
+            currentPrice,
+            stopLoss: trailingStopLoss || tradeDetails.stopLossPrice,
+            shares: currentPosition.shares,
+            riskAmount
+        });
+        return riskAmount;
+    }, [currentPrice, trailingStopLoss, tradeDetails.stopLossPrice, currentPosition.shares]);
 
     const positionStats = useMemo(() => [
         {
-            label: 'Total Shares',
-            value: predictiveMetrics.totalShares.toString(),
+            label: 'Remaining Shares',
+            value: predictiveMetrics.remainingShares.toString(),
             description: 'Current position size'
         },
         {
             label: 'Average Cost',
-            value: formatPrice(predictiveMetrics.avgCost),
+            value: formatPrice(predictiveMetrics.newAvgCost),
             description: 'Average entry price'
         },
         {
             label: 'Portfolio Weight',
-            value: formatPercentage(predictiveMetrics.portfolioWeight),
+            value: formattedPortfolioWeight,
             description: 'Position size vs portfolio'
         },
         {
@@ -253,7 +339,13 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
             value: formatPercentage(predictiveMetrics.trimmedPercentage),
             description: 'Percentage of position trimmed'
         }
-    ], [predictiveMetrics]);
+    ], [predictiveMetrics, formattedPortfolioWeight]);
+
+    // Add debug logging
+    console.log('Debug - currentCapital:', currentCapital);
+    console.log('Debug - predictiveMetrics:', predictiveMetrics);
+    console.log('Debug - currentAction:', currentAction);
+    console.log('Debug - tradeDetails:', tradeDetails);
 
     return (
         <div className="space-y-4">
@@ -261,16 +353,16 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
                 <h2 className="text-2xl font-semibold mb-2">Predictive Analytics</h2>
             </div>
 
-            <div className={`alert ${predictiveMetrics.isWin ? 'bg-success/20' : 'bg-error/20'} border-300/30`}>
+            <div className={`alert ${predictiveMetrics.projectedPnL > 0 ? 'bg-success/20' : 'bg-error/20'} border-300/30`}>
                 <div className="flex items-center gap-4">
-                    {predictiveMetrics.isWin ? (
+                    {predictiveMetrics.projectedPnL > 0 ? (
                         <ArrowUpRight className="w-8 h-8 text-success" />
                     ) : (
                         <ArrowDownRight className="w-8 h-8 text-error" />
                     )}
                     <div>
                         <div className="font-bold text-xl">
-                            {predictiveMetrics.isWin ? 'Winning Trade' : 'Losing Trade'}
+                            {predictiveMetrics.projectedPnL > 0 ? 'Winning Trade' : 'Losing Trade'}
                         </div>
                         <div className="text-sm opacity-70">
                             Based on realized P&L vs. committed risk
@@ -284,18 +376,38 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
                 metrics={positionStats}
             />
 
-            {/* {currentAction && (
-                <div className="alert bg-primary/30 border-300/30">
-                    <div>
-                        <div className="font-medium">Analyzing Trading Action</div>
-                        <div className="text-sm text-base-content/70">
-                            {currentAction.type === 'BUY' ? 'Buying' : 'Selling'} {currentAction.shares} shares @ {formatPrice(Number(currentAction.price))}
+            <div className="grid grid-cols-2 gap-6">
+                <div className="card bg-base-200 shadow-xl">
+                    <div className="card-body p-4">
+                        <h3 className="card-title text-base-content/70 text-lg mb-2">
+                            <span className="flex items-center gap-2">
+                                Committed Risk
+                            </span>
+                        </h3>
+                        <div className="stats bg-base-300 text-base-content">
+                            <div className="stat">
+                                <div className="stat-title">Risk Per Share</div>
+                                <div className={`stat-value text-lg text-error`}>
+                                    {formatPrice(riskPerShare)}
+                                </div>
+                            </div>
+
+                            <div className="stat">
+                                <div className="stat-title">Risk Amount</div>
+                                <div className={`stat-value text-lg ${(currentCapital?.data?.[0]?.capital_amount && predictiveMetrics?.committedRisk > currentCapital.data[0].capital_amount * 0.01) ? 'text-error' : 'text-warning'}`}>
+                                    {formatPrice(predictiveMetrics?.committedRisk)}
+                                </div>
+                            </div>
+
+                            <div className="stat">
+                                <div className="stat-title">Heat</div>
+                                <div className={`stat-value text-lg ${(predictiveMetrics?.committedHeat > 1) ? 'text-error' : 'text-warning'}`}>
+                                    {formattedHeat}
+                                </div>
+                            </div>
                         </div>
                     </div>
                 </div>
-            )} */}
-
-            <div className="grid grid-cols-2 gap-6">
                 <div className="card bg-base-200 shadow-xl">
                     <div className="card-body p-4">
                         <h3 className="card-title text-base-content/70 text-lg mb-2">
@@ -310,36 +422,11 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
                                     {formatPrice(predictiveMetrics.projectedPnL)}
                                 </div>
                             </div>
-                            
+
                             <div className="stat">
                                 <div className="stat-title">RRR</div>
-                                <div className={`stat-value text-lg ${predictiveMetrics.realizedRRR >= 1 ? 'text-success' : 'text-warning'}`}>
-                                    {predictiveMetrics.realizedRRR.toFixed(2)}
-                                </div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-
-                <div className="card bg-base-200 shadow-xl">
-                    <div className="card-body p-4">
-                        <h3 className="card-title text-base-content/70 text-lg mb-2">
-                            <span className="flex items-center gap-2">
-                                Committed Risk
-                            </span>
-                        </h3>
-                        <div className="stats bg-base-300 text-base-content">
-                            <div className="stat">
-                                <div className="stat-title">Risk Amount</div>
-                                <div className={`stat-value text-lg ${predictiveMetrics.committedRisk > currentCapital * 0.01 ? 'text-error' : 'text-warning'}`}>
-                                    {formatPrice(predictiveMetrics.committedRisk)}
-                                </div>
-                            </div>
-                            
-                            <div className="stat">
-                                <div className="stat-title">Heat</div>
-                                <div className={`stat-value text-lg ${predictiveMetrics.committedHeat > 1 ? 'text-error' : 'text-warning'}`}>
-                                    {formatPercentage(predictiveMetrics.committedHeat)}
+                                <div className={`stat-value text-lg ${predictiveMetrics.rrr >= 1 ? 'text-success' : 'text-warning'}`}>
+                                    {predictiveMetrics.rrr.toFixed(2)}
                                 </div>
                             </div>
                         </div>
@@ -354,30 +441,28 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
                             Potential Drawdown Analysis
                         </span>
                     </h3>
-                    
+
                     {currentPosition.shares > 0 && (
                         <div className="stats bg-base-300 text-base-content">
                             <div className="stat">
                                 <div className="stat-title">Position Drawdown</div>
-                                <div className={`stat-value text-lg ${
-                                    (Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares / currentCapital) > 0.02 
-                                    ? 'text-error' 
+                                <div className={`stat-value text-lg ${(Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares / currentCapital.data[0].capital_amount) > 0.02
+                                    ? 'text-error'
                                     : 'text-warning'
-                                }`}>
-                                    {formatPercentage((Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares / currentCapital))}
+                                    }`}>
+                                    {formattedPositionRisk}
                                 </div>
                                 <div className="stat-desc">Current position risk</div>
                             </div>
 
                             <div className="stat">
                                 <div className="stat-title">Account Risk</div>
-                                <div className={`stat-value text-lg ${
-                                    (Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares / currentCapital) > 0.05
-                                    ? 'text-error' 
-                                    : (Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares / currentCapital) > 0.02
-                                    ? 'text-warning'
-                                    : 'text-success'
-                                }`}>
+                                <div className={`stat-value text-lg ${(Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares / currentCapital.data[0].capital_amount) > 0.05
+                                    ? 'text-error'
+                                    : (Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares / currentCapital.data[0].capital_amount) > 0.02
+                                        ? 'text-error'
+                                        : 'text-warning'
+                                    }`}>
                                     {formatPrice(Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares)}
                                 </div>
                                 <div className="stat-desc">Absolute risk amount</div>
