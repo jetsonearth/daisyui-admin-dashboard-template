@@ -153,25 +153,25 @@ const SetupAnalysis = () => {
       <div className="stats shadow w-full">
         <div className="stat">
           <div className="stat-title">Win Rate</div>
-          <div className="stat-value text-primary">{metrics.winRate.toFixed(1)}%</div>
+          <div className="stat-value">{metrics.winRate.toFixed(1)}%</div>
           <div className="stat-desc">{metrics.profitableTrades} of {metrics.totalTrades}</div>
         </div>
 
         <div className="stat">
           <div className="stat-title">Avg R-Multiple</div>
-          <div className="stat-value text-secondary">{metrics.avgRMultiple.toFixed(2)}R</div>
+          <div className="stat-value">{metrics.avgRMultiple.toFixed(2)}R</div>
           <div className="stat-desc">Risk-adjusted return</div>
         </div>
 
         <div className="stat">
           <div className="stat-title">Avg Win</div>
-          <div className="stat-value text-success">${metrics.avgWin.toFixed(2)}</div>
+          <div className="stat-value">${metrics.avgWin.toFixed(2)}</div>
           <div className="stat-desc">Per winning trade</div>
         </div>
 
         <div className="stat">
           <div className="stat-title">Avg Loss</div>
-          <div className="stat-value text-error">${metrics.avgLoss.toFixed(2)}</div>
+          <div className="stat-value">${metrics.avgLoss.toFixed(2)}</div>
           <div className="stat-desc">Per losing trade</div>
         </div>
 
@@ -192,6 +192,13 @@ const SetupAnalysis = () => {
       responsive: true,
       maintainAspectRatio: false,
       backgroundColor: 'transparent',
+      elements: {
+        point: {
+          radius: 6, // Increased point size
+          hoverRadius: 8, // Increased hover size
+          borderWidth: 2,
+        }
+      },
       scales: {
         x: {
           grid: {
@@ -245,6 +252,36 @@ const SetupAnalysis = () => {
         },
       },
       plugins: {
+        tooltip: {
+          backgroundColor: 'rgba(0, 0, 0, 0.8)',
+          titleColor: '#ffffff',
+          bodyColor: '#ffffff',
+          borderColor: 'rgba(166, 173, 186, 0.3)',
+          borderWidth: 1,
+          padding: 10,
+          titleFont: {
+            size: 14,
+            weight: 'bold'
+          },
+          bodyFont: {
+            size: 13
+          },
+          callbacks: {
+            title: (tooltipItems) => {
+              const dataPoint = tooltipItems[0].raw;
+              return dataPoint.ticker;
+            },
+            label: (context) => {
+              const dataPoint = context.raw;
+              return [
+                `Exit Date: ${format(new Date(dataPoint.exitatetime), 'MMM dd, yyyy')}`,
+                `RRR: ${dataPoint.rrr.toFixed(2)}R`,
+                `PnL: ${dataPoint.pnlPercentage.toFixed(2)}%`,
+                `Hold Time: ${dataPoint.holdTime}d`
+              ];
+            }
+          }
+        },
         legend: {
           labels: {
             color: '#a6adba',
@@ -559,7 +596,7 @@ const SetupAnalysis = () => {
           max: 100,
           beginAtZero: true,
           grid: {
-            color: 'rgba(166, 173, 186, 0.1)',
+            color: 'rgba(166, 173, 186, 0.3)',
           },
           ticks: {
             display: false,
@@ -642,11 +679,11 @@ const SetupAnalysis = () => {
                 {/* Efficiency Profile - Compact layout */}
                 <div className="col-span-12 lg:col-span-4">
                   <div className="card bg-base-200 shadow-xl">
-                    <div className="card-body p-3">
-                      <div className="flex items-center justify-between mb-2">
+                    <div className="card-body p-6">
+                      <div className="flex items-center justify-between mb-4">
                         <h3 className="text-lg font-bold">Efficiency Profile</h3>
                       </div>
-                      <div className="h-[400px]"> {/* Matched height with MAE/MFE chart */}
+                      <div className="h-[350px]"> {/* Matched height with MAE/MFE chart */}
                         {renderEfficiencyRadar()}
                       </div>
                       
