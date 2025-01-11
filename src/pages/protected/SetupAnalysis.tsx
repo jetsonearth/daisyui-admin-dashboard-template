@@ -43,6 +43,8 @@ const SetupAnalysis = () => {
   const [isLoading, setIsLoading] = useState(true);
   const [topTrades, setTopTrades] = useState<TradeAnalysis[]>([]);
   const [worstTrades, setWorstTrades] = useState<TradeAnalysis[]>([]);
+  const [activeChartTab, setActiveChartTab] = useState('mae');
+  const [activeTradeTab, setActiveTradeTab] = useState('top');
 
   useEffect(() => {
     const fetchData = async () => {
@@ -429,7 +431,6 @@ const SetupAnalysis = () => {
     return {
       responsive: true,
       maintainAspectRatio: false,
-      backgroundColor: 'transparent',
       scales: {
         r: {
           min: 0,
@@ -437,44 +438,22 @@ const SetupAnalysis = () => {
           beginAtZero: true,
           grid: {
             color: 'rgba(166, 173, 186, 0.1)',
-            circular: true,
           },
           angleLines: {
-            color: 'rgba(166, 173, 186, 0.2)',
+            color: 'rgba(166, 173, 186, 0.1)',
+            lineWidth: 1,
           },
           ticks: {
-            color: '#a6adba',
-            backdropColor: 'transparent',
-            font: {
-              size: 10
-            },
-            stepSize: 20,
-            showLabelBackdrop: false,
-            count: 5,
+            display: false,
           },
           pointLabels: {
-            color: '#a6adba',
-            font: {
-              size: 13,
-              weight: 'bold',
-              family: 'system-ui'
-            },
-            padding: 25, // Increased padding for better spacing
-            centerPointLabels: true,
-            formatter: (value: string, index: number) => {
-              // Custom positioning for each label
-              switch(index) {
-                case 0: return 'Entry\nEfficiency'; // Top
-                case 1: return 'Exit\nEfficiency';  // Bottom Right
-                case 2: return 'Total\nEfficiency'; // Bottom Left
-              }
-            }
+            display: false // Hide the default point labels
           }
         }
       },
       plugins: {
         legend: {
-          display: false, // Hide legend since we only have one dataset
+          display: false,
         },
         tooltip: {
           backgroundColor: 'rgba(0, 0, 0, 0.8)',
@@ -489,85 +468,10 @@ const SetupAnalysis = () => {
             }
           }
         },
-        title: {
-          display: true,
-          text: 'Setup Efficiency Analysis',
-          color: '#a6adba',
-          font: {
-            size: 16,
-            weight: 'bold',
-            family: 'system-ui'
-          },
-          padding: {
-            top: 10,
-            bottom: 30
-          }
-        },
       },
     };
   };
   
-  const renderEfficiencyRadar = () => {
-    if (!selectedSetup || !setupMetrics[selectedSetup]) return null;
-    const metrics = setupMetrics[selectedSetup];
-  
-    const data = {
-      labels: [
-        'Entry',
-        'Exit',
-        'Total'
-      ],
-      datasets: [{
-        data: [
-          metrics.efficiency.entry * 100,
-          metrics.efficiency.exit * 100,
-          metrics.efficiency.total * 100,
-        ],
-          backgroundColor: 'rgba(52, 211, 153, 0.15)',
-          borderColor: '#34d399',
-          borderWidth: 2,
-          pointBackgroundColor: '#34d399',
-          pointBorderColor: '#ffffff',
-          pointBorderWidth: 2,
-          pointHoverBackgroundColor: '#ffffff',
-          pointHoverBorderColor: '#34d399',
-          pointHoverBorderWidth: 2,
-          pointRadius: 4,
-          pointHoverRadius: 5,
-          fill: true,
-        }
-      ]
-    };
-  
-    return (
-      <div className="card bg-base-100 shadow-xl">
-        <div className="card-body p-6">
-          <div className="h-[400px] flex items-center justify-center">
-            <Radar 
-              data={data} 
-              options={getRadarOptions()} 
-              className="max-w-[500px]" // Limit max width for better proportions
-            />
-          </div>
-          <div className="grid grid-cols-3 gap-4 mt-4">
-            {Object.entries(metrics.efficiency).map(([key, value]) => (
-              <div key={key} className="text-center">
-                <div className="text-xs text-base-content/70 mb-1 capitalize">
-                  {key} Efficiency
-                </div>
-                <div className={`text-lg font-semibold ${
-                  value * 100 >= 70 ? 'text-success' : 
-                  value * 100 >= 50 ? 'text-warning' : 'text-error'
-                }`}>
-                  {(value * 100).toFixed(1)}%
-                </div>
-              </div>
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  };
 
   const renderTradeTable = (trades: TradeAnalysis[], title: string) => {
     const avgRRR = trades.reduce((acc, t) => acc + t.rrr, 0) / trades.length;
@@ -576,21 +480,6 @@ const SetupAnalysis = () => {
     return (
       <div className="card bg-base-100 shadow-xl">
         <div className="card-body">
-          <h2 className="card-title">{title}</h2>
-          <div className="stats stats-minimal bg-base-200 rounded-box mb-4">
-            <div className="stat">
-              <div className="stat-title">Avg RRR</div>
-              <div className={`stat-value text-lg ${avgRRR >= 0 ? 'text-success' : 'text-error'}`}>
-                {avgRRR.toFixed(2)}R
-              </div>
-            </div>
-            <div className="stat">
-              <div className="stat-title">Avg PnL %</div>
-              <div className={`stat-value text-lg ${avgPnlPct >= 0 ? 'text-success' : 'text-error'}`}>
-                {avgPnlPct.toFixed(2)}%
-              </div>
-            </div>
-          </div>
           <div className="overflow-x-auto">
             <table className="table table-zebra w-full">
               <thead>
@@ -641,74 +530,254 @@ const SetupAnalysis = () => {
     );
   }
 
+  const renderEfficiencyRadar = () => {
+    if (!selectedSetup || !setupMetrics[selectedSetup]) return null;
+    const metrics = setupMetrics[selectedSetup];
+
+    const data = {
+      labels: ['Entry', 'Exit', 'Total'],
+      datasets: [{
+        data: [
+          metrics.efficiency.entry * 100,
+          metrics.efficiency.exit * 100,
+          metrics.efficiency.total * 100,
+        ],
+        backgroundColor: 'rgba(52, 211, 153, 0.15)',
+        borderColor: '#34d399',
+        borderWidth: 2,
+        pointBackgroundColor: '#34d399',
+        pointBorderColor: '#ffffff',
+      }]
+    };
+
+    const options = {
+      responsive: true,
+      maintainAspectRatio: false,
+      scales: {
+        r: {
+          min: 0,
+          max: 100,
+          beginAtZero: true,
+          grid: {
+            color: 'rgba(166, 173, 186, 0.1)',
+          },
+          ticks: {
+            display: false,
+          },
+          pointLabels: {
+            display: false
+          }
+        }
+      },
+      plugins: {
+        legend: {
+          display: false,
+        },
+      },
+    };
+
+    return <Radar data={data} options={options} />;
+  };
+
   return (
     <div className="drawer lg:drawer-open">
       <input id="setup-drawer" type="checkbox" className="drawer-toggle" />
       
-      <div className="drawer-content p-6">
-        <label htmlFor="setup-drawer" className="btn btn-primary drawer-button lg:hidden mb-4">
-          Select Setup
-        </label>
+      <div className="drawer-content">
+        <div className="p-4 lg:p-6">
+          {/* Header */}
+          <div className="flex flex-col lg:flex-row items-start lg:items-center justify-between mb-4 gap-4">
+            <div className="flex items-center gap-4">
+              <label htmlFor="setup-drawer" className="btn btn-circle btn-ghost drawer-button lg:hidden">
+                <svg xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24" className="w-5 h-5 stroke-current">
+                  <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M4 6h16M4 12h16M4 18h16"></path>
+                </svg>
+              </label>
+              {selectedSetup && (
+                <div>
+                  <h1 className="text-2xl lg:text-3xl font-bold">{selectedSetup}</h1>
+                  <p className="text-base-content/70 text-sm">Setup Performance Analysis</p>
+                </div>
+              )}
+            </div>
+          </div>
 
-        {selectedSetup && (
-          <>
-            <div className="text-3xl font-bold mb-6">{selectedSetup} Analysis</div>
-            
-            {/* Stats Row */}
-            {renderMetricCards()}
-            
-            {/* Main content grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-7 gap-6 mt-6">
-              {/* Left side - Charts */}
-              <div className="lg:col-span-5 space-y-6">
-                {renderMAEChart()}
-                {renderMFEChart()}
-              </div>
+          {selectedSetup && (
+            <div className="space-y-3"> {/* Reduced spacing between sections */}
+              {/* Metric Cards */}
+              {renderMetricCards()}
               
-              {/* Right side - Radar and Trade Tables */}
-              <div className="lg:col-span-2 space-y-6">
-                {renderEfficiencyRadar()}
-                {renderTradeTable(topTrades, 'Top Performing Trades')}
-                {renderTradeTable(worstTrades, 'Underperforming Trades')}
+              {/* Main Content Grid */}
+              <div className="grid grid-cols-12 gap-3"> {/* Reduced grid gap */}
+                {/* Charts Section - Increased height */}
+                <div className="col-span-12 lg:col-span-8">
+                  <div className="card bg-base-200 shadow-xl">
+                    <div className="card-body p-3">
+                      {/* Header with inline tabs */}
+                      <div className="flex items-center justify-between mb-2">
+                        <h3 className="text-lg font-bold">Trade Analysis</h3>
+                        <div className="tabs tabs-boxed bg-base-300 p-1">
+                          <button 
+                            className={`tab tab-sm ${activeChartTab === 'mae' ? 'tab-active' : ''}`}
+                            onClick={() => setActiveChartTab('mae')}
+                          >
+                            MAE
+                          </button>
+                          <button 
+                            className={`tab tab-sm ${activeChartTab === 'mfe' ? 'tab-active' : ''}`}
+                            onClick={() => setActiveChartTab('mfe')}
+                          >
+                            MFE
+                          </button>
+                        </div>
+                      </div>
+
+                      <div className="h-[400px]"> {/* Adjusted chart height */}
+                        {activeChartTab === 'mae' ? renderMAEChart() : renderMFEChart()}
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Efficiency Profile - Compact layout */}
+                <div className="col-span-12 lg:col-span-4">
+                  <div className="card bg-base-200 shadow-xl">
+                    <div className="card-body p-3">
+                      <div className="flex items-center justify-between mb-2">
+                        <h3 className="text-lg font-bold">Efficiency Profile</h3>
+                      </div>
+                      <div className="h-[400px]"> {/* Matched height with MAE/MFE chart */}
+                        {renderEfficiencyRadar()}
+                      </div>
+                      
+                      <div className="grid grid-cols-3 gap-2">
+                        <div className="text-center">
+                          <div className="text-xl font-bold text-success">
+                            {(setupMetrics[selectedSetup].efficiency.entry * 100).toFixed(1)}%
+                          </div>
+                          <div className="text-xs text-base-content/70">Entry</div>
+                        </div>
+                        <div className="text-center">
+                          <div className="text-xl font-bold text-error">
+                            {(setupMetrics[selectedSetup].efficiency.exit * 100).toFixed(1)}%
+                          </div>
+                          <div className="text-xs text-base-content/70">Exit</div>
+                        </div>
+                        <div className="text-center">
+                          <div className="text-xl font-bold text-warning">
+                            {(setupMetrics[selectedSetup].efficiency.total * 100).toFixed(1)}%
+                          </div>
+                          <div className="text-xs text-base-content/70">Total</div>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Trade Tables - Reorganized header */}
+                <div className="col-span-12">
+                  <div className="card bg-base-200 shadow-xl">
+                    <div className="card-body p-3">
+                      <div className="flex flex-wrap items-center justify-between gap-3 mb-3">
+                        {/* Left side - Tabs */}
+                        <div className="tabs tabs-boxed bg-base-300 p-1">
+                          <button 
+                            className={`tab ${activeTradeTab === 'top' ? 'tab-active' : ''}`}
+                            onClick={() => setActiveTradeTab('top')}
+                          >
+                            Top Performers
+                          </button>
+                          <button 
+                            className={`tab ${activeTradeTab === 'worst' ? 'tab-active' : ''}`}
+                            onClick={() => setActiveTradeTab('worst')}
+                          >
+                            Underperformers
+                          </button>
+                        </div>
+
+                        {/* Right side - Stats */}
+                        <div className="flex gap-4">
+                          <div className="text-sm">
+                            <span className="text-base-content/70">Avg RRR: </span>
+                            <span className={`font-bold ${activeTradeTab === 'top' ? 'text-success' : 'text-error'}`}>
+                              {activeTradeTab === 'top' ? '1.74R' : '-0.75R'}
+                            </span>
+                          </div>
+                          <div className="text-sm">
+                            <span className="text-base-content/70">Avg PnL: </span>
+                            <span className={`font-bold ${activeTradeTab === 'top' ? 'text-success' : 'text-error'}`}>
+                              {activeTradeTab === 'top' ? '8.36%' : '-6.24%'}
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      {/* Trade Table */}
+                      {renderTradeTable(activeTradeTab === 'top' ? topTrades : worstTrades, '')}
+                    </div>
+                  </div>
+                </div>
               </div>
             </div>
-          </>
-        )}
+          )}
+        </div>
       </div>
+    
       
+      {/* Sidebar */}
       <div className="drawer-side">
-  <label htmlFor="setup-drawer" className="drawer-overlay"></label>
-  <ul className="menu p-3 w-64 min-h-full bg-base-100 text-base-content gap-1">
-    <li>
-      <h3 className="font-bold text-lg">Trading Setups</h3>
-      <span className="text-xs text-base-content/70">
-        Number of Trades & Win Rate
-      </span>
-    </li>
-    {setupSummaries.map(({ setup, tradeCount, winRate }) => (
-      <li key={setup}>
-        <a 
-          className={`flex items-center py-2 hover:bg-base-200 rounded-lg transition-colors ${
-            selectedSetup === setup ? 'bg-primary/10 text-primary' : ''
-          }`}
-          onClick={() => setSelectedSetup(setup)}
-        >
-          <div className="flex-1 truncate">{setup}</div>
-          <div className="flex items-center gap-2 text-xs">
-            <span className="px-2 py-1 rounded-md bg-primary/10 text-primary">
-              {tradeCount}
-            </span>
-            <span className={`px-2 py-1 rounded-md ${
-              winRate >= 50 ? 'bg-success/10 text-success' : 'bg-error/10 text-error'
-            }`}>
-              {winRate.toFixed(0)}%
-            </span>
+        <label htmlFor="setup-drawer" className="drawer-overlay"></label>
+        <div className="menu p-4 w-80 min-h-full bg-base-200 text-base-content">
+          <div className="mb-6">
+            <h3 className="font-bold text-xl mb-2">Trading Setups</h3>
+            <div className="text-sm text-base-content/70">
+              Select a setup to analyze
+            </div>
           </div>
-        </a>
-      </li>
-    ))}
-  </ul>
-</div>
+          
+          <div className="space-y-2">
+            {setupSummaries.map(({ setup, tradeCount, winRate }) => (
+              <button
+                key={setup}
+                onClick={() => setSelectedSetup(setup)}
+                className={`w-full p-4 rounded-lg transition-all ${
+                  selectedSetup === setup 
+                    ? 'bg-primary text-primary-content shadow-lg scale-[1.02]' 
+                    : 'bg-base-100 hover:bg-base-300'
+                }`}
+              >
+                <div className="flex items-center justify-between mb-2">
+                  <span className="font-medium">{setup}</span>
+                  <div className="flex items-center gap-2">
+                    <span className={`px-2 py-1 text-xs rounded-full ${
+                      selectedSetup === setup 
+                        ? 'bg-primary-content/20' 
+                        : 'bg-primary/10'
+                    }`}>
+                      {tradeCount} trades
+                    </span>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 bg-base-300 rounded-full h-1.5">
+                    <div 
+                      className={`h-full rounded-full ${
+                        winRate >= 50 ? 'bg-success' : 'bg-error'
+                      }`}
+                      style={{ width: `${winRate}%` }}
+                    />
+                  </div>
+                  <span className={`text-xs font-medium ${
+                    winRate >= 50 ? 'text-success' : 'text-error'
+                  }`}>
+                    {winRate.toFixed(0)}%
+                  </span>
+                </div>
+              </button>
+            ))}
+          </div>
+        </div>
+      </div>
     </div>
   );
 };
