@@ -171,6 +171,8 @@ export const capitalService = {
                 .eq('user_id', user!.id)
                 .order('date', { ascending: false })
                 .limit(1);
+
+            console.log('Latest capital changes:', latestRecord);
             
             // If no capital changes found, return starting capital
             if (!latestRecord || latestRecord.length === 0) {

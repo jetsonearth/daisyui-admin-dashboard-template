@@ -607,13 +607,43 @@ export class MetricsService {
             .eq('user_id', userId)
             .order('date', { ascending: false })
             .limit(1)
-            .single();
+            .maybeSingle();  
 
         console.log("🔍 Latest metrics query result:", { latestMetrics, latestError });
 
         if (latestError) {
             console.error('Error fetching latest metrics:', latestError);
             return null;
+        }
+
+        // If no metrics found at all, return default metrics
+        if (!latestMetrics) {
+            console.log("ℹ️ No metrics found at all, returning default metrics");
+            return {
+                date: new Date().toISOString().split('T')[0],
+                win_rate: 0,
+                avg_win: 0,
+                avg_loss: 0,
+                profit_factor: 0,
+                avg_rrr: 0,
+                expectancy: 0,
+                payoff_ratio: 0,
+                total_trades: 0,
+                profitable_trades_count: 0,
+                loss_trades_count: 0,
+                break_even_trades_count: 0,
+                largest_win: 0,
+                largest_loss: 0,
+                der: 0,
+                dep: 0,
+                delta_de: 0,
+                ner: 0,
+                nep: 0,
+                delta_ne: 0,
+                oer: 0,
+                oep: 0,
+                delta_oe: 0
+            };
         }
 
         // NEW LOGIC: Check if latest metrics has everything we need
@@ -631,11 +661,11 @@ export class MetricsService {
             .from('trading_metrics')
             .select('*')
             .eq('user_id', userId)
-            .not('win_rate', 'is', null)  // Only get rows where win_rate is not null
-            .not('avg_win', 'is', null)   // Additional check for robustness
+            .not('win_rate', 'is', null)  
+            .not('avg_win', 'is', null)   
             .order('date', { ascending: false })
             .limit(1)
-            .maybeSingle();  // Use maybeSingle instead of single to prevent error if no rows found
+            .maybeSingle();  
 
         // console.log("🔍 Performance metrics query result:", {
         //     latestPerformanceMetrics,
@@ -661,8 +691,6 @@ export class MetricsService {
                 avg_rrr: 0,
                 avg_r_win: 0,
                 avg_r_loss: 0,
-                avg_gain_percentage: 0,
-                avg_loss_percentage: 0,
                 total_profits: 0,
                 total_losses: 0,
                 largest_win: 0,
@@ -670,6 +698,8 @@ export class MetricsService {
                 current_streak: 0,
                 longest_win_streak: 0,
                 longest_loss_streak: 0,
+                avg_gain_percentage: 0,
+                avg_loss_percentage: 0,
                 // Keep any exposure metrics if they exist
                 ner: latestMetrics?.ner || 0,
                 nep: latestMetrics?.nep || 0,
