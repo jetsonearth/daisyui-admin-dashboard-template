@@ -32,8 +32,44 @@ const RiskAnalysis = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const fetchedTrades = await metricsService.fetchTrades();
-        setTrades(fetchedTrades);
+        const columns = [
+          'ticker',
+          'strategy',
+          'status',
+          'exit_datetime',
+          'holding_period',
+          'risk_reward_ratio',
+          'realized_pnl',
+          'realized_pnl_percentage',
+          'mae_price',
+          'mae_r',
+          'mae_dollars',
+          'mfe_price',
+          'mfe_r',
+          'mfe_dollars',
+          'entry_price',
+          'direction'
+        ];
+        
+        const fetchedTrades = await metricsService.fetchTrades({ columns });
+        
+        const processedTrades = fetchedTrades.map(trade => {
+          const entryPrice = trade.entry_price || 0;
+          if (!entryPrice) return trade;
+
+          const calculatePercentage = (price: number) => {
+            const diff = trade.direction ? (price - entryPrice) : (entryPrice - price);
+            return (diff / entryPrice) * 100;
+          };
+
+          return {
+            ...trade,
+            mae_percentage: trade.mae_price ? calculatePercentage(trade.mae_price) : null,
+            mfe_percentage: trade.mfe_price ? calculatePercentage(trade.mfe_price) : null
+          };
+        });
+
+        setTrades(processedTrades);
       } catch (error) {
         console.error('Error fetching trade data:', error);
       } finally {
@@ -44,11 +80,9 @@ const RiskAnalysis = () => {
     fetchData();
   }, []);
 
-  // Calculate key risk metrics
   const calculateRiskMetrics = () => {
     const closedTrades = trades.filter(t => t.status === 'Closed');
     
-    // Time-based MAE Analysis
     const getTimeBasedMAE = (trade: Trade) => {
       const exitDate = new Date(trade.exit_datetime || '');
       const entryDate = new Date(trade.entry_datetime || '');
@@ -69,14 +103,12 @@ const RiskAnalysis = () => {
       return acc;
     }, { firstHour: [] as number[], firstDay: [] as number[], multiDay: [] as number[] });
 
-    // Stop Loss Analysis
     const tradesWithStops = closedTrades.filter(t => t.stop_loss_33_percent || t.stop_loss_66_percent);
     const stopsHit = tradesWithStops.filter(t => 
       (t.mae_price || 0) <= (t.stop_loss_33_percent || 0) || 
       (t.mae_price || 0) <= (t.stop_loss_66_percent || 0)
     );
 
-    // Strategy Analysis
     const strategyGroups = closedTrades.reduce((acc, t) => {
       const strategy = t.strategy || 'Unknown';
       if (!acc[strategy]) acc[strategy] = [];
@@ -90,32 +122,27 @@ const RiskAnalysis = () => {
       count: trades.length
     }));
 
-    // Calculate average MAE for different time periods
     const calcAvg = (arr: number[]) => arr.length ? (arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(2) : '0.00';
 
     return {
       totalTrades: closedTrades.length,
-      // MAE Metrics
       avgMAER: (closedTrades.reduce((acc, t) => acc + (t.mae_r || 0), 0) / closedTrades.length).toFixed(2),
       avgMAEPercent: (closedTrades.reduce((acc, t) => acc + (t.mae || 0), 0) / closedTrades.length).toFixed(2),
       avgMAEDollars: (closedTrades.reduce((acc, t) => acc + (t.mae_dollars || 0), 0) / closedTrades.length).toFixed(2),
-      // MFE Metrics
+      avgMAEPercentage: (closedTrades.reduce((acc, t) => acc + (t.mae_percentage || 0), 0) / closedTrades.length).toFixed(2),
       avgMFER: (closedTrades.reduce((acc, t) => acc + (t.mfe_r || 0), 0) / closedTrades.length).toFixed(2),
       avgMFEPercent: (closedTrades.reduce((acc, t) => acc + (t.mfe || 0), 0) / closedTrades.length).toFixed(2),
       avgMFEDollars: (closedTrades.reduce((acc, t) => acc + (t.mfe_dollars || 0), 0) / closedTrades.length).toFixed(2),
-      // Stop Loss Metrics
+      avgMFEPercentage: (closedTrades.reduce((acc, t) => acc + (t.mfe_percentage || 0), 0) / closedTrades.length).toFixed(2),
       stopLossHitRate: ((stopsHit.length / tradesWithStops.length) * 100).toFixed(1),
       avgStopDistance: (closedTrades.reduce((acc, t) => acc + (t.open_risk || 0), 0) / closedTrades.length).toFixed(2),
-      // Time-based MAE Analysis
       firstHourMAE: calcAvg(timeBasedMAE.firstHour),
       firstDayMAE: calcAvg(timeBasedMAE.firstDay),
       multiDayMAE: calcAvg(timeBasedMAE.multiDay),
-      // Strategy MAE Analysis
       strategyMAEs,
     };
   };
 
-  // Common chart options
   const getCommonOptions = () => {
     return {
       responsive: true,
@@ -206,11 +233,11 @@ const RiskAnalysis = () => {
               return [
                 `${point.ticker} (${point.strategy})`,
                 `Exit Date: ${point.exitDate}`,
-                `MAE: ${point.mae?.toFixed(2)}% / ${point.maeR?.toFixed(2)}R / $${point.maeDollars?.toFixed(2)}`,
-                `MFE: ${point.mfe?.toFixed(2)}% / ${point.mfeR?.toFixed(2)}R / $${point.mfeDollars?.toFixed(2)}`,
-                `PnL: ${point.pnlPercent?.toFixed(2)}% / $${point.pnl?.toFixed(2)}`,
-                `Hold Time: ${point.holdingPeriod} days`,
-                point.slPercentage ? `Initial Risk: $${point.slPercentage.toFixed(2)}` : '',
+                `MAE: ${point.maePrice?.toFixed(2)}% / ${point.maeR?.toFixed(2)}R`,
+                `MFE: ${point.mfePrice?.toFixed(2)}% / ${point.mfeR?.toFixed(2)}R`,
+                `PnL: ${point.realized_pnl_percentage?.toFixed(2)}% / $${point.realized_pnl?.toFixed(2)}`,
+                `Hold Time: ${point.holding_period} days`,
+                `RRR: ${point.risk_reward_ratio?.toFixed(2)}R`,
               ].filter(Boolean);
             }
           }
@@ -219,7 +246,6 @@ const RiskAnalysis = () => {
     };
   };
 
-  // Chart configurations
   const chartConfigs = {
     'mae-outcome': {
       title: 'MAE vs Trade Outcome',
@@ -244,7 +270,6 @@ const RiskAnalysis = () => {
                 mfeDollars: t.mfe_dollars || 0,
                 pnl: t.realized_pnl || 0,
                 pnlPercent: t.realized_pnl_percentage || 0,
-                openRisk: t.initial_risk_amount || 0,
               })),
             backgroundColor: '#34d399',
             borderColor: '#34d399',
@@ -269,7 +294,6 @@ const RiskAnalysis = () => {
                 mfeDollars: t.mfe_dollars || 0,
                 pnl: t.realized_pnl || 0,
                 pnlPercent: t.realized_pnl_percentage || 0,
-                slDistance: t.open_risk || 0,
               })),
             backgroundColor: '#fb7185',
             borderColor: '#fb7185',
@@ -297,7 +321,7 @@ const RiskAnalysis = () => {
             ...getCommonOptions().scales.x,
             title: {
               ...getCommonOptions().scales.x.title,
-              text: 'Risk-Reward Ratio (R)',
+              text: 'Trade Outcome (R)',
             },
           },
           y: {
@@ -333,7 +357,6 @@ const RiskAnalysis = () => {
                 mfeDollars: t.mfe_dollars || 0,
                 pnl: t.realized_pnl || 0,
                 pnlPercent: t.realized_pnl_percentage || 0,
-                slDistance: t.open_risk || 0,
               })),
             backgroundColor: '#34d399',
             borderColor: '#34d399',
@@ -358,7 +381,6 @@ const RiskAnalysis = () => {
                 mfeDollars: t.mfe_dollars || 0,
                 pnl: t.realized_pnl || 0,
                 pnlPercent: t.realized_pnl_percentage || 0,
-                slDistance: t.open_risk || 0,
               })),
             backgroundColor: '#fb7185',
             borderColor: '#fb7185',
@@ -594,7 +616,6 @@ const RiskAnalysis = () => {
         </div>
       </div>
 
-      {/* Key Metrics Cards */}
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
         <div className="stats shadow bg-base-200">
           <div className="stat">
@@ -603,13 +624,13 @@ const RiskAnalysis = () => {
             <div className="stat-desc">Risk Multiple</div>
           </div>
         </div>
-        <div className="stats shadow bg-base-200">
+        {/* <div className="stats shadow bg-base-200">
           <div className="stat">
             <div className="stat-title">MAE (%)</div>
             <div className="stat-value text-rose-400 text-2xl">{metrics.avgMAEPercent}%</div>
             <div className="stat-desc">Percentage</div>
           </div>
-        </div>
+        </div> */}
         <div className="stats shadow bg-base-200">
           <div className="stat">
             <div className="stat-title">MAE ($)</div>
@@ -619,18 +640,25 @@ const RiskAnalysis = () => {
         </div>
         <div className="stats shadow bg-base-200">
           <div className="stat">
+            <div className="stat-title">MAE (%)</div>
+            <div className="stat-value text-rose-400 text-2xl">{metrics.avgMAEPercentage}%</div>
+            <div className="stat-desc">Percentage</div>
+          </div>
+        </div>
+        <div className="stats shadow bg-base-200">
+          <div className="stat">
             <div className="stat-title">MFE (R)</div>
             <div className="stat-value text-emerald-400 text-2xl">{metrics.avgMFER}</div>
             <div className="stat-desc">Risk Multiple</div>
           </div>
         </div>
-        <div className="stats shadow bg-base-200">
+        {/* <div className="stats shadow bg-base-200">
           <div className="stat">
             <div className="stat-title">MFE (%)</div>
             <div className="stat-value text-emerald-400 text-2xl">{metrics.avgMFEPercent}%</div>
             <div className="stat-desc">Percentage</div>
           </div>
-        </div>
+        </div> */}
         <div className="stats shadow bg-base-200">
           <div className="stat">
             <div className="stat-title">MFE ($)</div>
@@ -638,27 +666,21 @@ const RiskAnalysis = () => {
             <div className="stat-desc">Dollar Value</div>
           </div>
         </div>
+        <div className="stats shadow bg-base-200">
+          <div className="stat">
+            <div className="stat-title">MFE (%)</div>
+            <div className="stat-value text-emerald-400 text-2xl">{metrics.avgMFEPercentage}%</div>
+            <div className="stat-desc">Percentage</div>
+          </div>
+        </div>
       </div>
 
-      {/* Chart Selection */}
       <div className="tabs tabs-boxed bg-base-200 p-1">
         <a 
           className={`tab ${activeTab === 'mae-outcome' ? 'tab-active' : ''}`}
           onClick={() => setActiveTab('mae-outcome')}
         >
           MAE vs Trade Outcome (R)
-        </a>
-        <a 
-          className={`tab ${activeTab === 'mae-holding' ? 'tab-active' : ''}`}
-          onClick={() => setActiveTab('mae-holding')}
-        >
-          MAE vs Holding Period
-        </a>
-        <a 
-          className={`tab ${activeTab === 'stop-analysis' ? 'tab-active' : ''}`}
-          onClick={() => setActiveTab('stop-analysis')}
-        >
-          Stop Loss Analysis
         </a>
         <a 
           className={`tab ${activeTab === 'mfe-outcome' ? 'tab-active' : ''}`}
@@ -668,12 +690,11 @@ const RiskAnalysis = () => {
         </a>
       </div>
 
-      {/* Active Chart */}
       <div className="card bg-base-100 shadow-lg">
         <div className="card-body">
           <h2 className="card-title text-base-content">{activeChart.title}</h2>
           <p className="text-base-content/60">{activeChart.description}</p>
-          <div className="h-[600px]">
+          <div className="h-[800px]">
             <Scatter data={activeChart.data} options={activeChart.options} />
           </div>
         </div>
