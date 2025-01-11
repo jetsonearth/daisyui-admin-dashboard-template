@@ -76,9 +76,32 @@ const SetupAnalysis: React.FC = () => {
   useEffect(() => {
     const fetchData = async () => {
       try {
-        const fetchedTrades = await metricsService.fetchTrades();
+        const columns = [
+          // Basic trade info
+          'status',
+          'setups',
+          'outcome_status',
+          
+          // Risk metrics
+          'initial_risk_amount',
+          'realized_pnl',
+          'risk_reward_ratio',
+          
+          // MAE/MFE
+          'mae_r',
+          'mfe_r',
+          
+          // Time metrics
+          'holding_period',
+          
+          // Efficiency metrics
+          'entry_efficiency',
+          'exit_efficiency',
+          'total_efficiency'
+        ];
+
+        const fetchedTrades = await metricsService.fetchTrades({ columns });
         const closedTrades = fetchedTrades.filter(trade => trade.status === 'Closed');
-        setTrades(closedTrades);
         
         // Calculate metrics for each setup
         const metrics: Record<string, SetupMetrics> = {};
