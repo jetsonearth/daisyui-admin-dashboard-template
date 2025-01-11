@@ -40,6 +40,7 @@ import { Transition } from '@headlessui/react';
 import DateTimePicker from '../../../../components/DateTimePicker'; // Import the new DateTimePicker component
 import { TradeDetails, Action, MetricsState, TradeMarker, PredictiveMetrics, TradeHistoryModalProps, Tag } from '../../../../types';
 import { useTagsState, useNotesState, TagsSection, NotesSection } from './TagsAndNotes';
+import { tradeSubmissionService } from '../../services/tradeSubmissionService';
 
 ChartJS.register(
     CategoryScale,
@@ -164,7 +165,7 @@ const initializeTradeDetails = (existingTrade: Trade): TradeDetails => {
 };
 
 // Component Implementation
-const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, onTradeAdded, onSave, existingTrade }) => {
+const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, existingTrade, onTradeAdded, onSave }) => {
     // Core state
     const [tradeDetails, setTradeDetails] = useState<TradeDetails>(
         existingTrade ? initializeTradeDetails(existingTrade) : defaultTradeDetails
@@ -895,278 +896,25 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         setCalculationStage('calculating');
 
         try {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (!user) {
-                toast.error('Please log in to add trades');
-                return;
-            }
-
-            // Calculate base trade values
-            const { totalShares, remainingShares, entryPrice, exitPrice, avgCost, totalCost, trimmedPercentage, realizedGain, realizedPercentage } = calculateTradeBaseValues(tradeDetails.actions);
-
-            // Calculate metrics
-            const metrics = await calculateMetrics(
+            await tradeSubmissionService.submitTrade(
                 tradeDetails,
-                entryPrice,
-                avgCost,
-                exitPrice,
-                totalShares,
-                remainingShares
+                existingTrade,
+                metrics,
+                setMetrics,
+                onTradeAdded,
+                onSave,
+                onClose,
+                setCalculationStage,
+                setShowMetrics,
+                setMetricsModalProps,
+                initialMetricsState
             );
-
-            // Update metrics state before saving to database
-            const updatedMetrics = {
-                efficiency: {
-                    entry: metrics.efficiency?.entry || 0,
-                    exit: metrics.efficiency?.exit || 0,
-                    total: metrics.efficiency?.total || 0
-                },
-                mae: metrics.mae || { price: 0, r: 0, dollars: 0 },
-                mfe: metrics.mfe || { price: 0, r: 0, dollars: 0 },
-                etd: metrics.etd || { dollars: 0, r: 0 },
-                rdt: metrics.rdt || { dollars: 0, r: 0 },
-                rds: metrics.rds || { dollars: 0, r: 0 },
-                realized: metrics.realized || { target: 0, gain: 0, percentage: 0, rrr: 0 },
-                price: metrics.price || { entry: 0, exit: 0, avgCost: 0, stopLoss: 0 },
-                risk: metrics.risk || { perShare: 0, total: 0 },
-                atr: metrics.atr || { dollars: 0, r: 0 }
-            };
-
-            setMetrics(updatedMetrics);
-
-            const updatedTrade = {
-                ticker: tradeDetails.ticker,
-                direction: tradeDetails.direction,
-                asset_type: tradeDetails.assetType,
-                stop_loss_price: tradeDetails.stopLossPrice,
-                trailing_stoploss: tradeDetails.trailingStopLoss || null,
-                strategy: tradeDetails.strategy || null,
-                setups: tradeDetails.setups.length > 0 ? tradeDetails.setups : null,
-                user_id: (await supabase.auth.getUser()).data.user?.id,
-                created_at: new Date().toISOString(),
-                entry_datetime: tradeDetails.actions[0].date.toISOString(),
-                entry_price: avgCost,
-                total_shares: totalShares,
-                total_cost: avgCost * totalShares,
-                remaining_shares: remainingShares,
-                trimmed_percentage: trimmedPercentage,
-                status: remainingShares > 0 ? TRADE_STATUS.OPEN : TRADE_STATUS.CLOSED,
-                risk_per_share: Math.abs(entryPrice - parseFloat(tradeDetails.stopLossPrice)),
-                ...(remainingShares === 0 && {
-                    exit_datetime: tradeDetails.actions[tradeDetails.actions.length - 1].date.toISOString()
-                }),
-
-                // Calculate holding period in days
-                holding_period: exitPrice ?
-                    Math.ceil((tradeDetails.actions[tradeDetails.actions.length - 1].date.getTime() -
-                        tradeDetails.actions[0].date.getTime()) / (1000 * 60 * 60 * 24)) : 0,
-
-                // Metrics from calculation
-                mae_price: updatedMetrics.mae.price,
-                mae_r: updatedMetrics.mae.r,
-                mae_dollars: updatedMetrics.mae.dollars,
-
-                mfe_price: updatedMetrics.mfe.price,
-                mfe_r: updatedMetrics.mfe.r,
-                mfe_dollars: updatedMetrics.mfe.dollars,
-
-                // atr_dollars: metrics.atr.dollars,
-                // atr_ticks: metrics.atr.ticks,
-                // atr_r: metrics.atr.r,
-
-                entry_efficiency: updatedMetrics.efficiency.entry,
-                exit_efficiency: updatedMetrics.efficiency.exit,
-                total_efficiency: updatedMetrics.efficiency.total,
-
-                rdt_dollars: updatedMetrics.rdt.dollars,
-                rdt_r: updatedMetrics.rdt.r,
-
-                rds_dollars: updatedMetrics.rds.dollars,
-                rds_r: updatedMetrics.rds.r,
-
-                etd_dollars: updatedMetrics.etd.dollars,
-                etd_r: updatedMetrics.etd.r,
-
-                r_target_5: updatedMetrics.realized.target,
-                realized_pnl: realizedGain,
-                realized_pnl_percentage: realizedPercentage,
-                risk_reward_ratio: updatedMetrics.realized.rrr,
-                outcome_status: remainingShares === 0
-                    ? updatedMetrics.realized.gain > 0
-                        ? 1  // winning trade
-                        : updatedMetrics.realized.gain < 0
-                            ? -1  // losing trade
-                            : 0   // wash trade
-                    : null,  // trade not closed yet
-
-                // mistake_notes: tradeDetails.mistakeNotes || null,
-
-                action_types: tradeDetails.actions.map(a => a.type),
-                action_datetimes: tradeDetails.actions.map(a => a.date.toISOString()),
-                action_prices: tradeDetails.actions.map(a => parseFloat(a.price)),
-                action_shares: tradeDetails.actions.map(a => parseFloat(a.shares))
-            };
-
-            let result: any;
-            // Save to database
-            if (existingTrade) {
-                // console.log('Existing Trade ID:', existingTrade.id);
-                // console.log('Full Existing Trade:', JSON.stringify(existingTrade, null, 2));
-
-                console.log("Trade to be upserted: ", updatedTrade);
-                const { data, error } = await supabase
-                    .from('trades')
-                    .update(updatedTrade)
-                    .eq('id', existingTrade.id)
-                    .eq('user_id', (await supabase.auth.getUser()).data.user?.id)
-                    .select();
-
-                if (error) {
-                    console.error('Update Error:', error);
-                    console.error('Error Details:', error.details);
-                    console.error('Error Hint:', error.hint);
-                    console.error('Error Message:', error.message);
-                    console.log('Attempted Update Record:', JSON.stringify(updatedTrade, null, 2));
-                    throw error;
-                }
-                result = data;
-
-                // Recalculate metrics after modifying an existing trade
-                const { data: { user } } = await supabase.auth.getUser();
-                if (!user?.id) {
-                    toast.error('User not authenticated');
-                    return;
-                }
-                await metricsService.handleTradeModification(user.id, result[0]);
-
-                toast.success('Trade updated successfully!');
-            } else {
-                console.log('Creating new trade record...');
-                console.log('Trade Record to Insert:', JSON.stringify(updatedTrade, null, 2));
-                const { data, error } = await supabase
-                    .from('trades')
-                    .insert(updatedTrade)
-                    .select();
-
-                if (error) {
-                    console.error('Insert Error:', error);
-                    console.error('Error Details:', error.details);
-                    console.error('Error Hint:', error.hint);
-                    console.error('Error Message:', error.message);
-                    console.log('Attempted Insert Record:', JSON.stringify(updatedTrade, null, 2));
-                    throw error;
-                }
-                result = data;
-                toast.success('Trade added successfully!');
-            }
-
-            // Handle capital changes for historical trades
-            if (result[0].status === TRADE_STATUS.CLOSED || updatedMetrics.realized.gain !== 0) {
-                console.log('Handling capital changes for trade with realized PnL:', result[0]);
-                await capitalService.handleRealizedPnL(result[0]);
-            }
-
-            // And for the metrics update when trade is closed:
-            if (remainingShares === 0) {
-                console.log('----------- Computing metrics after trade closure! -----------');
-
-                const { data: { user }, error: userError } = await supabase.auth.getUser();
-                if (userError || !user) {
-                    throw new Error('User not authenticated');
-                }
-
-                const allTrades = await metricsService.fetchTrades();
-                const closedTrades = allTrades.filter(t => t.status === TRADE_STATUS.CLOSED);
-                // const exitDateTime: 
-
-                if (closedTrades.length > 0) {
-                    // Calculate and update metrics
-                    const performanceMetrics = await metricsService.calculateTradePerformanceMetrics(closedTrades);
-                    console.log('Performance Metrics:', performanceMetrics);
-
-                    const combinedMetrics = {
-                        ...performanceMetrics,
-                        currentStreak: performanceMetrics.currentStreak,
-                        longestWinStreak: performanceMetrics.longestWinStreak,
-                        longestLossStreak: performanceMetrics.longestLossStreak
-                    };
-
-                    await metricsService.upsertPerformanceMetrics(user.id, combinedMetrics);
-                }
-
-                // Update trade list but don't close modal
-                onTradeAdded?.();
-                return;
-            }
-
-            // For non-closed trades, update list and close modal
-            onTradeAdded?.();
-
-            // If onSave is provided (from PortfolioOverview), call it to trigger market data update
-            if (onSave) {
-                onSave();
-            }
-
-            onClose();
         } catch (error) {
-            console.error('Error submitting trade:', error);
-            toast.error(existingTrade ? 'Failed to update trade' : 'Failed to add trade');
             setCalculationStage(null);
             setShowMetrics(false);
         } finally {
             setLoading(false);
         }
-    };
-
-    const calculateTradeBaseValues = (actions: Action[]) => {
-        let totalShares = 0;
-        let remainingShares = 0;
-        let totalCost = 0;
-        let entryPrice = 0;
-        let avgCost = 0;
-        let trimmedPercentage = 0;
-        let exitPrice = null;
-        let realizedGain = 0;
-        let realizedPercentage = 0;
-
-        for (const action of actions) {
-            const shares = parseFloat(action.shares);
-            const price = parseFloat(action.price);
-
-            if (action.type === 'BUY') {
-                totalShares += shares;
-                remainingShares += shares;
-                totalCost += shares * price;
-                if (totalShares > 0) {
-                    avgCost = totalCost / totalShares;
-                    if (entryPrice === 0) {
-                        entryPrice = price;
-                    }
-                }
-            } else {
-                remainingShares -= shares;
-                trimmedPercentage = (remainingShares / totalShares) * 100;
-                // Calculate realized PnL for this sell
-                const gainOnThisSell = (price - avgCost) * shares;
-                realizedGain += gainOnThisSell;
-                realizedPercentage = (realizedGain / (avgCost * totalShares)) * 100;
-                if (remainingShares === 0) {
-                    exitPrice = price;
-                }
-            }
-        }
-
-        return {
-            totalShares,
-            remainingShares,
-            entryPrice,
-            exitPrice,
-            avgCost,
-            totalCost,
-            trimmedPercentage,
-            realizedGain,
-            realizedPercentage
-        };
     };
 
     return (
