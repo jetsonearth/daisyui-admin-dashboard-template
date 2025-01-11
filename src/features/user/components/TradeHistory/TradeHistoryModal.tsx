@@ -136,13 +136,6 @@ const calculateEntryPrice = (actions: Action[]): number => {
     return weightedSum / totalShares;
 };
 
-const calculateTotalShares = (actions: Action[]): number => {
-    return actions.reduce((sum, action) => {
-        const shares = parseFloat(action.shares);
-        return action.type === 'BUY' ? sum + shares : sum - shares;
-    }, 0);
-};
-
 const initializeTradeDetails = (existingTrade: Trade): TradeDetails => {
     // Construct actions from the separate arrays in Trade
     const actions = existingTrade.action_types?.map((type, index) => ({
@@ -218,11 +211,77 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         setMistakeNotes,
         strengthNotes,
         setStrengthNotes,
-        notes,
-        setNotes,
-        mistakes,
-        setMistakes
     } = useNotesState(existingTrade);
+
+    // Reset metrics when modal is closed
+    useEffect(() => {
+        if (!isOpen) {
+            setMetrics(initialMetricsState);
+        }
+    }, [isOpen]);
+
+    // Initialize metrics when existingTrade changes
+    useEffect(() => {
+        if (existingTrade) {
+            const newMetrics: MetricsState = {
+                mae: {
+                    price: Number(existingTrade.mae_price) || 0,
+                    r: Number(existingTrade.mae_r) || 0,
+                    dollars: Number(existingTrade.mae_dollars) || 0,
+                    ticks: Number(existingTrade.mae_ticks) || 0
+                },
+                mfe: {
+                    price: Number(existingTrade.mfe_price) || 0,
+                    r: Number(existingTrade.mfe_r) || 0,
+                    dollars: Number(existingTrade.mfe_dollars) || 0,
+                    ticks: Number(existingTrade.mfe_ticks) || 0
+                },
+                efficiency: {
+                    entry: Number(existingTrade.entry_efficiency) || 0,
+                    exit: Number(existingTrade.exit_efficiency) || 0,
+                    total: Number(existingTrade.total_efficiency) || 0
+                },
+                atr: {
+                    dollars: Number(existingTrade.atr) || 0,
+                    r: Number(existingTrade.atr) / (Number(existingTrade.risk_per_share) || 1)
+                },
+                etd: {
+                    dollars: Number(existingTrade.etd_dollars) || 0,
+                    r: Number(existingTrade.etd_r) || 0,
+                    ticks: Number(existingTrade.etd_ticks) || 0
+                },
+                rdt: {
+                    dollars: Number(existingTrade.rdt_dollars) || 0,
+                    r: Number(existingTrade.rdt_r) || 0,
+                    ticks: Number(existingTrade.rdt_ticks) || 0
+                },
+                rds: {
+                    dollars: Number(existingTrade.rds_dollars) || 0,
+                    r: Number(existingTrade.rds_r) || 0,
+                    ticks: Number(existingTrade.rds_ticks) || 0
+                },
+                risk: {
+                    perShare: Number(existingTrade.risk_per_share) || 0,
+                    total: Number(existingTrade.current_risk_amount) || 0
+                },
+                realized: {
+                    target: Number(existingTrade.r_target_5) || 0,
+                    gain: Number(existingTrade.realized_pnl) || 0,
+                    percentage: Number(existingTrade.realized_pnl_percentage) || 0,
+                    rrr: Number(existingTrade.risk_reward_ratio) || 0
+                },
+                price: {
+                    entry: Number(existingTrade.entry_price) || 0,
+                    exit: Number(existingTrade.exit_price) || 0,
+                    avgCost: Number(existingTrade.entry_price) || 0,
+                    stopLoss: Number(existingTrade.stop_loss_price) || 0
+                }
+            };
+            setMetrics(newMetrics);
+        } else {
+            setMetrics(initialMetricsState);
+        }
+    }, [existingTrade]);
 
     // Initialize trade data and metrics
     useEffect(() => {
@@ -320,7 +379,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                     const shares = parseFloat(existingTrade.action_shares[index]);
                     const price = parseFloat(existingTrade.action_prices[index]);
                     const entryPrice = parseFloat(existingTrade.entry_price);
-                    
+
                     if (type === 'SELL') {
                         const pnl = shares * (price - entryPrice);
                         console.log('💰 Calculated PNL for SELL action:', { shares, price, entryPrice, pnl });
@@ -1111,19 +1170,10 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     };
 
     return (
-        <AnimatePresence>
+        <>
             {isOpen && (
-                <motion.div
-                    initial={{ opacity: 0 }}
-                    animate={{ opacity: 1 }}
-                    exit={{ opacity: 0 }}
-                    className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4"
-                >
-                    <motion.div
-                        initial={{ scale: 0.95 }}
-                        animate={{ scale: 1 }}
-                        exit={{ scale: 0.95 }}
-                        className="relative max-w-[90vw] max-h-[90vh] w-full h-full bg-base-100 rounded-lg shadow-xl overflow-auto"                    >
+                <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
+                    <div className="relative max-w-[90vw] max-h-[90vh] w-full h-full bg-base-100 rounded-lg shadow-xl overflow-auto">
                         <Tab.Group>
                             {/* Modal Header */}
                             <div className="bg-base-100 border-b border-base-200 px-6 py-4">
@@ -1275,11 +1325,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                                                 {strategy}
                                                                                             </span>
                                                                                             {selected ? (
-                                                                                                <span
-                                                                                                    className={`absolute inset-y-0 left-0 flex items-center pl-3 ${active ? 'text-base-content' : 'text-primary'
-                                                                                                        }`
-                                                                                                    }
-                                                                                                >
+                                                                                                <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${active ? 'text-base-content' : 'text-primary'}`}>
                                                                                                     <CheckIcon className="h-5 w-5" aria-hidden="true" />
                                                                                                 </span>
                                                                                             ) : null}
@@ -1484,17 +1530,17 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                         {/* Efficiency Metrics */}
                                                         <div className="grid grid-cols-3 gap-4">
                                                             <AnimatedEfficiency
-                                                                value={metrics.efficiency.entry * 100}
+                                                                value={(metrics?.efficiency?.entry || 0) * 100}
                                                                 label="Entry Efficiency"
                                                                 icon={<ArrowTrendingUpIcon className="w-5 h-5 text-primary" />}
                                                             />
                                                             <AnimatedEfficiency
-                                                                value={metrics.efficiency.exit * 100}
+                                                                value={(metrics?.efficiency?.exit || 0) * 100}
                                                                 label="Exit Efficiency"
                                                                 icon={<ArrowTrendingDownIcon className="w-5 h-5 text-primary" />}
                                                             />
                                                             <AnimatedEfficiency
-                                                                value={metrics.efficiency.total * 100}
+                                                                value={(metrics?.efficiency?.total || 0) * 100}
                                                                 label="Total Efficiency"
                                                                 icon={<ChartBarIcon className="w-5 h-5 text-primary" />}
                                                             />
@@ -1507,35 +1553,35 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                     {
                                                                         label: 'ETD',
                                                                         icon: <ArrowTrendingDownIcon className="h-6 w-6" />,
-                                                                        r: metrics.etd.r,
+                                                                        r: metrics?.etd?.r,
                                                                         // dollars: metrics.etd.dollars,
                                                                         description: 'End Trade Drawdown',
                                                                     },
                                                                     {
                                                                         label: 'RDT',
                                                                         icon: <ArrowTrendingUpIcon className="h-6 w-6" />,
-                                                                        r: metrics.rdt.r,
+                                                                        r: metrics?.rdt?.r,
                                                                         // dollars: metrics.rdt.dollars,
                                                                         description: 'Remaining Distance to Target',
                                                                     },
                                                                     {
                                                                         label: 'MFE',
                                                                         icon: <ChartBarIcon className="h-6 w-6" />,
-                                                                        r: metrics.mfe.r,
+                                                                        r: metrics?.mfe?.r,
                                                                         // dollars: metrics.mfe.dollars,
                                                                         description: 'Maximum Favorable Excursion'
                                                                     },
                                                                     {
                                                                         label: 'MAE',
                                                                         icon: <ChartBarIcon className="h-6 w-6" />,
-                                                                        r: metrics.mae.r,
+                                                                        r: metrics?.mae?.r,
                                                                         // dollars: metrics.mae.dollars,
                                                                         description: 'Maximum Adverse Excursion'
                                                                     },
                                                                     {
                                                                         label: 'RDS',
                                                                         icon: <ArrowPathIcon className="h-6 w-6" />,
-                                                                        r: metrics.rds.r,
+                                                                        r: metrics?.rds?.r,
                                                                         // dollars: metrics.rds.dollars,
                                                                         description: 'Remaining Distance to Stoploss'
                                                                     }
@@ -1563,7 +1609,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                             </div>
                                                                             <div className="text-right">
                                                                                 <div className="text-base font-semibold text-primary">
-                                                                                    {metric.r.toFixed(2)}R
+                                                                                    {metric.r?.toFixed(2)}R
                                                                                 </div>
                                                                             </div>
                                                                         </div>
@@ -1604,8 +1650,8 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                                     grid: {
                                                                                         color: 'rgba(255, 255, 255, 0.1)',
                                                                                     },
-                                                                                    min: Math.floor(-Math.max(1.2, metrics.mae.r)),
-                                                                                    max: Math.ceil(Math.max(metrics.mfe.r, metrics.realized.rrr)),
+                                                                                    min: Math.floor(-Math.max(1.2, metrics?.mae?.r)),
+                                                                                    max: Math.ceil(Math.max(metrics?.mfe?.r, metrics?.realized?.rrr)),
                                                                                     ticks: {
                                                                                         color: '#666',
                                                                                         callback: function (value) {
@@ -1637,13 +1683,13 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                                         mfe: {
                                                                                             type: 'line',
                                                                                             scaleID: 'y',
-                                                                                            value: metrics.mfe.r,
+                                                                                            value: metrics?.mfe?.r,
                                                                                             borderColor: '#10B981',
                                                                                             borderWidth: 2,
                                                                                             borderDash: [5, 5],
                                                                                             label: {
                                                                                                 backgroundColor: 'transparent',
-                                                                                                content: `MFE ${metrics.mfe.r.toFixed(2)}R`,
+                                                                                                content: `MFE ${metrics?.mfe?.r?.toFixed(2)}R`,
                                                                                                 display: true,
                                                                                                 position: 'center',
                                                                                                 xAdjust: 0,
@@ -1659,17 +1705,17 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                                         exit: {
                                                                                             type: 'line',
                                                                                             scaleID: 'y',
-                                                                                            value: metrics.realized.rrr,
-                                                                                            borderColor: metrics.realized.rrr >= 0 ? '#10B981' : '#EF4444',
+                                                                                            value: metrics?.realized?.rrr,
+                                                                                            borderColor: metrics?.realized?.rrr >= 0 ? '#10B981' : '#EF4444',
                                                                                             borderWidth: 2,
                                                                                             label: {
                                                                                                 backgroundColor: 'transparent',
-                                                                                                content: `Exit ${metrics.realized.rrr.toFixed(2)}R`,
+                                                                                                content: `Exit ${metrics?.realized?.rrr?.toFixed(2)}R`,
                                                                                                 display: true,
                                                                                                 position: 'start',
                                                                                                 xAdjust: 10,
                                                                                                 yAdjust: -8,
-                                                                                                color: metrics.realized.rrr >= 0 ? '#10B981' : '#EF4444',
+                                                                                                color: metrics?.realized?.rrr >= 0 ? '#10B981' : '#EF4444',
                                                                                                 font: {
                                                                                                     size: 12,
                                                                                                     weight: 'bold'
@@ -1701,13 +1747,13 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                                         mae: {
                                                                                             type: 'line',
                                                                                             scaleID: 'y',
-                                                                                            value: -metrics.mae.r,
+                                                                                            value: -metrics?.mae?.r,
                                                                                             borderColor: '#EF4444',
                                                                                             borderWidth: 2,
                                                                                             borderDash: [5, 5],
                                                                                             label: {
                                                                                                 backgroundColor: 'transparent',
-                                                                                                content: `MAE ${(-metrics.mae.r).toFixed(2)}R`,
+                                                                                                content: `MAE ${(-metrics?.mae?.r).toFixed(2)}R`,
                                                                                                 display: true,
                                                                                                 position: 'center',
                                                                                                 xAdjust: 0,
@@ -1763,13 +1809,13 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                     <div>
                                                                         <div className="text-sm opacity-75">Per Share</div>
                                                                         <div className="text-lg font-semibold mt-1">
-                                                                            ${metrics.price.entry ? Math.abs(metrics.price.entry - parseFloat(tradeDetails.stopLossPrice)).toFixed(2) : '-'}
+                                                                            ${metrics?.price?.entry ? Math.abs(metrics?.price?.entry - parseFloat(tradeDetails.stopLossPrice)).toFixed(2) : '-'}
                                                                         </div>
                                                                     </div>
                                                                     <div>
                                                                         <div className="text-sm opacity-75">Total</div>
                                                                         <div className="text-lg font-semibold mt-1">
-                                                                            ${metrics.risk.total.toFixed(2)}
+                                                                            ${metrics?.risk?.total.toFixed(2)}
                                                                         </div>
                                                                     </div>
                                                                 </div>
@@ -1778,7 +1824,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                             {/* Profit Card */}
                                                             <div className="bg-base-200/50 backdrop-blur-sm p-6 rounded-lg transition-all duration-200 hover:bg-base-200">
                                                                 <div className="flex items-center gap-3 mb-4">
-                                                                    <div className={metrics.realized.gain >= 0 ? "text-emerald-400" : "text-rose-400"}>
+                                                                    <div className={metrics?.realized?.gain >= 0 ? "text-emerald-400" : "text-rose-400"}>
                                                                         <ArrowTrendingUpIcon className="w-5 h-5" />
                                                                     </div>
                                                                     <div className="text-sm font-medium">Realized Profit</div>
@@ -1786,20 +1832,20 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                 <div className="grid grid-cols-3 gap-6">
                                                                     <div>
                                                                         <div className="text-sm opacity-75">P&L</div>
-                                                                        <div className={`text-lg font-semibold mt-1 ${metrics.realized.gain >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                                                                            ${metrics.realized.gain.toFixed(2)}
+                                                                        <div className={`text-lg font-semibold mt-1 ${metrics?.realized?.gain >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                                                                            ${metrics?.realized?.gain.toFixed(2)}
                                                                         </div>
                                                                     </div>
                                                                     <div>
                                                                         <div className="text-sm opacity-75">%</div>
-                                                                        <div className={`text-lg font-semibold mt-1 ${metrics.realized.percentage >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                                                                            {metrics.realized.percentage.toFixed(2)}%
+                                                                        <div className={`text-lg font-semibold mt-1 ${metrics?.realized?.percentage >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                                                                            {metrics?.realized?.percentage.toFixed(2)}%
                                                                         </div>
                                                                     </div>
                                                                     <div>
                                                                         <div className="text-sm opacity-75">R</div>
-                                                                        <div className={`text-lg font-semibold mt-1 ${metrics.realized.rrr >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
-                                                                            {metrics.realized.rrr.toFixed(2)}R
+                                                                        <div className={`text-lg font-semibold mt-1 ${metrics?.realized?.rrr >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
+                                                                            {metrics?.realized?.rrr.toFixed(2)}R
                                                                         </div>
                                                                     </div>
                                                                 </div>
@@ -1824,9 +1870,9 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                         }}>
                                                             {tradeDetails.direction}
                                                         </div>
-                                                        {metrics.realized.rrr && (
-                                                            <div className={`badge badge-lg ${metrics.realized.rrr >= 1 ? 'badge-success' : 'badge-error'}`}>
-                                                                {metrics.realized.rrr.toFixed(2)}R
+                                                        {metrics?.realized?.rrr && (
+                                                            <div className={`badge badge-lg ${metrics?.realized?.rrr >= 1 ? 'badge-success' : 'badge-error'}`}>
+                                                                {metrics?.realized?.rrr.toFixed(2)}R
                                                             </div>
                                                         )}
                                                         {tradeDetails.strategy && (
@@ -1844,11 +1890,11 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                     <div className="stats shadow bg-base-300/30 col-span-2">
                                                         <div className="stat p-2">
                                                             <div className="stat-title text-xs">P&L</div>
-                                                            <div className={`stat-value text-lg ${metrics.realized.gain >= 0 ? 'text-success' : 'text-error'}`}>
-                                                                ${metrics.realized.gain.toFixed(2)}
+                                                            <div className={`stat-value text-lg ${metrics?.realized?.gain >= 0 ? 'text-success' : 'text-error'}`}>
+                                                                ${metrics?.realized?.gain.toFixed(2)}
                                                             </div>
                                                             <div className="stat-desc text-xs">
-                                                                {metrics.realized.percentage.toFixed(2)}%
+                                                                {metrics?.realized?.percentage.toFixed(2)}%
                                                             </div>
                                                         </div>
                                                     </div>
@@ -1858,7 +1904,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                         <div className="stat p-2">
                                                             <div className="stat-title text-xs">Max DD</div>
                                                             <div className="stat-value text-lg text-error">
-                                                                {metrics.mae?.r ? `${metrics.mae.r.toFixed(2)}R` : '-'}
+                                                                {metrics?.mae?.r ? `${metrics?.mae?.r.toFixed(2)}R` : '-'}
                                                             </div>
                                                         </div>
                                                     </div>
@@ -1868,7 +1914,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                         <div className="stat p-2">
                                                             <div className="stat-title text-xs">Max Profit</div>
                                                             <div className="stat-value text-lg text-success">
-                                                                {metrics.mfe?.r ? `${metrics.mfe.r.toFixed(2)}R` : '-'}
+                                                                {metrics?.mfe?.r ? `${metrics?.mfe?.r.toFixed(2)}R` : '-'}
                                                             </div>
                                                         </div>
                                                     </div>
@@ -1998,8 +2044,8 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                 data={chartData}
                                                                 actions={tradeDetails.actions}
                                                                 stopLossPrice={parseFloat(tradeDetails.stopLossPrice)}
-                                                                maePrice={metrics.mae?.price}
-                                                                mfePrice={metrics.mfe?.price}
+                                                                maePrice={metrics?.mae?.price}
+                                                                mfePrice={metrics?.mfe?.price}
                                                             />
                                                         )}
                                                     </div>
@@ -2034,11 +2080,10 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                             onClose={() => setShowMetrics(false)}
                             {...metricsModalProps}
                         />
-                    </motion.div>
-                </motion.div>
-            )
-            }
-        </AnimatePresence >
+                    </div>
+                </div>
+            )}
+        </>
     );
 };
 

@@ -7,7 +7,7 @@ interface DayTradesModalProps {
     onClose: () => void;
     trades: Trade[];
     date: Date;
-    onTradeClick: (trade: Trade) => void;
+    onTradeClick: (tradeId: string) => void;
 }
 
 const DayTradesModal: React.FC<DayTradesModalProps> = ({
@@ -75,7 +75,7 @@ const DayTradesModal: React.FC<DayTradesModalProps> = ({
                         <div 
                             key={trade.id}
                             onClick={() => {
-                                onTradeClick(trade);
+                                onTradeClick(trade.id);
                                 onClose(); // Close this modal when opening trade details
                             }}
                             className="card bg-base-100 shadow-sm hover:shadow-md transition-all hover:scale-[1.01] cursor-pointer"

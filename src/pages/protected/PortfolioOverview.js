@@ -152,7 +152,7 @@ function PortfolioOverview() {
     const [selectedTrade, setSelectedTrade] = useState(null)
     const [selectedDayTrades, setSelectedDayTrades] = useState([])
     const [selectedDate, setSelectedDate] = useState(null)
-    const [isTradeModalOpen, setIsTradeModalOpen] = useState(false)
+    const [isModalOpen, setIsModalOpen] = useState(false)
     const [isDayModalOpen, setIsDayModalOpen] = useState(false)
     const [isAutoRefresh, setIsAutoRefresh] = useState(true)
     const [lastUpdate, setLastUpdate] = useState(null)
@@ -325,7 +325,7 @@ function PortfolioOverview() {
 
         if (tradesForDate.length === 1) {
             // If only one trade, open TradeHistoryModal directly
-            handleTradeClick(tradesForDate[0]);
+            handleTradeClick(tradesForDate[0].id);
         } else {
             // If multiple trades, show the intermediate view
             setSelectedDate(date);
@@ -334,27 +334,98 @@ function PortfolioOverview() {
         }
     };
 
-    const handleTradeClick = async (trade) => {
-        setLoadingTradeId(trade.id);
 
-        // Instead of using cache, always fetch fresh data
+    const fetchTradeDetails = async (tradeId) => {
+        if (!tradeId) {
+            console.error("No trade ID provided to fetchTradeDetails");
+            setLoadingTradeId(null);
+            return;
+        }
+
+        // Check cache first
+        if (tradeCache[tradeId]) {
+            console.log('Retrieved trade from cache:', tradeId);
+            setSelectedTrade(tradeCache[tradeId]);
+            setIsModalOpen(true);
+            setLoadingTradeId(null);
+            return;
+        }
+
         try {
-            const { data: tradeDetails, error } = await supabase
+            console.log('Fetching trade details for ID:', tradeId);
+            const { data: trade, error } = await supabase
                 .from('trades')
-                .select('*')
-                .eq('id', trade.id)
+                .select(`
+                    *,
+                    action_types,
+                    action_datetimes,
+                    action_prices,
+                    action_shares,
+                    mae_price,
+                    mae_r,
+                    mae_dollars,
+                    mfe_price,
+                    mfe_r,
+                    mfe_dollars,
+                    entry_efficiency,
+                    exit_efficiency,
+                    total_efficiency,
+                    etd_dollars,
+                    etd_r,
+                    rdt_dollars,
+                    rdt_r,
+                    rds_dollars,
+                    rds_r,
+                    realized_pnl,
+                    realized_pnl_percentage,
+                    risk_reward_ratio,
+                    r_target_5
+                `)
+                .eq('id', tradeId.toString())
                 .single();
 
-            if (error) throw error;
+            if (error) {
+                console.error('Error fetching trade details:', error);
+                toast.error('Failed to fetch trade details');
+                setLoadingTradeId(null);
+                return;
+            }
 
-            setSelectedTrade(tradeDetails);
-            setIsTradeModalOpen(true);
+            if (!trade) {
+                console.error('No trade found with ID:', tradeId);
+                toast.error('Trade not found');
+                setLoadingTradeId(null);
+                return;
+            }
+
+            // Update both memory cache and localStorage
+            setMemoryTradeCache(prev => ({
+                ...prev,
+                [tradeId]: trade
+            }));
+            setTradeCache(tradeId, trade);
+
+            console.log('Fetched trade details:', trade);
+            setSelectedTrade(trade);
+            setIsModalOpen(true);
         } catch (error) {
-            console.error('Error fetching trade:', error);
-            toast.error('Failed to load trade details');
+            console.error('Error fetching trade details:', error);
+            toast.error('Failed to fetch trade details');
         } finally {
             setLoadingTradeId(null);
         }
+    };
+
+    const handleTradeClick = (tradeId) => {
+        if (!tradeId) {
+            console.error("No trade ID provided");
+            return;
+        }
+        console.log("Fetching trade with ID:", tradeId);
+        setLoadingTradeId(tradeId);
+        console.time("Fetching Trade Detail Time Log");
+        fetchTradeDetails(tradeId.toString());
+        console.timeEnd("Fetching Trade Detail Time Log");
     };
 
     // Initialize user data once
@@ -978,7 +1049,7 @@ function PortfolioOverview() {
     // Auto-refresh useEffect
     useEffect(() => {
         let intervalId;
-        if (isAutoRefresh && !isTradeModalOpen) {
+        if (isAutoRefresh && !isModalOpen) {
             const fetchData = async () => {
                 const cachedData = getMarketDataCache();
                 const now = new Date().getTime();
@@ -998,7 +1069,7 @@ function PortfolioOverview() {
             intervalId = setInterval(fetchData, MARKET_DATA_CACHE_EXPIRY);
         }
         return () => clearInterval(intervalId);
-    }, [isAutoRefresh, isTradeModalOpen]);
+    }, [isAutoRefresh, isModalOpen]);
 
     // Fetch capital history when lastUpdate changes
     useEffect(() => {
@@ -1648,8 +1719,8 @@ function PortfolioOverview() {
                                                 return (
                                                     <tr
                                                         key={index}
-                                                        className="hover:bg-base-200 cursor-pointer"
-                                                        onClick={() => handleTradeClick(trade)}
+                                                        className={`hover:bg-base-200/50 cursor-pointer ${loadingTradeId === trade.id ? 'animate-pulse' : ''}`}
+                                                        onClick={() => handleTradeClick(trade.id)}
                                                     >
                                                         <td className="text-center font-medium">
                                                             {trade.ticker || 'N/A'}
@@ -1790,14 +1861,14 @@ function PortfolioOverview() {
                         </div>
 
                         <TradeHistoryModal
-                            isOpen={isTradeModalOpen}
+                            isOpen={isModalOpen}
                             onClose={() => {
-                                setIsTradeModalOpen(false);
+                                setIsModalOpen(false);
                                 // Only clear selectedTrade after modal is closed
                                 setTimeout(() => setSelectedTrade(null), 100);
                             }}
                             onTradeAdded={() => {
-                                setIsTradeModalOpen(false);
+                                setIsModalOpen(false);
                                 setTimeout(() => {
                                     setSelectedTrade(null);
                                     // Clear the trade cache to force fresh data fetch
@@ -2075,13 +2146,13 @@ function PortfolioOverview() {
                 </div>
                 {/* Trade History Modal */}
                 <TradeHistoryModal
-                    isOpen={isTradeModalOpen}
+                    isOpen={isModalOpen}
                     onClose={() => {
-                        setIsTradeModalOpen(false);
+                        setIsModalOpen(false);
                         setSelectedTrade(null);
                     }}
                     onTradeAdded={() => {
-                        setIsTradeModalOpen(false);
+                        setIsModalOpen(false);
                         setSelectedTrade(null);
                         // Clear the trade cache to force fresh data fetch
                         setMemoryTradeCache({});
