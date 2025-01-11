@@ -1691,8 +1691,10 @@ function PortfolioOverview() {
                                         </tr>
                                     </thead>
                                     <tbody>
-                                        {activeTrades.length === 0 ? (
-                                            <tr><td colSpan="14" className="text-center flex items-center text-gray-500">No active positions</td></tr>
+                                        {loading ? (
+                                            <tr><td colSpan="14" className="text-center">Loading...</td></tr>
+                                        ) : activeTrades.length === 0 ? (
+                                            <tr><td colSpan="14" className="text-center">No active trades</td></tr>
                                         ) : (
                                             activeTrades.map((trade, index) => {
                                                 const totalCost = trade.total_cost;
@@ -1748,7 +1750,7 @@ function PortfolioOverview() {
                                                         <td className="text-center whitespace-nowrap">
                                                             {trade.entry_datetime ?
                                                                 new Date(trade.entry_datetime).toISOString().split('T')[0] : ''}
-                                                        </td>                                            <td>${trade.entry_price?.toFixed(2) || 'N/A'}</td>
+                                                        </td><td>${trade.entry_price?.toFixed(2) || 'N/A'}</td>
 
                                                         <td className="text-center font-medium">
                                                             {formatCurrency(trade.last_price)}

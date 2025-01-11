@@ -164,8 +164,12 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
 
         // Calculate total invested shares (this never decreases)
         const totalInvestedShares = existingTrade?.total_shares || 0;
-        // Only count new shares if action is valid
-        const newInvestedShares = isActionValid ? actionShares : 0;
+        // Only count new shares if action is valid and it's an opening action
+        const isOpeningAction = isActionValid && (
+            (tradeDetails.direction === 'LONG' && currentAction!.type === 'BUY') ||
+            (tradeDetails.direction === 'SHORT' && currentAction!.type === 'SELL')
+        );
+        const newInvestedShares = isOpeningAction ? actionShares : 0;
         const committedShares = totalInvestedShares + newInvestedShares;
 
         // Calculate remaining shares after action - only if action is valid
@@ -216,14 +220,14 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
         );
         projectedPnL += remainingSharesStopPnL;
 
-        console.log('PnL Components:', {
-            existingPnL: existingTrade?.realized_pnl || 0,
-            actionPnL: currentAction ? (projectedPnL - remainingSharesStopPnL - (existingTrade?.realized_pnl || 0)) : 0,
-            remainingSharesStopPnL,
-            totalProjectedPnL: projectedPnL,
-            committedRisk,
-            isWinning: projectedPnL > -Math.abs(committedRisk)
-        });
+        // console.log('PnL Components:', {
+        //     existingPnL: existingTrade?.realized_pnl || 0,
+        //     actionPnL: currentAction ? (projectedPnL - remainingSharesStopPnL - (existingTrade?.realized_pnl || 0)) : 0,
+        //     remainingSharesStopPnL,
+        //     totalProjectedPnL: projectedPnL,
+        //     committedRisk,
+        //     isWinning: projectedPnL > -Math.abs(committedRisk)
+        // });
 
         // Calculate RRR as projected realized PnL divided by committed risk
         const rrr = Math.abs(committedRisk) > 0 ? projectedPnL / Math.abs(committedRisk) : 0;
@@ -231,19 +235,19 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
         const capitalAmount = currentCapital?.data?.[0]?.capital_amount ?? 0;
         const committedHeat = capitalAmount === 0 ? 0 : (committedRisk / capitalAmount) * 100;
 
-        console.log('Risk Metrics calculation:', {
-            totalInvestedShares,
-            newInvestedShares,
-            committedShares,
-            riskPerShare,
-            committedRisk,
-            projectedPnL,
-            actionPnL: currentAction ? (projectedPnL - (existingTrade?.realized_pnl || 0)) : 0,
-            pnl: projectedPnL,
-            rrr,
-            capitalAmount,
-            committedHeat
-        });
+        // console.log('Risk Metrics calculation:', {
+        //     totalInvestedShares,
+        //     newInvestedShares,
+        //     committedShares,
+        //     riskPerShare,
+        //     committedRisk,
+        //     projectedPnL,
+        //     actionPnL: currentAction ? (projectedPnL - (existingTrade?.realized_pnl || 0)) : 0,
+        //     pnl: projectedPnL,
+        //     rrr,
+        //     capitalAmount,
+        //     committedHeat
+        // });
 
         return {
             totalInvestedShares,
@@ -262,9 +266,6 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
     }, [initialPosition, currentAction, tradeDetails.direction, existingTrade, riskPerShare, currentCapital, trailingStopLoss, currentPrice]);
 
     // Format values for display
-
-    console.log("current acitons debug ", currentAction);
-
     const formattedPortfolioWeight = useMemo(() => {
         if (!currentCapital?.data?.[0]?.capital_amount || currentCapital.data[0].capital_amount === 0) return 'N/A';
         const { shares: currentShares } = initialPosition;
@@ -275,12 +276,12 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
                 : Math.max(0, currentShares - actionShares)
         ) : currentShares;
         const weight = (totalShares * existingTrade.entry_price) / currentCapital.data[0].capital_amount * 100;
-        console.log('Portfolio Weight calculation:', {
-            totalShares,
-            entryPrice: existingTrade.entry_price,
-            currentCapital: currentCapital.data[0].capital_amount,
-            weight
-        });
+        // console.log('Portfolio Weight calculation:', {
+        //     totalShares,
+        //     entryPrice: existingTrade.entry_price,
+        //     currentCapital: currentCapital.data[0].capital_amount,
+        //     weight
+        // });
         return `${weight.toFixed(2)}%`;
     }, [currentCapital, initialPosition, currentAction, existingTrade.entry_price]);
 
@@ -295,26 +296,26 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
         const riskAmount = Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares;
         const riskPercent = (riskAmount / currentCapital.data[0].capital_amount) * 100;
 
-        console.log('Position Risk calculation:', {
-            currentPrice,
-            stopLoss: trailingStopLoss || tradeDetails.stopLossPrice,
-            shares: currentPosition.shares,
-            riskAmount,
-            currentCapital: currentCapital.data[0].capital_amount,
-            riskPercent
-        });
+        // console.log('Position Risk calculation:', {
+        //     currentPrice,
+        //     stopLoss: trailingStopLoss || tradeDetails.stopLossPrice,
+        //     shares: currentPosition.shares,
+        //     riskAmount,
+        //     currentCapital: currentCapital.data[0].capital_amount,
+        //     riskPercent
+        // });
 
         return `${riskPercent.toFixed(2)}%`;
     }, [currentPrice, trailingStopLoss, tradeDetails.stopLossPrice, currentPosition.shares, currentCapital]);
 
     const accountRisk = useMemo(() => {
         const riskAmount = Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares;
-        console.log('Account Risk calculation:', {
-            currentPrice,
-            stopLoss: trailingStopLoss || tradeDetails.stopLossPrice,
-            shares: currentPosition.shares,
-            riskAmount
-        });
+        // console.log('Account Risk calculation:', {
+        //     currentPrice,
+        //     stopLoss: trailingStopLoss || tradeDetails.stopLossPrice,
+        //     shares: currentPosition.shares,
+        //     riskAmount
+        // });
         return riskAmount;
     }, [currentPrice, trailingStopLoss, tradeDetails.stopLossPrice, currentPosition.shares]);
 
@@ -340,12 +341,6 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
             description: 'Percentage of position trimmed'
         }
     ], [predictiveMetrics, formattedPortfolioWeight]);
-
-    // Add debug logging
-    console.log('Debug - currentCapital:', currentCapital);
-    console.log('Debug - predictiveMetrics:', predictiveMetrics);
-    console.log('Debug - currentAction:', currentAction);
-    console.log('Debug - tradeDetails:', tradeDetails);
 
     return (
         <div className="space-y-4">

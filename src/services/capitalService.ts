@@ -2,7 +2,7 @@ import { supabase } from '../config/supabaseClient';
 import dayjs from 'dayjs';
 import utc from 'dayjs/plugin/utc';
 import timezone from 'dayjs/plugin/timezone';
-import { TRADE_STATUS, Trade } from '../types';
+import { TRADE_STATUS, Trade, DIRECTIONS } from '../types';
 import { userSettingsService } from './userSettingsService';
 import { EquityPoint, CapitalChangeMetadata } from '../types/capital';
 import { marketDataService } from '../features/marketData/marketDataService';
@@ -387,6 +387,91 @@ export const capitalService = {
 
         } catch (error) {
             console.error('Error handling unrealized PnL:', error);
+            throw error;
+        }
+    },
+
+    // Handle reversing capital changes when a closing action (SELL for longs, BUY for shorts) is deleted
+    async handleDeletedClosingAction(trade: Trade, deletedAction: { 
+        type: string, 
+        date: string, 
+        price: number, 
+        shares: number 
+    }): Promise<void> {
+        try {
+            console.log('🔄 Reversing capital changes for deleted action:', {
+                trade: {
+                    ticker: trade.ticker,
+                    direction: trade.direction,
+                    entry_price: trade.entry_price
+                },
+                deletedAction
+            });
+
+            // Get user session
+            const { data: session } = await supabase.auth.getSession();
+            const user = session?.user;
+            if (!user) {
+                console.log('Session not found, trying direct user fetch...');
+                // Instead of throwing, we'll try to get the user directly
+                const { data: { user: directUser } } = await supabase.auth.getUser();
+                if (!directUser) {
+                    throw new Error('No authenticated user found after retry');
+                }
+                console.log('Successfully retrieved user through direct fetch');
+            }
+
+            // Calculate the PnL to reverse based on trade direction
+            let pnlToReverse = 0;
+            if (trade.direction === DIRECTIONS.LONG && deletedAction.type === 'SELL') {
+                // For longs, profit = sell price - entry price
+                pnlToReverse = (deletedAction.price - trade.entry_price) * deletedAction.shares;
+            } else if (trade.direction === DIRECTIONS.SHORT && deletedAction.type === 'BUY') {
+                // For shorts, profit = entry price - buy price
+                pnlToReverse = (trade.entry_price - deletedAction.price) * deletedAction.shares;
+            } else {
+                console.log('Action type does not match trade direction, skipping reversal');
+                return;
+            }
+
+            // Negate the PnL since we're reversing it
+            pnlToReverse = -pnlToReverse;
+
+            console.log('Calculated PnL to reverse:', { pnlToReverse });
+
+            try {
+                // Use the existing updateCapitalFromDate function to handle the reversal
+                // This will automatically update all subsequent records
+                await this.updateCapitalFromDate(
+                    dayjs(deletedAction.date).format('YYYY-MM-DD'),
+                    pnlToReverse
+                );
+                console.log('Successfully reversed capital changes');
+            } catch (updateError) {
+                console.error('Error updating capital:', updateError);
+                // If updateCapitalFromDate fails, try direct update
+                const { data: affectedRecords } = await supabase
+                    .from('capital_changes')
+                    .select('*')
+                    .gte('date', dayjs(deletedAction.date).format('YYYY-MM-DD'))
+                    .order('date', { ascending: true });
+
+                if (affectedRecords?.length) {
+                    const updates = affectedRecords.map(record => ({
+                        ...record,
+                        capital_amount: record.capital_amount + pnlToReverse,
+                        realized_pnl: (record.realized_pnl || 0) + pnlToReverse,
+                        updated_at: new Date().toISOString()
+                    }));
+
+                    await supabase
+                        .from('capital_changes')
+                        .upsert(updates);
+                    console.log('Successfully reversed capital changes through direct update');
+                }
+            }
+        } catch (error) {
+            console.error('Error reversing capital changes:', error);
             throw error;
         }
     },

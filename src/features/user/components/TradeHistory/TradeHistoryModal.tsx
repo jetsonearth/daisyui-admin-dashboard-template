@@ -162,30 +162,24 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         existingTrade ? initializeTradeDetails(existingTrade) : defaultTradeDetails
     );
 
-    const [currentCapital, setCurrentCapital] = useState<any>(null);
+    // Initialize currentCapital with getCurrentCapital
+    const [currentCapital, setCurrentCapital] = useState<any>({ data: [{ capital_amount: 0 }] });
     const [currentPrice, setCurrentPrice] = useState<number | undefined>(undefined);
     const [metrics, setMetrics] = useState<MetricsState>(initialMetricsState);
 
-    // Fetch current capital on mount
+    // Fetch current capital immediately when component mounts
     useEffect(() => {
         const fetchCapital = async () => {
             try {
-                console.log('🏦 Fetching current capital...');
                 const capital = await capitalService.getCurrentCapital();
-                console.log('🏦 Current capital in TradeHistoryModal:', capital);
                 setCurrentCapital(capital);
             } catch (error) {
                 console.error('Error fetching capital:', error);
-                setCurrentCapital({ data: [{ capital_amount: 0 }] });
             }
         };
-        fetchCapital();
-    }, []);
 
-    // Log whenever currentCapital changes
-    useEffect(() => {
-        console.log('🏦 Current capital state updated:', currentCapital);
-    }, [currentCapital]);
+        fetchCapital();
+    }, []); // Run once when component mounts
 
     const {
         entryTags,
@@ -387,20 +381,10 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 setMetrics(newMetrics);
             } else {
                 console.log('🔄 Calculating metrics for open trade');
-                // For open trades, calculate metrics
-                const realizedPnl = existingTrade.action_types?.reduce((total, type, index) => {
-                    const shares = parseFloat(existingTrade.action_shares[index]);
-                    const price = parseFloat(existingTrade.action_prices[index]);
-                    const entryPrice = parseFloat(existingTrade.entry_price);
-
-                    if (type === 'SELL') {
-                        const pnl = shares * (price - entryPrice);
-                        console.log('💰 Calculated PNL for SELL action:', { shares, price, entryPrice, pnl });
-                        return total + pnl;
-                    }
-                    return total;
-                }, 0) || 0;
-
+                
+                // For open trades, use the realized PnL from the trade object
+                // This is already calculated correctly by tradeMetricsService
+                const realizedPnl = existingTrade.realized_pnl || 0;
                 console.log('💰 Total realized PNL:', realizedPnl);
 
                 setMetrics({
@@ -658,12 +642,16 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         setCalculationStage('calculating');
 
         try {
-            await tradeSubmissionService.submitTrade(
+            const result = await tradeSubmissionService.submitTrade(
                 tradeDetails,
                 existingTrade,
                 metrics,
                 setMetrics,
-                onTradeAdded,
+                () => {
+                    if (onTradeAdded) {
+                        onTradeAdded(existingTrade);
+                    }
+                },
                 onSave,
                 onClose,
                 setCalculationStage,

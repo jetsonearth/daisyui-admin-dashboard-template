@@ -13,6 +13,7 @@ interface TradeBaseValues {
 }
 
 interface MetricsCalculationParams {
+    avgCost: number;
     entryPrice: number;
     exitPrice: number;
     minPrice: number;
@@ -49,7 +50,7 @@ export const tradeMetricsService = {
                 }
             } else {
                 remainingShares -= shares;
-                trimmedPercentage = (remainingShares / totalShares) * 100;
+                trimmedPercentage = ((totalShares - remainingShares) / totalShares) * 100;
                 // Calculate realized PnL for this sell
                 const gainOnThisSell = (price - avgCost) * shares;
                 realizedGain += gainOnThisSell;
@@ -78,7 +79,7 @@ export const tradeMetricsService = {
         params: MetricsCalculationParams,
         stopLossPrice: number
     ) {
-        const { entryPrice, exitPrice, minPrice, maxPrice, totalShares, riskPerShare } = params;
+        const { avgCost, entryPrice, exitPrice, minPrice, maxPrice, totalShares, riskPerShare } = params;
 
         // MAE calculations - use stop loss if price went below it
         const effectiveMinPrice = stopLossPrice && minPrice < stopLossPrice
@@ -130,11 +131,11 @@ export const tradeMetricsService = {
         };
 
         // Realized gain calculations
-        const realizedDiff = exitPrice - entryPrice;
+        const realizedDiff = exitPrice - avgCost;
         metrics.realized = {
             target: target,
             gain: realizedDiff * totalShares,
-            percentage: (realizedDiff / entryPrice) * 100,
+            percentage: (realizedDiff / avgCost) * 100,
             rrr: realizedDiff / riskPerShare
         };
     },
@@ -144,7 +145,7 @@ export const tradeMetricsService = {
         params: MetricsCalculationParams,
         stopLossPrice: number
     ) {
-        const { entryPrice, exitPrice, minPrice, maxPrice, totalShares, riskPerShare } = params;
+        const { avgCost,entryPrice, exitPrice, minPrice, maxPrice, totalShares, riskPerShare } = params;
 
         // For short trades, stop loss is our ceiling
         const effectiveMaxPrice = stopLossPrice && maxPrice > stopLossPrice
@@ -197,11 +198,11 @@ export const tradeMetricsService = {
         };
 
         // Realized gain calculations for shorts
-        const realizedDiff = entryPrice - exitPrice;
+        const realizedDiff = avgCost - exitPrice;
         metrics.realized = {
             target: target,
             gain: realizedDiff * totalShares,
-            percentage: (realizedDiff / entryPrice) * 100,
+            percentage: (realizedDiff / avgCost) * 100,
             rrr: realizedDiff / riskPerShare
         };
     },
@@ -262,6 +263,7 @@ export const tradeMetricsService = {
                         };
 
                         const params = {
+                            avgCost,
                             entryPrice,
                             exitPrice,
                             minPrice,

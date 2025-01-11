@@ -22,7 +22,8 @@ export enum STRATEGIES {
     EP = 'Episodic Pivot',
     MB = 'Momentum Breakout',
     PBB = 'Pullback Buy',
-    PBS = 'Pullback Surge'
+    PBS = 'Pullback Surge',
+    NA = 'No Strategy ❌'
 }
 
 // Setups as const array
@@ -31,7 +32,7 @@ export const SETUPS = [
     'Flat Base', 'Bull Flag', 'Pullback', 'IPO Base', 
     'Ascending Triangle', 'Symmetric Triangle', 'Falling Wedge', 
     'Double Inside Week', 'Double Inside Day', 'HVE', 'HVY', 
-    'Upside Reversal', 'PEG', "Three Weeks Tight"
+    'Upside Reversal', 'PEG', "Three Weeks Tight", "No Setups ❌"
 ] as const;
 
 // Utility function

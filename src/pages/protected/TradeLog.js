@@ -223,30 +223,7 @@ function TradeLog() {
             const { data: trade, error } = await supabase
                 .from('trades')
                 .select(`
-                    *,
-                    action_types,
-                    action_datetimes,
-                    action_prices,
-                    action_shares,
-                    mae_price,
-                    mae_r,
-                    mae_dollars,
-                    mfe_price,
-                    mfe_r,
-                    mfe_dollars,
-                    entry_efficiency,
-                    exit_efficiency,
-                    total_efficiency,
-                    etd_dollars,
-                    etd_r,
-                    rdt_dollars,
-                    rdt_r,
-                    rds_dollars,
-                    rds_r,
-                    realized_pnl,
-                    realized_pnl_percentage,
-                    risk_reward_ratio,
-                    r_target_5
+                    *
                 `)
                 .eq('id', tradeId)
                 .single();
@@ -594,6 +571,18 @@ function TradeLog() {
     // Function to handle trade updates
     const handleTradeUpdated = async (skipMetrics = false) => {
         console.log('Trade updated, refreshing list...', skipMetrics ? '(skipping metrics)' : '');
+        
+        // Clear both memory and localStorage cache for the selected trade
+        if (selectedTrade) {
+            console.log('Clearing cache for trade:', selectedTrade.id);
+            setMemoryTradeCache(prev => {
+                const newCache = { ...prev };
+                delete newCache[selectedTrade.id];
+                return newCache;
+            });
+            localStorage.removeItem(`trade_${selectedTrade.id}`);
+        }
+
         try {
             const { data: { user }, error: userError } = await supabase.auth.getUser();
             if (userError || !user) {
@@ -680,11 +669,7 @@ function TradeLog() {
         }
     };
 
-    const handleReset = () => {
-        fetchTrades(); // Modified to fetch from Supabase
-        setIsAutoRefresh(true);
-        setLastUpdate(null);
-    };
+
 
     // Get unique tickers from trades
     const uniqueTickers = [...new Set(trades.map(trade => trade.ticker))].sort();

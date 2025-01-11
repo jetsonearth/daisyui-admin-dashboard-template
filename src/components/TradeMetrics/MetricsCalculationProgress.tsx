@@ -1,5 +1,4 @@
-import { motion } from 'framer-motion';
-import { useState, useEffect, useRef } from 'react';
+import { useState, useEffect, useRef, useMemo } from 'react';
 import { toast } from 'react-toastify';
 
 // Declare TradingView type
@@ -58,49 +57,151 @@ const MetricsCalculationProgress = ({
             script.type = 'text/javascript';
             script.src = 'https://s3.tradingview.com/tv.js';
             script.async = true;
+            script.defer = true;
             script.onload = () => setScriptLoaded(true);
+            
+            // Add preconnect for faster loading
+            const preconnect = document.createElement('link');
+            preconnect.rel = 'preconnect';
+            preconnect.href = 'https://s3.tradingview.com';
+            document.head.appendChild(preconnect);
+            
             document.head.appendChild(script);
+            
+            return () => {
+                document.head.removeChild(script);
+                document.head.removeChild(preconnect);
+            };
         } else {
             setScriptLoaded(true);
         }
     }, []);
 
+    // Memoize the widget config to prevent unnecessary re-renders
+    const widgetConfig = useMemo(() => ({
+        container_id: 'tradingview_chart',
+        symbol: ticker,
+        interval: '60',
+        timezone: "Asia/Singapore",
+        theme: "dark",
+        style: "1",
+        locale: "en",
+        toolbar_bg: "#f1f3f6",
+        enable_publishing: false,
+        hide_side_toolbar: true,
+        hide_top_toolbar: false,  // Show top toolbar for symbol info
+        hide_legend: false,       // Show legend for OHLC
+        allow_symbol_change: false,
+        save_image: false,
+        height: "400",
+        width: "100%",
+        studies: [],
+        // Only enable essential features
+        enabled_features: [
+            "header_symbol_search",
+            "header_widget",
+            "legend_widget"
+        ],
+        // Disable everything else for performance
+        disabled_features: [
+            "use_localstorage_for_settings",
+            "volume_force_overlay",
+            "left_toolbar",
+            "context_menus",
+            "control_bar",
+            "timeframes_toolbar",
+            "header_compare",
+            "header_indicators",
+            "header_fullscreen_button",
+            "header_settings",
+            "header_undo_redo",
+            "header_screenshot",
+            "header_saveload",
+            "create_volume_indicator_by_default",
+            "display_market_status",
+            "countdown"
+        ],
+        overrides: {
+            // Optimize chart rendering
+            "mainSeriesProperties.candleStyle.upColor": "#26a69a",
+            "mainSeriesProperties.candleStyle.downColor": "#ef5350",
+            "mainSeriesProperties.candleStyle.drawWick": true,
+            "mainSeriesProperties.candleStyle.drawBorder": true,
+            "mainSeriesProperties.candleStyle.borderColor": "#378658",
+            "mainSeriesProperties.candleStyle.borderUpColor": "#26a69a",
+            "mainSeriesProperties.candleStyle.borderDownColor": "#ef5350",
+            "mainSeriesProperties.candleStyle.wickUpColor": "#26a69a",
+            "mainSeriesProperties.candleStyle.wickDownColor": "#ef5350",
+            "mainSeriesProperties.candleStyle.barColorsOnPrevClose": false,
+            "paneProperties.backgroundType": "solid",
+            "paneProperties.background": "#131722",
+            "paneProperties.vertGridProperties.color": "#363c4e",
+            "paneProperties.horzGridProperties.color": "#363c4e",
+            "scalesProperties.textColor": "#AAA",
+            // Optimize performance
+            "navigationButtons.visibility": false,
+            "paneProperties.legendProperties.showStudyArguments": false,
+            "paneProperties.legendProperties.showStudyTitles": false,
+            "paneProperties.legendProperties.showStudyValues": false,
+            "paneProperties.crossHairProperties.color": "#758696",
+            // Reduce chart animation
+            "moving_average.length": 5
+        },
+        loading_screen: { backgroundColor: "#131722" },
+        onChartReady: () => {
+            if (entryDate && exitDate) {
+                const chart = widget.chart();
+                chart.setVisibleRange({
+                    from: entryDate.getTime() / 1000,
+                    to: exitDate.getTime() / 1000
+                });
+            }
+            setChartReady(true);
+        }
+    }), [ticker, entryDate, exitDate]);
+
+    // Cache for TradingView instances
+    const chartCache = useRef(new Map());
+
     useEffect(() => {
         if (!isVisible || !containerRef.current || !ticker || stage !== 'fetching' || !scriptLoaded || !window.TradingView) return;
 
-        // Initialize TradingView widget
-        const widget = new window.TradingView.widget({
-            container_id: 'tradingview_chart',
-            symbol: ticker,
-            interval: '60', // 1 hour
-            timezone: "Asia/Singapore",
-            theme: "dark",
-            style: "1",
-            locale: "en",
-            toolbar_bg: "#f1f3f6",
-            enable_publishing: false,
-            hide_side_toolbar: false,
-            allow_symbol_change: false,
-            save_image: false,
-            height: "600",
-            width: "100%",
-            // Set the time range when chart is ready
-            onChartReady: () => {
-                if (entryDate && exitDate) {
-                    const chart = widget.chart();
-                    chart.setVisibleRange({
-                        from: entryDate.getTime() / 1000,
-                        to: exitDate.getTime() / 1000
-                    });
+        // Check if we have a cached instance for this ticker
+        let widget;
+        try {
+            if (chartCache.current.has(ticker)) {
+                widget = chartCache.current.get(ticker);
+                // Only reload if the container still exists
+                if (document.getElementById('tradingview_chart')) {
+                    // Update the container
+                    widget.options.container_id = 'tradingview_chart';
+                    widget.reload();
+                } else {
+                    // Container is gone, remove from cache
+                    chartCache.current.delete(ticker);
+                    // Create new instance
+                    widget = new window.TradingView.widget(widgetConfig);
+                    chartCache.current.set(ticker, widget);
                 }
-                setChartReady(true);
+            } else {
+                // Create new instance and cache it
+                widget = new window.TradingView.widget(widgetConfig);
+                chartCache.current.set(ticker, widget);
             }
-        });
+        } catch (error) {
+            console.log('Error handling TradingView widget:', error);
+            // Clean up cache if there was an error
+            chartCache.current.delete(ticker);
+        }
 
         return () => {
             setChartReady(false);
+            // Clear cache if it gets too big
+            if (chartCache.current.size > 10) {
+                chartCache.current.clear();
+            }
         };
-    }, [isVisible, ticker, entryDate, exitDate, stage, scriptLoaded]);
+    }, [isVisible, ticker, stage, scriptLoaded, widgetConfig]);
 
     const handleSubmit = () => {
         if (!minPrice || !maxPrice) {
@@ -130,17 +231,8 @@ const MetricsCalculationProgress = ({
     if (!isVisible || !stage || !currentStage) return null;
 
     return (
-        <motion.div
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-            className="fixed inset-0 bg-black/30 backdrop-blur-sm z-50 flex items-center justify-center"
-        >
-            <motion.div
-                initial={{ scale: 0.9, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-                className="bg-base-100 rounded-xl shadow-xl p-8 max-w-6xl w-full mx-4"
-            >
+        <div className="fixed inset-0 bg-black/30 backdrop-blur-sm z-50 flex items-center justify-center">
+            <div className="bg-base-100 rounded-xl shadow-xl p-8 max-w-5xl w-full mx-4">
                 <h3 className="text-2xl font-bold mb-2">{currentStage.title}</h3>
                 <p className="text-base-content/70 mb-8">{currentStage.description}</p>
 
@@ -187,7 +279,6 @@ const MetricsCalculationProgress = ({
                                         ? (exitPrice > entryPrice ? '📈 Winning Long Trade' : '📉 Losing Long Trade')
                                         : (exitPrice < entryPrice ? '📈 Winning Short Trade' : '📉 Losing Short Trade')
                                     }
-                                    {' '}(${Math.abs(exitPrice - entryPrice).toFixed(2)})
                                 </span>
                             </div>
                         )}
@@ -195,7 +286,7 @@ const MetricsCalculationProgress = ({
                         <div 
                             id="tradingview_chart" 
                             ref={containerRef}
-                            className="w-full h-[600px] mb-8 rounded-lg overflow-hidden border border-base-300"
+                            className="w-full h-[400px] mb-8 rounded-lg overflow-hidden border border-base-300" // Reduced height
                         />
                         
                         {/* Input Fields */}
@@ -248,37 +339,9 @@ const MetricsCalculationProgress = ({
                         </div>
                     </>
                 )}
-            </motion.div>
-        </motion.div>
+            </div>
+        </div>
     );
 };
-
-const MetricCard = ({ 
-    title, 
-    value, 
-    subValue, 
-    isProfit 
-}: { 
-    title: string; 
-    value: string; 
-    subValue?: string;
-    isProfit?: boolean;
-}) => (
-    <div className="bg-base-200 p-4 rounded-lg">
-        <div className="text-sm text-base-content/70 mb-1">{title}</div>
-        <div className={`text-lg font-semibold ${
-            isProfit !== undefined 
-                ? isProfit 
-                    ? 'text-success' 
-                    : 'text-error' 
-                : ''
-        }`}>
-            {value}
-        </div>
-        {subValue && (
-            <div className="text-sm text-base-content/60">{subValue}</div>
-        )}
-    </div>
-);
 
 export default MetricsCalculationProgress;

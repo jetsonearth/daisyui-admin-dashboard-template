@@ -234,18 +234,21 @@ export class MetricsService {
 
     public calculateRiskRewardRatio(trade: Trade): number {
         try {
-            // Get opening price from first action price
-            const openingPrice = trade.action_prices![0];
-
-            // Calculate risk per share as difference between opening price and stop loss
-            const riskPerShare = Math.abs(openingPrice - trade.stop_loss_price);
+            console.log("🔍 calculateRiskRewardRatio called with trade:", trade.id, trade.ticker);
+            console.log("🔍 trade status:", trade.status);
+            console.log("🔍 Stack trace:", new Error().stack);
 
             // Calculate total risk for the position
-            const totalRisk = riskPerShare * trade.total_shares;
+            const totalRisk = trade.risk_per_share * trade.total_shares;
+
+            console.log("total shares", trade.total_shares);
+            console.log("risk per share", trade.risk_per_share);
+            console.log("Total Risk:", totalRisk);
 
             // For closed trades, use realized PnL
-            if (trade.status === TRADE_STATUS.CLOSED) {
+            if (trade.remaining_shares === 0) {
                 const rrr = trade.realized_pnl / totalRisk;
+                console.log("RRR:", rrr);
                 return rrr;
             }
 
@@ -277,35 +280,35 @@ export class MetricsService {
         realizedPnL: number;
         realizedPnLPercentage: number;
         current_risk_amount: number;
-        initial_position_risk: number;
         current_var: number;
     }> {
         // For closed trades, use stored values and skip market data
         if (trade.status === TRADE_STATUS.CLOSED) {
-            const riskRewardRatio = this.calculateRiskRewardRatio(trade);
-
-            return {
-                lastPrice: trade.exit_price || 0,
-                marketValue: 0,
-                unrealizedPnL: 0,
-                unrealizedPnLPercentage: 0,
-                realizedPnL: trade.realized_pnl || 0,
-                realizedPnLPercentage: trade.realized_pnl ? (trade.realized_pnl / (trade.entry_price * trade.total_shares)) * 100 : 0,
-                trimmedPercentage: 100,
-                portfolioWeight: 0,
-                portfolioImpact: 0,
-                current_risk_amount: 0,
-                initial_position_risk: 0,
-                current_var: 0,
-                riskRewardRatio
-            };
+            return trade;
         }
+        //     const riskRewardRatio = this.calculateRiskRewardRatio(trade);
+
+        //     return {
+        //         lastPrice: trade.exit_price || 0,
+        //         marketValue: 0,
+        //         unrealizedPnL: 0,
+        //         unrealizedPnLPercentage: 0,
+        //         realizedPnL: trade.realized_pnl || 0,
+        //         realizedPnLPercentage: trade.realized_pnl ? (trade.realized_pnl / (trade.entry_price * trade.total_shares)) * 100 : 0,
+        //         trimmedPercentage: 100,
+        //         portfolioWeight: 0,
+        //         portfolioImpact: 0,
+        //         current_risk_amount: 0,
+        //         initial_position_risk: 0,
+        //         current_var: 0,
+        //         riskRewardRatio
+        //     };
+        // }
 
         // For active trades, calculate metrics using market data
         const quote = quotes[trade.ticker];
         if (!quote) {
             const currentRiskAmount = this.calculateCurrentRiskAmount(trade, trade.entry_price);
-            const initialPositionRisk = ((trade.initial_risk_amount || 0) / currentCapital) * 100;
 
             // Calculate metrics using existing values
             const marketValue = trade.remaining_shares * trade.entry_price;
@@ -325,7 +328,6 @@ export class MetricsService {
                 portfolioWeight,
                 portfolioImpact,
                 current_risk_amount: currentRiskAmount,
-                initial_position_risk: initialPositionRisk,
                 current_var: currentVar,
                 riskRewardRatio: this.calculateRiskRewardRatio(trade)
             };
@@ -365,7 +367,6 @@ export class MetricsService {
             portfolioWeight,
             portfolioImpact,
             current_risk_amount: currentRiskAmount,
-            // initial_position_risk: initialPositionRisk,
             current_var,
             riskRewardRatio
         };
