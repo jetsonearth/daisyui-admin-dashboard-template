@@ -39,6 +39,7 @@ import annotationPlugin from 'chartjs-plugin-annotation';
 import { Transition } from '@headlessui/react';
 import DateTimePicker from '../../../../components/DateTimePicker'; // Import the new DateTimePicker component
 import { TradeDetails, Action, MetricsState, TradeMarker, PredictiveMetrics, TradeHistoryModalProps, Tag } from '../../../../types';
+import { useTagsState, useNotesState, TagsSection, NotesSection } from './TagsAndNotes';
 
 ChartJS.register(
     CategoryScale,
@@ -169,15 +170,6 @@ const initializeTradeDetails = (existingTrade: Trade): TradeDetails => {
     };
 };
 
-const convertActionsToChartFormat = (actions: Action[]) => {
-    return actions.map(action => ({
-        type: action.type,
-        price: parseFloat(action.price),
-        time: action.date.getTime() / 1000 as UTCTimestamp,
-        shares: parseFloat(action.shares)
-    }));
-};
-
 // Component Implementation
 const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, onTradeAdded, onSave, existingTrade }) => {
     // Core state
@@ -189,17 +181,48 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     const [currentPrice, setCurrentPrice] = useState<number | undefined>(undefined);
     const [metrics, setMetrics] = useState<MetricsState>(initialMetricsState);
 
-    // Track metrics changes
-    // useEffect(() => {
-    //     console.log('🔄 Current metrics state:', metrics);
-    //     if (metrics.efficiency) {
-    //         console.log('Efficiency values:', {
-    //             entry: metrics.efficiency.entry,
-    //             exit: metrics.efficiency.exit,
-    //             total: metrics.efficiency.total
-    //         });
-    //     }
-    // }, [metrics]);
+    const {
+        entryTags,
+        marketContextTags,
+        managementTags,
+        mistakeTags,
+        strengthTags,
+        newEntryTag,
+        setNewEntryTag,
+        newMarketTag,
+        setNewMarketTag,
+        newManagementTag,
+        setNewManagementTag,
+        newMistakeTag,
+        setNewMistakeTag,
+        newStrengthTag,
+        setNewStrengthTag,
+        selectedEntryTags,
+        selectedMarketTags,
+        selectedManagementTags,
+        selectedMistakeTags,
+        selectedStrengthTags,
+        toggleTag,
+        isTagSelected,
+        addCustomTag
+    } = useTagsState(existingTrade);
+
+    const {
+        entryNotes,
+        setEntryNotes,
+        managementNotes,
+        setManagementNotes,
+        contextNotes,
+        setContextNotes,
+        mistakeNotes,
+        setMistakeNotes,
+        strengthNotes,
+        setStrengthNotes,
+        notes,
+        setNotes,
+        mistakes,
+        setMistakes
+    } = useNotesState(existingTrade);
 
     // Initialize trade data and metrics
     useEffect(() => {
@@ -403,286 +426,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         onPricesSubmit?: (minPrice: number, maxPrice: number) => void;
     }>({});
 
-    // State for tags from user_settings
-    const [entryTags, setEntryTags] = useState<string[]>([
-        // Technical Patterns
-        'Inside Bar', 'Upside Reversal', 'Three Weeks Tight', 'High Tight Flag',
-        // Volume Signals
-        'HVE', 'Above Average Volume', 'Volume Climax',
-        // Price Action
-        'Strong RS', 'Breaking Out', 'Tight Price Action', 'Low Volume Pullback',
-        // Moving Averages
-        'Above EMA8', 'Above EMA21', 'EMA8 Cross EMA21',
-        // Market Structure
-        'Higher Lows', 'Higher Highs', 'Base Breakout'
-    ]);
-
-    const [marketContextTags, setMarketContextTags] = useState<string[]>([
-        // QQQ Conditions
-        'QQQ > EMA8', 'QQQ > EMA21', 'QQQ EMA8 > EMA21',
-        // SPY Conditions
-        'SPY > EMA8', 'SPY > EMA21', 'SPY EMA8 > EMA21',
-        // Market Health
-        'IBD Market Uptrend', 'Distribution Day', 'Follow-through Day',
-        // Sector Rotation
-        'Sector Leading', 'Sector Lagging', 'Growth Strong',
-        // Volume Analysis
-        'Market High Volume', 'Market Low Volume', 'Rotation Day'
-    ]);
-
-    const [managementTags, setManagementTags] = useState<string[]>([
-        // Entry Management
-        'Starter Position', 'Full Position', 'Scaled In Lower',
-        // Profit Taking
-        'Trimmed 2R', 'Trimmed 3R', 'Trimmed 5R', 'Partial at Target',
-        // Stop Management
-        'Moved Stop to Entry', 'Trailed with EMA8', 'Trailed with EMA21',
-        // Exit Execution
-        'Stopped Out', 'Mental Stop Hit', 'Technical Exit',
-        // Position Adjustments
-        'Added on Strength', 'Added on Pullback', 'Reduced Size'
-    ]);
-
-    const [mistakeTags, setMistakeTags] = useState<string[]>([
-        // Entry Mistakes
-        'Late Entry', 'Chased Entry', 'Poor Location', 'No Setup',
-        // Technical Mistakes
-        'Ignored Stop', 'Moved Stop Wrong', 'Position Too Large',
-        // Emotional Mistakes
-        'FOMO', 'Revenge Trade', 'Overconfident', 'Rushed Entry',
-        // Analysis Mistakes
-        'Missed Market Context', 'Ignored Weakness', 'Poor Planning'
-    ]);
-
-    // New category for what went well
-    const [strengthTags, setStrengthTags] = useState<string[]>([
-        // Entry Execution
-        'Perfect Entry', 'Great Location', 'Patient Entry',
-        // Management
-        'Perfect Stop', 'Great Scale In', 'Excellent Sizing',
-        // Emotional Control
-        'Stayed Calm', 'Followed Plan', 'Good Patience',
-        // Analysis
-        'Read Price Action', 'Caught Movement', 'Timed Market Well'
-    ]);
-
-    const [newEntryTag, setNewEntryTag] = useState('');
-    const [newMarketTag, setNewMarketTag] = useState('');
-    const [newManagementTag, setNewManagementTag] = useState('');
-    const [newMistakeTag, setNewMistakeTag] = useState('');
-    const [newStrengthTag, setNewStrengthTag] = useState('');
-
-    // Notes states
-    const [entryNotes, setEntryNotes] = useState(existingTrade?.entry_notes || '');
-    const [managementNotes, setManagementNotes] = useState(existingTrade?.management_notes || '');
-    const [contextNotes, setContextNotes] = useState(existingTrade?.context_notes || '');
-    const [mistakeNotes, setMistakeNotes] = useState(existingTrade?.mistake_notes || '');
-    const [strengthNotes, setStrengthNotes] = useState(existingTrade?.strength_notes || '');
-
-    // Selected tags state
-    const [selectedEntryTags, setSelectedEntryTags] = useState<string[]>([]);
-    const [selectedMarketTags, setSelectedMarketTags] = useState<string[]>([]);
-    const [selectedManagementTags, setSelectedManagementTags] = useState<string[]>([]);
-    const [selectedMistakeTags, setSelectedMistakeTags] = useState<string[]>([]);
-    const [selectedStrengthTags, setSelectedStrengthTags] = useState<string[]>([]);
-
-    // Helper functions for tag management
-    const removeTag = (tag: string, category: 'entry' | 'market' | 'management' | 'mistake' | 'strength') => {
-        switch (category) {
-            case 'entry':
-                setSelectedEntryTags(prev => prev.filter(t => t !== tag));
-                break;
-            case 'market':
-                setSelectedMarketTags(prev => prev.filter(t => t !== tag));
-                break;
-            case 'management':
-                setSelectedManagementTags(prev => prev.filter(t => t !== tag));
-                break;
-            case 'mistake':
-                setSelectedMistakeTags(prev => prev.filter(t => t !== tag));
-                break;
-            case 'strength':
-                setSelectedStrengthTags(prev => prev.filter(t => t !== tag));
-                break;
-        }
-    };
-
-    const toggleTag = (tag: string, category: 'entry' | 'market' | 'management' | 'mistake' | 'strength') => {
-        switch (category) {
-            case 'entry':
-                setSelectedEntryTags(prev =>
-                    prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
-                );
-                break;
-            case 'market':
-                setSelectedMarketTags(prev =>
-                    prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
-                );
-                break;
-            case 'management':
-                setSelectedManagementTags(prev =>
-                    prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
-                );
-                break;
-            case 'mistake':
-                setSelectedMistakeTags(prev =>
-                    prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
-                );
-                break;
-            case 'strength':
-                setSelectedStrengthTags(prev =>
-                    prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
-                );
-                break;
-        }
-    };
-
-    // Optional: Helper to check if a tag is selected
-    const isTagSelected = (tag: string, category: 'entry' | 'market' | 'management' | 'mistake' | 'strength'): boolean => {
-        switch (category) {
-            case 'entry':
-                return selectedEntryTags.includes(tag);
-            case 'market':
-                return selectedMarketTags.includes(tag);
-            case 'management':
-                return selectedManagementTags.includes(tag);
-            case 'mistake':
-                return selectedMistakeTags.includes(tag);
-            case 'strength':
-                return selectedStrengthTags.includes(tag);
-            default:
-                return false;
-        }
-    };
-
-    // Optional: Helper to get selected tags for a category
-    const getSelectedTags = (category: 'entry' | 'market' | 'management' | 'mistake' | 'strength'): string[] => {
-        switch (category) {
-            case 'entry':
-                return selectedEntryTags;
-            case 'market':
-                return selectedMarketTags;
-            case 'management':
-                return selectedManagementTags;
-            case 'mistake':
-                return selectedMistakeTags;
-            case 'strength':
-                return selectedStrengthTags;
-            default:
-                return [];
-        }
-    };
-
-    // Function to add new custom tag
-    const addCustomTag = async (tag: string, category: 'entry' | 'market' | 'management' | 'mistake' | 'strength') => {
-        try {
-            const { data: { user } } = await supabase.auth.getUser();
-            if (!user) return;
-
-            // Get current settings
-            const { data: currentSettings, error: fetchError } = await supabase
-                .from('user_settings')
-                .select('*')
-                .eq('user_id', user.id)
-                .single();
-
-            if (fetchError) throw fetchError;
-
-            // Prepare update based on category
-            const columnName = `${category}_tags`;
-            const updatedTags = [...(currentSettings[columnName] || []), tag];
-
-            // Update user_settings
-            const { error: updateError } = await supabase
-                .from('user_settings')
-                .update({ [columnName]: updatedTags })
-                .eq('user_id', user.id);
-
-            if (updateError) throw updateError;
-
-            // Update local state
-            switch (category) {
-                case 'entry':
-                    setEntryTags(prev => [...prev, tag]);
-                    break;
-                case 'market':
-                    setMarketContextTags(prev => [...prev, tag]);
-                    break;
-                case 'management':
-                    setManagementTags(prev => [...prev, tag]);
-                    break;
-                case 'mistake':
-                    setMistakeTags(prev => [...prev, tag]);
-                    break;
-                case 'strength':
-                    setStrengthTags(prev => [...prev, tag]);
-                    break;
-            }
-
-            toast.success('New tag added successfully');
-        } catch (error) {
-            console.error('Error adding custom tag:', error);
-            toast.error('Failed to add new tag');
-        }
-    };
-
-    // useEffect(() => {
-    //     if (existingTrade) {
-    //         console.log('Setting metrics from existing trade:', existingTrade);
-    //         setMetrics(initialMetricsState);
-    //     }
-    // }, [existingTrade]);
-
-    // Load user's custom tags from user_settings
-    useEffect(() => {
-        const loadUserTags = async () => {
-            try {
-                const { data: { user } } = await supabase.auth.getUser();
-                if (!user) return;
-
-                const { data: userSettings, error } = await supabase
-                    .from('user_settings')
-                    .select('entry_tags, market_context_tags, management_tags, mistake_tags')
-                    .eq('user_id', user.id)
-                    .single();
-
-                if (error) throw error;
-
-                if (userSettings) {
-                    setEntryTags(prev => [...new Set([...prev, ...(userSettings.entry_tags || [])])]);
-                    setMarketContextTags(prev => [...new Set([...prev, ...(userSettings.market_context_tags || [])])]);
-                    setManagementTags(prev => [...new Set([...prev, ...(userSettings.management_tags || [])])]);
-                    setMistakeTags(prev => [...new Set([...prev, ...(userSettings.mistake_tags || [])])]);
-                    setStrengthTags(prev => [...new Set([...prev, ...(userSettings.strength_tags || [])])]);
-                }
-            } catch (error) {
-                console.error('Error loading user tags:', error);
-                toast.error('Failed to load custom tags');
-            }
-        };
-
-        loadUserTags();
-    }, []);
-
-    // Load existing trade tags if editing
-    useEffect(() => {
-        if (existingTrade) {
-            setSelectedEntryTags(existingTrade.applied_entry_tags || []);
-            setSelectedMarketTags(existingTrade.applied_market_context_tags || []);
-            setSelectedManagementTags(existingTrade.applied_management_tags || []);
-            setSelectedMistakeTags(existingTrade.applied_mistake_tags || []);
-            setStrengthTags(existingTrade.applied_strength_tags || []);
-        }
-    }, [existingTrade]);
-
-    // useEffect(() => {
-    //     console.log('Initial Metrics State:', metrics);
-    //     console.log('Existing Trade:', existingTrade);
-    // }, []);
-
     // UI state
-    const [notes, setNotes] = useState(existingTrade?.notes || '');
-    const [mistakes, setMistakes] = useState(existingTrade?.mistakes || '');
     const [loading, setLoading] = useState(false);
     const [isLoadingChart, setIsLoadingChart] = useState(false);
     const [chartData, setChartData] = useState<any[]>([]);
@@ -2146,224 +1890,100 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                             <div className="grid grid-cols-2 gap-6">
                                                 {/* Left Column - Notes and Inputs */}
                                                 <div className="space-y-6">
-                                                    {/* Trade Analysis Section */}
-                                                    <div className="space-y-4">
-                                                        {/* Analysis Text Areas */}
-                                                        <Tab.Group>
-                                                            <Tab.List className="flex space-x-1 rounded-xl bg-base-200/50 p-1 mb-4">
-                                                                {['Entry Reasoning', 'Trade Management', 'Market Context', 'Mistakes', 'What Went Well'].map((tab) => (
-                                                                    <Tab
-                                                                        key={tab}
-                                                                        className={({ selected }) =>
-                                                                            `w-full rounded-lg py-2.5 text-sm font-medium leading-5 ring-white ring-opacity-60 focus:outline-none
-                                                                            ${selected
-                                                                                ? 'bg-secondary text-white shadow'
-                                                                                : 'text-base-content/70 hover:bg-base-300/50 hover:text-base-content'
-                                                                            }`
-                                                                        }
-                                                                    >
-                                                                        {tab}
-                                                                    </Tab>
-                                                                ))}
-                                                            </Tab.List>
+                                                    <TagsSection
+                                                        category="entry"
+                                                        title="Entry Tags"
+                                                        tags={entryTags}
+                                                        selectedTags={selectedEntryTags}
+                                                        newTag={newEntryTag}
+                                                        setNewTag={setNewEntryTag}
+                                                        onToggleTag={toggleTag}
+                                                        onAddCustomTag={addCustomTag}
+                                                        isTagSelected={isTagSelected}
+                                                    />
 
-                                                            <Tab.Panels className="mt-2">
-                                                                {/* Entry Panel */}
-                                                                <Tab.Panel className="space-y-4">
-                                                                    <div className="flex items-center justify-between">
-                                                                        <h3 className="text-sm font-medium text-base-content/70">Trade Entry Reasoning</h3>
-                                                                        <div className="text-xs text-base-content/60">{entryNotes.length}/1000</div>
-                                                                    </div>
+                                                    <TagsSection
+                                                        category="market"
+                                                        title="Market Context Tags"
+                                                        tags={marketContextTags}
+                                                        selectedTags={selectedMarketTags}
+                                                        newTag={newMarketTag}
+                                                        setNewTag={setNewMarketTag}
+                                                        onToggleTag={toggleTag}
+                                                        onAddCustomTag={addCustomTag}
+                                                        isTagSelected={isTagSelected}
+                                                    />
 
-                                                                    <Combobox value={selectedEntryTags} onChange={setSelectedEntryTags} multiple>
-                                                                        <div className="relative">
-                                                                            <Combobox.Input
-                                                                                className="input input-sm input-bordered w-full bg-base-200/50"
-                                                                                placeholder="Add entry pattern or setup..."
-                                                                                displayValue={(tags: string[]) => tags.join(', ')}
-                                                                                onChange={(event) => setNewEntryTag(event.target.value)}
-                                                                            />
-                                                                            <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
-                                                                                <ChevronUpDownIcon className="h-4 w-4 text-base-content/50" aria-hidden="true" />
-                                                                            </Combobox.Button>
-                                                                        </div>
+                                                    <TagsSection
+                                                        category="management"
+                                                        title="Management Tags"
+                                                        tags={managementTags}
+                                                        selectedTags={selectedManagementTags}
+                                                        newTag={newManagementTag}
+                                                        setNewTag={setNewManagementTag}
+                                                        onToggleTag={toggleTag}
+                                                        onAddCustomTag={addCustomTag}
+                                                        isTagSelected={isTagSelected}
+                                                    />
 
-                                                                        <Transition
-                                                                            enter="transition duration-100 ease-out"
-                                                                            enterFrom="transform scale-95 opacity-0"
-                                                                            enterTo="transform scale-100 opacity-100"
-                                                                            leave="transition duration-75 ease-out"
-                                                                            leaveFrom="transform scale-100 opacity-100"
-                                                                            leaveTo="transform scale-95 opacity-0"
-                                                                        >
-                                                                            <Combobox.Options className="absolute z-10 mt-1 max-h-60 w-full overflow-auto rounded-md bg-base-200 py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none text-sm z-10">
-                                                                                {entryTags.map((tag) => (
-                                                                                    <Combobox.Option
-                                                                                        key={tag}
-                                                                                        value={tag}
-                                                                                        className={({ active }) =>
-                                                                                            `relative cursor-pointer select-none py-2 pl-10 pr-4 ${active ? 'bg-primary/20 text-primary' : 'text-base-content'}`
-                                                                                        }
-                                                                                    >
-                                                                                        {({ selected, active }) => (
-                                                                                            <>
-                                                                                                <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
-                                                                                                    {tag}
-                                                                                                </span>
-                                                                                                {selected && (
-                                                                                                    <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${active ? 'text-primary' : 'text-primary/70'}`}>
-                                                                                                        <CheckIcon className="h-4 w-4" aria-hidden="true" />
-                                                                                                    </span>
-                                                                                                )}
-                                                                                            </>
-                                                                                        )}
-                                                                                    </Combobox.Option>
-                                                                                ))}
-                                                                            </Combobox.Options>
-                                                                        </Transition>
-                                                                    </Combobox>
+                                                    <TagsSection
+                                                        category="mistake"
+                                                        title="Mistake Tags"
+                                                        tags={mistakeTags}
+                                                        selectedTags={selectedMistakeTags}
+                                                        newTag={newMistakeTag}
+                                                        setNewTag={setNewMistakeTag}
+                                                        onToggleTag={toggleTag}
+                                                        onAddCustomTag={addCustomTag}
+                                                        isTagSelected={isTagSelected}
+                                                    />
 
-                                                                    <div className="flex flex-wrap gap-2">
-                                                                        {selectedEntryTags.map((tag) => (
-                                                                            <div key={tag} className="badge badge-primary gap-1">
-                                                                                {tag}
-                                                                                <button onClick={() => removeTag(tag, 'entry')} className="btn btn-ghost btn-xs btn-circle">
-                                                                                    <XMarkIcon className="h-3 w-3" />
-                                                                                </button>
-                                                                            </div>
-                                                                        ))}
-                                                                    </div>
+                                                    <TagsSection
+                                                        category="strength"
+                                                        title="Strength Tags"
+                                                        tags={strengthTags}
+                                                        selectedTags={selectedStrengthTags}
+                                                        newTag={newStrengthTag}
+                                                        setNewTag={setNewStrengthTag}
+                                                        onToggleTag={toggleTag}
+                                                        onAddCustomTag={addCustomTag}
+                                                        isTagSelected={isTagSelected}
+                                                    />
 
-                                                                    <textarea
-                                                                        className="textarea textarea-bordered w-full bg-base-200/50 min-h-[200px] focus:border-primary/30 focus:ring-2 focus:ring-primary/20 text-sm"
-                                                                        placeholder="Describe your analysis and rationale for entering the trade..."
-                                                                        value={entryNotes}
-                                                                        onChange={(e) => setEntryNotes(e.target.value)}
-                                                                    />
-                                                                </Tab.Panel>
+                                                    <NotesSection
+                                                        title="Entry Notes"
+                                                        value={entryNotes}
+                                                        onChange={setEntryNotes}
+                                                        placeholder="What was your thought process behind entering this trade?"
+                                                    />
 
-                                                                {/* Management Panel */}
-                                                                <Tab.Panel className="space-y-4">
-                                                                    <div className="flex items-center justify-between">
-                                                                        <h3 className="text-sm font-medium text-base-content/70">Trade Management</h3>
-                                                                        <div className="text-xs text-base-content/60">{managementNotes.length}/1000</div>
-                                                                    </div>
+                                                    <NotesSection
+                                                        title="Management Notes"
+                                                        value={managementNotes}
+                                                        onChange={setManagementNotes}
+                                                        placeholder="How did you manage this trade? What adjustments did you make?"
+                                                    />
 
-                                                                    <div className="flex flex-wrap gap-2">
-                                                                        {managementTags.map((tag) => (
-                                                                            <button
-                                                                                key={tag}
-                                                                                onClick={() => toggleTag(tag, 'management')}
-                                                                                className={`btn btn-xs ${selectedManagementTags.includes(tag)
-                                                                                    ? 'btn-primary'
-                                                                                    : 'btn-ghost'
-                                                                                    }`}
-                                                                            >
-                                                                                {tag}
-                                                                            </button>
-                                                                        ))}
-                                                                    </div>
+                                                    <NotesSection
+                                                        title="Market Context Notes"
+                                                        value={contextNotes}
+                                                        onChange={setContextNotes}
+                                                        placeholder="What was the market environment like during this trade?"
+                                                    />
 
-                                                                    <textarea
-                                                                        className="textarea textarea-bordered w-full bg-base-200/50 min-h-[200px] focus:border-primary/30 focus:ring-2 focus:ring-primary/20 text-sm"
-                                                                        placeholder="Document your trade management decisions and rationale..."
-                                                                        value={managementNotes}
-                                                                        onChange={(e) => setManagementNotes(e.target.value)}
-                                                                    />
-                                                                </Tab.Panel>
+                                                    <NotesSection
+                                                        title="Mistake Notes"
+                                                        value={mistakeNotes}
+                                                        onChange={setMistakeNotes}
+                                                        placeholder="What mistakes did you make in this trade?"
+                                                    />
 
-                                                                {/* Context Panel */}
-                                                                <Tab.Panel className="space-y-4">
-                                                                    <div className="flex items-center justify-between">
-                                                                        <h3 className="text-sm font-medium text-base-content/70">Market Context</h3>
-                                                                        <div className="text-xs text-base-content/60">{contextNotes.length}/1000</div>
-                                                                    </div>
-
-                                                                    <div className="flex flex-wrap gap-2">
-                                                                        {marketContextTags.map((tag) => (
-                                                                            <button
-                                                                                key={tag}
-                                                                                onClick={() => toggleTag(tag, 'market')}
-                                                                                className={`btn btn-xs ${selectedMarketTags.includes(tag)
-                                                                                    ? 'btn-info'
-                                                                                    : 'btn-ghost'
-                                                                                    }`}
-                                                                            >
-                                                                                {tag}
-                                                                            </button>
-                                                                        ))}
-                                                                    </div>
-
-                                                                    <textarea
-                                                                        className="textarea textarea-bordered w-full bg-base-200/50 min-h-[200px] focus:border-primary/30 focus:ring-2 focus:ring-primary/20 text-sm"
-                                                                        placeholder="Describe overall market conditions and sector performance..."
-                                                                        value={contextNotes}
-                                                                        onChange={(e) => setContextNotes(e.target.value)}
-                                                                    />
-                                                                </Tab.Panel>
-
-                                                                {/* Mistakes Panel */}
-                                                                <Tab.Panel className="space-y-4">
-                                                                    <div className="flex items-center justify-between">
-                                                                        <h3 className="text-sm font-medium text-base-content/70">Mistakes & Lessons</h3>
-                                                                        <div className="text-xs text-base-content/60">{mistakeNotes.length}/1000</div>
-                                                                    </div>
-
-                                                                    <div className="flex flex-wrap gap-2">
-                                                                        {mistakeTags.map((tag) => (
-                                                                            <button
-                                                                                key={tag}
-                                                                                onClick={() => toggleTag(tag, 'mistake')}
-                                                                                className={`btn btn-xs ${selectedMistakeTags.includes(tag)
-                                                                                    ? 'btn-error'
-                                                                                    : 'btn-ghost'
-                                                                                    }`}
-                                                                            >
-                                                                                {tag}
-                                                                            </button>
-                                                                        ))}
-                                                                    </div>
-
-                                                                    <textarea
-                                                                        className="textarea textarea-bordered w-full bg-base-200/50 min-h-[200px] focus:border-primary/30 focus:ring-2 focus:ring-primary/20 text-sm"
-                                                                        placeholder="Reflect on mistakes made and lessons learned..."
-                                                                        value={mistakeNotes}
-                                                                        onChange={(e) => setMistakeNotes(e.target.value)}
-                                                                    />
-                                                                </Tab.Panel>
-
-                                                                {/* Strengths Panel */}
-                                                                <Tab.Panel className="space-y-4">
-                                                                    <div className="flex items-center justify-between">
-                                                                        <h3 className="text-sm font-medium text-base-content/70">What Went Well</h3>
-                                                                        <div className="text-xs text-base-content/60">{strengthNotes.length}/1000</div>
-                                                                    </div>
-
-                                                                    <div className="flex flex-wrap gap-2">
-                                                                        {strengthTags.map((tag) => (
-                                                                            <button
-                                                                                key={tag}
-                                                                                onClick={() => toggleTag(tag, 'strength')}
-                                                                                className={`btn btn-xs ${selectedStrengthTags.includes(tag)
-                                                                                    ? 'btn-success'
-                                                                                    : 'btn-ghost'
-                                                                                    }`}
-                                                                            >
-                                                                                {tag}
-                                                                            </button>
-                                                                        ))}
-                                                                    </div>
-
-                                                                    <textarea
-                                                                        className="textarea textarea-bordered w-full bg-base-200/50 min-h-[200px] focus:border-primary/30 focus:ring-2 focus:ring-primary/20 text-sm"
-                                                                        placeholder="Highlight what you did well in this trade..."
-                                                                        value={strengthNotes}
-                                                                        onChange={(e) => setStrengthNotes(e.target.value)}
-                                                                    />
-                                                                </Tab.Panel>
-                                                            </Tab.Panels>
-                                                        </Tab.Group>
-                                                    </div>
+                                                    <NotesSection
+                                                        title="Strength Notes"
+                                                        value={strengthNotes}
+                                                        onChange={setStrengthNotes}
+                                                        placeholder="What did you do well in this trade?"
+                                                    />
                                                 </div>
 
                                                 {/* Right Column - Chart */}
