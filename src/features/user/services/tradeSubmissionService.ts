@@ -113,6 +113,7 @@ export const tradeSubmissionService = {
 
             let result: any;
             if (existingTrade) {
+                console.log('📊 Updating existing trade:', existingTrade.id);
                 const { data, error } = await supabase
                     .from('trades')
                     .update(updatedTrade)
@@ -122,10 +123,9 @@ export const tradeSubmissionService = {
 
                 if (error) throw error;
                 result = data;
-
-                await metricsService.handleTradeModification(user.id, result[0]);
-                toast.success('Trade updated successfully!');
+                console.log('📊 Trade updated successfully:', result[0].id);
             } else {
+                console.log('📊 Creating new trade');
                 const { data, error } = await supabase
                     .from('trades')
                     .insert(updatedTrade)
@@ -133,8 +133,16 @@ export const tradeSubmissionService = {
 
                 if (error) throw error;
                 result = data;
-                toast.success('Trade added successfully!');
+                console.log('📊 New trade created:', result[0].id);
             }
+
+            // Handle closed trades
+            if (result[0].status === TRADE_STATUS.CLOSED) {
+                // Calculate efficiencies with the trade's prices
+                await metricsService.handleTradeModification(user.id, result[0]);
+            }
+
+            toast.success(existingTrade ? 'Trade updated successfully!' : 'Trade added successfully!');
 
             // Handle capital changes for historical trades
             if (result[0].status === TRADE_STATUS.CLOSED || updatedMetrics.realized.gain !== 0) {
@@ -155,16 +163,13 @@ export const tradeSubmissionService = {
                         longestLossStreak: performanceMetrics.longestLossStreak
                     });
                 }
-
-                onTradeAdded?.();
-                return;
             }
 
             onTradeAdded?.();
             if (onSave) onSave();
             onClose();
         } catch (error) {
-            console.error('Error submitting trade:', error);
+            console.error('❌ Error in tradeSubmissionService:', error);
             toast.error(existingTrade ? 'Failed to update trade' : 'Failed to add trade');
             throw error;
         }

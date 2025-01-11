@@ -1258,8 +1258,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                             exitDate={tradeDetails.actions[tradeDetails.actions.length - 1]?.date}
                             entryPrice={calculateEntryPrice(tradeDetails.actions)}
                             exitPrice={tradeDetails.actions[tradeDetails.actions.length - 1]?.price ? parseFloat(tradeDetails.actions[tradeDetails.actions.length - 1].price) : null}
-                            isLongTrade={tradeDetails.direction === TRADE_STATUS.LONG}
-                            onClose={() => setShowMetrics(false)}
+                            isLongTrade={tradeDetails.direction === DIRECTIONS.LONG}
                             {...metricsModalProps}
                         />
                     </div>

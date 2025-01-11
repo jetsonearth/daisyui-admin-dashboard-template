@@ -334,174 +334,6 @@ const RiskAnalysis = () => {
         },
       },
     },
-    'mae-holding': {
-      title: 'MAE vs Holding Period',
-      description: 'Analysis of drawdown relative to trade duration. Helps optimize holding periods.',
-      data: {
-        datasets: [
-          {
-            label: 'Winning Trades',
-            data: trades
-              .filter(t => t.status === 'Closed' && (t.risk_reward_ratio || 0) > 0)
-              .map(t => ({
-                x: t.holding_period || 0,
-                y: -(t.mae_r || 0),
-                ticker: t.ticker,
-                exitDate: new Date(t.exit_datetime || '').toLocaleDateString(),
-                strategy: t.strategy || 'Unknown',
-                mae: t.mae || 0,
-                maeR: t.mae_r || 0,
-                maeDollars: t.mae_dollars || 0,
-                mfe: t.mfe || 0,
-                mfeR: t.mfe_r || 0,
-                mfeDollars: t.mfe_dollars || 0,
-                pnl: t.realized_pnl || 0,
-                pnlPercent: t.realized_pnl_percentage || 0,
-              })),
-            backgroundColor: '#34d399',
-            borderColor: '#34d399',
-            pointRadius: 5,
-            pointHoverRadius: 8,
-          },
-          {
-            label: 'Losing Trades',
-            data: trades
-              .filter(t => t.status === 'Closed' && (t.risk_reward_ratio || 0) <= 0)
-              .map(t => ({
-                x: t.holding_period || 0,
-                y: -(t.mae_r || 0),
-                ticker: t.ticker,
-                exitDate: new Date(t.exit_datetime || '').toLocaleDateString(),
-                strategy: t.strategy || 'Unknown',
-                mae: t.mae || 0,
-                maeR: t.mae_r || 0,
-                maeDollars: t.mae_dollars || 0,
-                mfe: t.mfe || 0,
-                mfeR: t.mfe_r || 0,
-                mfeDollars: t.mfe_dollars || 0,
-                pnl: t.realized_pnl || 0,
-                pnlPercent: t.realized_pnl_percentage || 0,
-              })),
-            backgroundColor: '#fb7185',
-            borderColor: '#fb7185',
-            pointRadius: 5,
-            pointHoverRadius: 8,
-          },
-        ],
-      },
-      options: {
-        ...getCommonOptions(),
-        plugins: {
-          ...getCommonOptions().plugins,
-          title: {
-            display: true,
-            text: 'MAE vs Holding Period',
-            color: '#a6adba',
-            font: {
-              size: 16,
-              weight: 'bold'
-            }
-          }
-        },
-        scales: {
-          x: {
-            ...getCommonOptions().scales.x,
-            title: {
-              ...getCommonOptions().scales.x.title,
-              text: 'Holding Period (Days)',
-            },
-          },
-          y: {
-            ...getCommonOptions().scales.y,
-            title: {
-              ...getCommonOptions().scales.y.title,
-              text: 'Maximum Adverse Excursion (R)',
-            },
-          },
-        },
-      },
-    },
-    'stop-analysis': {
-      title: 'Stop Loss Effectiveness',
-      description: 'Analysis of stop loss placement and its relationship with MAE',
-      data: {
-        datasets: [
-          {
-            label: 'Winning Trades',
-            data: trades
-              .filter(t => t.status === 'Closed' && (t.risk_reward_ratio || 0) > 0)
-              .map(t => ({
-                x: t.open_risk || 0,
-                y: -(t.mae || 0),
-                ticker: t.ticker,
-                strategy: t.strategy || 'Unknown',
-                exitDate: new Date(t.exit_datetime || '').toLocaleDateString(),
-                stopDistance: t.open_risk,
-                mae: t.mae,
-                maeR: t.mae_r,
-                maeDollars: t.mae_dollars,
-                rr: t.risk_reward_ratio,
-              })),
-            backgroundColor: '#34d399',
-            borderColor: '#34d399',
-            pointRadius: 5,
-            pointHoverRadius: 8,
-          },
-          {
-            label: 'Losing Trades',
-            data: trades
-              .filter(t => t.status === 'Closed' && (t.risk_reward_ratio || 0) <= 0)
-              .map(t => ({
-                x: t.open_risk || 0,
-                y: -(t.mae || 0),
-                ticker: t.ticker,
-                strategy: t.strategy || 'Unknown',
-                exitDate: new Date(t.exit_datetime || '').toLocaleDateString(),
-                stopDistance: t.open_risk,
-                mae: t.mae,
-                maeR: t.mae_r,
-                maeDollars: t.mae_dollars,
-                rr: t.risk_reward_ratio,
-              })),
-            backgroundColor: '#fb7185',
-            borderColor: '#fb7185',
-            pointRadius: 5,
-            pointHoverRadius: 8,
-          },
-        ],
-      },
-      options: {
-        ...getCommonOptions(),
-        plugins: {
-          ...getCommonOptions().plugins,
-          title: {
-            display: true,
-            text: 'Stop Loss Effectiveness',
-            color: '#a6adba',
-            font: {
-              size: 16,
-              weight: 'bold'
-            }
-          }
-        },
-        scales: {
-          x: {
-            ...getCommonOptions().scales.x,
-            title: {
-              ...getCommonOptions().scales.x.title,
-              text: 'Initial Stop Distance (%)',
-            },
-          },
-          y: {
-            ...getCommonOptions().scales.y,
-            title: {
-              ...getCommonOptions().scales.y.title,
-              text: 'Maximum Adverse Excursion (%)',
-            },
-          },
-        },
-      },
-    },
     'mfe-outcome': {
       title: 'MFE vs Trade Outcome',
       description: 'Analysis of maximum favorable excursion vs final outcome. Helps identify optimal profit targets and trade management.',
@@ -617,7 +449,7 @@ const RiskAnalysis = () => {
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
-        <div className="stats shadow bg-base-200">
+        <div className="stats shadow bg-base">
           <div className="stat">
             <div className="stat-title">MAE (R)</div>
             <div className="stat-value text-rose-400 text-2xl">{metrics.avgMAER}</div>
@@ -631,21 +463,21 @@ const RiskAnalysis = () => {
             <div className="stat-desc">Percentage</div>
           </div>
         </div> */}
-        <div className="stats shadow bg-base-200">
+        <div className="stats shadow bg-base">
           <div className="stat">
             <div className="stat-title">MAE ($)</div>
             <div className="stat-value text-rose-400 text-2xl">${Math.abs(Number(metrics.avgMAEDollars)).toLocaleString()}</div>
             <div className="stat-desc">Dollar Value</div>
           </div>
         </div>
-        <div className="stats shadow bg-base-200">
+        <div className="stats shadow bg-base">
           <div className="stat">
             <div className="stat-title">MAE (%)</div>
             <div className="stat-value text-rose-400 text-2xl">{metrics.avgMAEPercentage}%</div>
             <div className="stat-desc">Percentage</div>
           </div>
         </div>
-        <div className="stats shadow bg-base-200">
+        <div className="stats shadow bg-base">
           <div className="stat">
             <div className="stat-title">MFE (R)</div>
             <div className="stat-value text-emerald-400 text-2xl">{metrics.avgMFER}</div>
@@ -659,14 +491,14 @@ const RiskAnalysis = () => {
             <div className="stat-desc">Percentage</div>
           </div>
         </div> */}
-        <div className="stats shadow bg-base-200">
+        <div className="stats shadow bg-base">
           <div className="stat">
             <div className="stat-title">MFE ($)</div>
             <div className="stat-value text-emerald-400 text-2xl">${Math.abs(Number(metrics.avgMFEDollars)).toLocaleString()}</div>
             <div className="stat-desc">Dollar Value</div>
           </div>
         </div>
-        <div className="stats shadow bg-base-200">
+        <div className="stats shadow bg-base">
           <div className="stat">
             <div className="stat-title">MFE (%)</div>
             <div className="stat-value text-emerald-400 text-2xl">{metrics.avgMFEPercentage}%</div>
@@ -675,7 +507,7 @@ const RiskAnalysis = () => {
         </div>
       </div>
 
-      <div className="tabs tabs-boxed bg-base-200 p-1">
+      <div className="tabs tabs-boxed bg-base p-1">
         <a 
           className={`tab ${activeTab === 'mae-outcome' ? 'tab-active' : ''}`}
           onClick={() => setActiveTab('mae-outcome')}

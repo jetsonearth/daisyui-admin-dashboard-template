@@ -371,72 +371,6 @@ export class MetricsService {
         };
     }
 
-    ///////// Compute using Closed Trades Only ////////
-    // public calculateStreakMetrics(trades: Trade[]): StreakMetrics {
-    //     const closedTrades = trades
-    //         .filter(t => t.status === TRADE_STATUS.CLOSED)
-    //         .sort((a, b) => new Date(b.exit_datetime!).getTime() - new Date(a.exit_datetime!).getTime()); // Sort by most recent first
-
-    //     let currentStreak = 0;
-    //     let longestWinStreak = 0;
-    //     let longestLossStreak = 0;
-    //     let currentStreakType: 'win' | 'loss' | null = null;
-
-    //     // Process trades from most recent to oldest
-    //     for (const trade of closedTrades) {
-    //         const isWin = trade.realized_pnl > 0;
-
-    //         if (currentStreakType === null) {
-    //             // First trade sets the streak
-    //             currentStreakType = isWin ? 'win' : 'loss';
-    //             currentStreak = isWin ? 1 : -1;
-    //         } else if ((isWin && currentStreakType === 'win') || (!isWin && currentStreakType === 'loss')) {
-    //             // Continuing the streak
-    //             currentStreak = currentStreakType === 'win' ? currentStreak + 1 : currentStreak - 1;
-    //         } else {
-    //             // Streak broken, update longest streaks
-    //             if (currentStreakType === 'win') {
-    //                 longestWinStreak = Math.max(longestWinStreak, currentStreak);
-    //             } else {
-    //                 longestLossStreak = Math.max(longestLossStreak, Math.abs(currentStreak));
-    //             }
-    //             // Start new streak
-    //             currentStreakType = isWin ? 'win' : 'loss';
-    //             currentStreak = isWin ? 1 : -1;
-    //         }
-    //     }
-
-    //     // Don't forget to update longest streaks one final time for the last streak
-    //     if (currentStreakType === 'win') {
-    //         longestWinStreak = Math.max(longestWinStreak, currentStreak);
-    //     } else if (currentStreakType === 'loss') {
-    //         longestLossStreak = Math.max(longestLossStreak, Math.abs(currentStreak));
-    //     }
-
-    //     // For display, currentStreak should be positive for wins, negative for losses
-    //     const displayCurrentStreak = currentStreakType === 'loss' ? -Math.abs(currentStreak) : Math.abs(currentStreak);
-
-    //     console.log("Streak Calculation:", {
-    //         closedTrades: closedTrades.map(t => ({
-    //             ticker: t.ticker,
-    //             exitDate: t.exit_datetime,
-    //             pnl: t.realized_pnl,
-    //             isWin: t.realized_pnl > 0
-    //         })),
-    //         rawCurrentStreak: currentStreak,
-    //         displayCurrentStreak,
-    //         currentStreakType,
-    //         longestWinStreak,
-    //         longestLossStreak
-    //     });
-
-    //     return {
-    //         currentStreak: displayCurrentStreak,
-    //         longestWinStreak,
-    //         longestLossStreak
-    //     };
-    // }
-
     // Calculate performance metrics for trades
 
     public calculateTradePerformanceMetrics(trades: Trade[]): PerformanceMetrics {
@@ -898,8 +832,8 @@ export class MetricsService {
                 total_losses: performanceMetrics.totalLosses,
                 largest_win: performanceMetrics.largestWin,
                 largest_loss: performanceMetrics.largestLoss,
-                avg_win_r: performanceMetrics.avgWinR,
-                avg_loss_r: performanceMetrics.avgLossR,
+                avg_r_win: performanceMetrics.avgWinR,
+                avg_r_loss: performanceMetrics.avgLossR,
                 avg_rrr: performanceMetrics.avgRRR
             };
 
@@ -921,50 +855,6 @@ export class MetricsService {
             throw error;
         }
     }
-
-    // public async calculateMaxDrawdownAndRunup(trades: Trade[]): Promise<{maxDrawdown: number, maxRunup: number}> {
-    //     try {
-    //         // Get capital changes data
-    //         const { data: capitalChanges } = await supabase
-    //             .from('capital_changes')
-    //             .select('*')
-    //             .order('date', { ascending: true });
-
-    //         if (!capitalChanges || capitalChanges.length === 0) {
-    //             return { maxDrawdown: 0, maxRunup: 0 };
-    //         }
-
-    //         let highWaterMark = -Infinity;
-    //         let maxDrawdown = 0;
-    //         let maxRunup = 0;
-    //         let lastValue: number | null = null; // Explicitly define the type
-
-    //         capitalChanges.forEach(change => {
-    //             const metadata = JSON.parse(change.metadata);
-    //             const totalValue = change.capital_amount;
-    //             const dayHigh = metadata.day_high || totalValue;
-    //             const dayLow = metadata.day_low || totalValue;
-
-    //             if (dayHigh > highWaterMark) {
-    //                 highWaterMark = dayHigh;
-    //                 if (lastValue !== null) {
-    //                     const runup = ((dayHigh - lastValue) / lastValue) * 100;
-    //                     maxRunup = Math.max(maxRunup, runup);
-    //                 }
-    //             }
-
-    //             const drawdown = ((highWaterMark - dayLow) / highWaterMark) * 100;
-    //             maxDrawdown = Math.max(maxDrawdown, drawdown);
-
-    //             lastValue = totalValue; // Use EOD value for next day's comparison
-    //         });
-
-    //         return { maxDrawdown, maxRunup };
-    //     } catch (error) {
-    //         log('error', 'Error calculating max drawdown and runup:', error);
-    //         return { maxDrawdown: 0, maxRunup: 0 };
-    //     }
-    // }
 
     async updateTradesWithDetailedMetrics(quotes: Record<string, Quote>, trades: Trade[]): Promise<Trade[]> {
         log('info', '[MetricsService] Updating trades with detailed metrics');
@@ -1149,56 +1039,75 @@ export class MetricsService {
 
     async handleTradeModification(userId: string, modifiedTrade: Trade): Promise<void> {
         try {
-            log('info', 'Handling trade modification', modifiedTrade);
-
+            console.log('📊 Starting handleTradeModification for trade:', modifiedTrade.id);
+            console.log('📊 Trade status:', modifiedTrade.status);
+            console.log('📊 Trade details:', {
+                direction: modifiedTrade.direction,
+                stopLoss: modifiedTrade.stop_loss_price,
+                actions: modifiedTrade.action_prices
+            });
+    
             // Calculate metrics for the trade
             const remainingShares = modifiedTrade.action_types?.reduce((total, type, index) => {
                 const shares = parseFloat(modifiedTrade.action_shares[index]);
                 return type === 'BUY' ? total + shares : total - shares;
             }, 0) || 0;
-
+    
+            console.log('📊 Remaining shares:', remainingShares);
+    
             // For closed trades, calculate final metrics
             if (modifiedTrade.status === TRADE_STATUS.CLOSED || remainingShares === 0) {
+                console.log('📊 Processing closed trade metrics');
+                
                 const actions = modifiedTrade.action_types.map((type, index) => ({
                     type,
                     price: modifiedTrade.action_prices[index],
                     shares: modifiedTrade.action_shares[index],
                     datetime: modifiedTrade.action_datetimes[index]
                 }));
-
+    
                 // Sort actions by datetime
                 actions.sort((a, b) => new Date(a.datetime).getTime() - new Date(b.datetime).getTime());
-
+    
                 // Get first and last prices
                 const entryPrice = parseFloat(actions[0].price);
                 const exitPrice = parseFloat(actions[actions.length - 1].price);
                 const stopLossPrice = parseFloat(modifiedTrade.stop_loss_price);
-
-                // Calculate price range
-                const maxPrice = Math.max(...modifiedTrade.action_prices.map(p => parseFloat(p)));
-                const minPrice = Math.min(...modifiedTrade.action_prices.map(p => parseFloat(p)));
-
+    
+                console.log('📊 Trade prices:', {
+                    entry: entryPrice,
+                    exit: exitPrice,
+                });
+    
+                // Use submitted MAE/MFE prices if available, otherwise calculate from action prices
+                const maxPrice = modifiedTrade.mfe_price || Math.max(...modifiedTrade.action_prices.map(p => parseFloat(p)));
+                const minPrice = modifiedTrade.mae_price || Math.min(...modifiedTrade.action_prices.map(p => parseFloat(p)));
+    
                 // Calculate efficiencies
                 let entryEfficiency, exitEfficiency, totalEfficiency;
-
+    
                 if (modifiedTrade.direction === 'LONG') {
                     const effectiveMinPrice = stopLossPrice;
-                    entryEfficiency = ((maxPrice - entryPrice) / (maxPrice - effectiveMinPrice)) * 100;
-                    exitEfficiency = (1 - ((maxPrice - exitPrice) / (maxPrice - effectiveMinPrice))) * 100;
-                    totalEfficiency = ((exitPrice - entryPrice) / (maxPrice - effectiveMinPrice)) * 100;
+                    entryEfficiency = ((maxPrice - entryPrice) / (maxPrice - effectiveMinPrice));
+                    exitEfficiency = (1 - ((maxPrice - exitPrice) / (maxPrice - effectiveMinPrice)));
+                    totalEfficiency = ((exitPrice - entryPrice) / (maxPrice - effectiveMinPrice));
+                    console.log('📊 Trade prices:', {
+                        maxPrice,
+                        minPrice: effectiveMinPrice,
+                    });
                 } else {
                     const effectiveMaxPrice = stopLossPrice;
-                    entryEfficiency = ((entryPrice - minPrice) / (effectiveMaxPrice - minPrice)) * 100;
-                    exitEfficiency = (1 - ((exitPrice - minPrice) / (effectiveMaxPrice - minPrice))) * 100;
-                    totalEfficiency = ((entryPrice - exitPrice) / (effectiveMaxPrice - minPrice)) * 100;
+                    entryEfficiency = ((entryPrice - minPrice) / (effectiveMaxPrice - minPrice));
+                    exitEfficiency = (1 - ((exitPrice - minPrice) / (effectiveMaxPrice - minPrice)));
+                    totalEfficiency = ((entryPrice - exitPrice) / (effectiveMaxPrice - minPrice));
                 }
-
+    
                 console.log('📊 Calculated efficiencies:', {
                     entry: entryEfficiency,
                     exit: exitEfficiency,
                     total: totalEfficiency
                 });
-
+    
                 // Update the trade with calculated metrics
                 const { error: updateError } = await supabase
                     .from('trades')
@@ -1209,20 +1118,23 @@ export class MetricsService {
                     })
                     .eq('id', modifiedTrade.id)
                     .eq('user_id', userId);
-
+    
                 if (updateError) {
+                    console.error('❌ Error updating trade metrics:', updateError);
                     throw new Error(`Failed to update trade metrics: ${updateError.message}`);
                 }
+    
+                console.log('✅ Successfully updated trade metrics');
             }
-
+    
             // Invalidate cache to force refresh of metrics
             this.invalidateMetricsCache();
-
+    
             // Update portfolio metrics
             await this.fetchLatestPortfolioMetrics(userId, true);
-
+    
         } catch (error) {
-            log('error', 'Error handling trade modification', error);
+            console.error('❌ Error in handleTradeModification:', error);
             throw error;
         }
     }
