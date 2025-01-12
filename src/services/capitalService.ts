@@ -31,7 +31,6 @@ export const capitalService = {
     // Efficiently get base capital
     async getCurrentCapital(): Promise<{data: {capital_amount: number}[]}> {
         try {
-            console.time('getCurrentCapital');
             // Check cache first
             if (capitalCache && (Date.now() - capitalCache.timestamp < CACHE_DURATION)) {
                 return { data: capitalCache.data };
@@ -42,7 +41,6 @@ export const capitalService = {
                 cachedUser = user;
             }
             
-            console.time('fetchCapital');
             const { data: latestRecord } = await supabase
                 .from('capital_changes')
                 .select('capital_amount')

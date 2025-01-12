@@ -20,10 +20,63 @@ import ReactApexChart from 'react-apexcharts';
 import { fetchTradeDetails, selectTradeDetails } from '../../features/trades/tradeDetailsSlice';
 import { motion, AnimatePresence } from 'framer-motion';
 
-const TRADE_CACHE_KEY = 'edge_app_trade_cache';
-const MARKET_DATA_CACHE_KEY = 'edge_app_market_data_cache';
-const CACHE_EXPIRY_DAYS = 7;
-const MARKET_DATA_CACHE_EXPIRY = 15 * 60 * 1000; // 15 minutes in milliseconds
+// const TRADE_CACHE_KEY = 'edge_app_trade_cache';
+// const MARKET_DATA_CACHE_KEY = 'edge_app_market_data_cache';
+// const CACHE_EXPIRY_DAYS = 7;
+// const MARKET_DATA_CACHE_EXPIRY = 15 * 60 * 1000; // 15 minutes in milliseconds
+
+const CACHE_KEYS = {
+    PORTFOLIO: 'portfolio_complete_cache',
+    MARKET_DATA: 'market_data_cache',
+    TRADES: 'trades_cache'
+};
+
+const CACHE_DURATION = {
+    PORTFOLIO: 30 * 60 * 1000,  // 30 minutes
+    MARKET_DATA: 15 * 60 * 1000, // 15 minutes
+    TRADES: 60 * 60 * 1000      // 1 hour
+};
+
+const getCachedData = (key) => {
+    try {
+        const cached = localStorage.getItem(key);
+        if (!cached) return null;
+
+        const { data, timestamp } = JSON.parse(cached);
+        const now = Date.now();
+        const duration = CACHE_DURATION[Object.keys(CACHE_KEYS).find(k => CACHE_KEYS[k] === key)];
+
+        if (now - timestamp > duration) {
+            localStorage.removeItem(key);
+            return null;
+        }
+
+        return data;
+    } catch (error) {
+        console.error(`Error reading cache for ${key}:`, error);
+        return null;
+    }
+};
+
+const setCachedData = (key, data) => {
+    try {
+        localStorage.setItem(key, JSON.stringify({
+            data,
+            timestamp: Date.now()
+        }));
+    } catch (error) {
+        console.error(`Error setting cache for ${key}:`, error);
+    }
+};
+
+const TIMERS = {
+    INITIAL_DATA: 'initial_data_fetch_timer',
+    PARALLEL_FETCH: 'parallel_operations_timer',
+    PROCESS_DATA: 'process_data_timer',
+    USER_SETTINGS: 'user_settings_timer',
+    UPDATE_MARKET_DATA: 'update_market_data_timer'  // Add this
+
+};
 
 // Loading bar animation component
 const LoadingBar = ({ tradeId }) => {
@@ -55,79 +108,79 @@ const LoadingBar = ({ tradeId }) => {
     );
 };
 
-const getTradeCache = () => {
-    try {
-        const cache = localStorage.getItem(TRADE_CACHE_KEY);
-        if (!cache) return {};
+// const getTradeCache = () => {
+//     try {
+//         const cache = localStorage.getItem(TRADE_CACHE_KEY);
+//         if (!cache) return {};
 
-        const parsedCache = JSON.parse(cache);
-        const now = new Date().getTime();
+//         const parsedCache = JSON.parse(cache);
+//         const now = new Date().getTime();
 
-        // Clean expired entries
-        const cleanedCache = Object.entries(parsedCache).reduce((acc, [key, value]) => {
-            if (now - value.timestamp < CACHE_EXPIRY_DAYS * 24 * 60 * 60 * 1000) {
-                acc[key] = value.data;
-            }
-            return acc;
-        }, {});
+//         // Clean expired entries
+//         const cleanedCache = Object.entries(parsedCache).reduce((acc, [key, value]) => {
+//             if (now - value.timestamp < CACHE_EXPIRY_DAYS * 24 * 60 * 60 * 1000) {
+//                 acc[key] = value.data;
+//             }
+//             return acc;
+//         }, {});
 
-        return cleanedCache;
-    } catch (error) {
-        console.error('Error reading trade cache:', error);
-        return {};
-    }
-};
+//         return cleanedCache;
+//     } catch (error) {
+//         console.error('Error reading trade cache:', error);
+//         return {};
+//     }
+// };
 
-const setTradeCache = (tradeId, tradeData) => {
-    try {
-        const existingCache = JSON.parse(localStorage.getItem(TRADE_CACHE_KEY) || '{}');
-        const updatedCache = {
-            ...existingCache,
-            [tradeId]: {
-                data: tradeData,
-                timestamp: new Date().getTime()
-            }
-        };
-        localStorage.setItem(TRADE_CACHE_KEY, JSON.stringify(updatedCache));
-    } catch (error) {
-        console.error('Error saving to trade cache:', error);
-    }
-};
+// const setTradeCache = (tradeId, tradeData) => {
+//     try {
+//         const existingCache = JSON.parse(localStorage.getItem(TRADE_CACHE_KEY) || '{}');
+//         const updatedCache = {
+//             ...existingCache,
+//             [tradeId]: {
+//                 data: tradeData,
+//                 timestamp: new Date().getTime()
+//             }
+//         };
+//         localStorage.setItem(TRADE_CACHE_KEY, JSON.stringify(updatedCache));
+//     } catch (error) {
+//         console.error('Error saving to trade cache:', error);
+//     }
+// };
 
-// Get market data from cache
-const getMarketDataCache = () => {
-    try {
-        const cache = localStorage.getItem(MARKET_DATA_CACHE_KEY);
-        if (!cache) return null;
+// // Get market data from cache
+// const getMarketDataCache = () => {
+//     try {
+//         const cache = localStorage.getItem(MARKET_DATA_CACHE_KEY);
+//         if (!cache) return null;
 
-        const parsedCache = JSON.parse(cache);
-        const now = new Date().getTime();
+//         const parsedCache = JSON.parse(cache);
+//         const now = new Date().getTime();
 
-        // Check if cache is expired (15 minutes)
-        if (now - parsedCache.timestamp > MARKET_DATA_CACHE_EXPIRY) {
-            localStorage.removeItem(MARKET_DATA_CACHE_KEY);
-            return null;
-        }
+//         // Check if cache is expired (15 minutes)
+//         if (now - parsedCache.timestamp > MARKET_DATA_CACHE_EXPIRY) {
+//             localStorage.removeItem(MARKET_DATA_CACHE_KEY);
+//             return null;
+//         }
 
-        return parsedCache.data;
-    } catch (error) {
-        console.error('Error reading market data cache:', error);
-        return null;
-    }
-};
+//         return parsedCache.data;
+//     } catch (error) {
+//         console.error('Error reading market data cache:', error);
+//         return null;
+//     }
+// };
 
-// Set market data to cache
-const setMarketDataCache = (marketData) => {
-    try {
-        const cacheData = {
-            data: marketData,
-            timestamp: new Date().getTime()
-        };
-        localStorage.setItem(MARKET_DATA_CACHE_KEY, JSON.stringify(cacheData));
-    } catch (error) {
-        console.error('Error saving market data cache:', error);
-    }
-};
+// // Set market data to cache
+// const setMarketDataCache = (marketData) => {
+//     try {
+//         const cacheData = {
+//             data: marketData,
+//             timestamp: new Date().getTime()
+//         };
+//         localStorage.setItem(MARKET_DATA_CACHE_KEY, JSON.stringify(cacheData));
+//     } catch (error) {
+//         console.error('Error saving market data cache:', error);
+//     }
+// };
 
 // Time filter buttons configuration
 const timeFilters = [
@@ -173,9 +226,9 @@ function PortfolioOverview() {
     const winRateChartRef = useRef(null);
     const winRateChartInstance = useRef(null);
 
-    const [tradeCache, setMemoryTradeCache] = useState(getTradeCache());
+    const [tradeCache, setMemoryTradeCache] = useState(getCachedData(CACHE_KEYS.TRADES) || {});
+    const [marketDataCache, setMemoryMarketDataCache] = useState(getCachedData(CACHE_KEYS.MARKET_DATA));
     const [loadingTradeId, setLoadingTradeId] = useState(null);
-    const [marketDataCache, setMemoryMarketDataCache] = useState(getMarketDataCache());
 
     const metricsService = new MetricsService();
 
@@ -249,19 +302,21 @@ function PortfolioOverview() {
     // Add cached user state
     const [cachedUser, setCachedUser] = useState(null);
 
-    useEffect(() => {
-        const fetchUserSettings = async () => {
-            try {
-                const settings = await userSettingsService.getUserSettings();
-                setStartingCapital(settings.starting_cash ?? 25000); // Fallback to 25000 if not set
-            } catch (error) {
-                console.error('Error fetching user settings:', error);
-                // Optionally handle the error, e.g., show a toast notification
-            }
-        };
+    // useEffect(() => {
+    //     const fetchUserSettings = async () => {
+    //         const timerName = "Fetching User Settings";
+    //         console.time(timerName);
+    //         try {
+    //             const settings = await userSettingsService.getUserSettings();
+    //             setStartingCapital(settings.starting_cash ?? 25000); // Fallback to 25000 if not set
+    //         } catch (error) {
+    //             console.error('Error fetching user settings:', error);
+    //         }
+    //         console.timeEnd(timerName);
+    //     };
 
-        fetchUserSettings();
-    }, []); // Empty dependency array to run only once on mount
+    //     fetchUserSettings();
+    // }, []); // Empty dependency array to run only once on mount
 
     // Initialize metrics with default values
     const [metrics, setMetrics] = useState({
@@ -349,7 +404,8 @@ function PortfolioOverview() {
             return;
         }
 
-        // Check cache first
+        // Check trade cache
+        const tradeCache = getCachedData(CACHE_KEYS.TRADES) || {};
         if (tradeCache[tradeId]) {
             console.log('Retrieved trade from cache:', tradeId);
             setSelectedTrade(tradeCache[tradeId]);
@@ -405,14 +461,11 @@ function PortfolioOverview() {
                 return;
             }
 
-            // Update both memory cache and localStorage
-            setMemoryTradeCache(prev => ({
-                ...prev,
-                [tradeId]: trade
-            }));
-            setTradeCache(tradeId, trade);
+            // Update both memory and persistent cache
+            const updatedTradeCache = { ...tradeCache, [tradeId]: trade };
+            setMemoryTradeCache(updatedTradeCache);
+            setCachedData(CACHE_KEYS.TRADES, updatedTradeCache);
 
-            console.log('Fetched trade details:', trade);
             setSelectedTrade(trade);
             setIsModalOpen(true);
         } catch (error) {
@@ -447,10 +500,10 @@ function PortfolioOverview() {
     // Fetch trades
     const fetchTrades = useCallback(async () => {
         if (!cachedUser) return;
+        console.time('fetchTradesTimer');
 
         setLoading(true)
         try {
-            console.time();
             const { data, error } = await supabase
                 .from('trades')
                 .select(`
@@ -473,7 +526,6 @@ function PortfolioOverview() {
                 `)
                 .eq('user_id', cachedUser.id)
                 .order('entry_datetime', { ascending: false });
-            console.timeEnd();
 
             if (error) {
                 console.error('Error fetching trades:', error)
@@ -508,10 +560,10 @@ function PortfolioOverview() {
                     // await updateMarketData();
 
                     // Double check if the cache was set
-                    const cachedData = getMarketDataCache();
+                    const marketData = getCachedData(CACHE_KEYS.MARKET_DATA);
 
-                    console.log("Here is our cached data", cachedData);
-                    if (!cachedData) {
+                    console.log("Here is our cached data", marketData);
+                    if (!marketData) {
                         console.error('Cache not set after updateMarketData, updating market data again');
                         await updateMarketData();
                     } else {
@@ -530,12 +582,10 @@ function PortfolioOverview() {
             toast.error('Unexpected error occurred')
         } finally {
             setLoading(false)
+            console.timeEnd('fetchTradesTimer');
+
         }
     }, [cachedUser])
-
-    // useEffect(() => {
-    //     fetchTrades()
-    // }, [fetchTrades])
 
     // Generic safe toFixed function
     const safeToFixed = (value, decimals = 2) => {
@@ -562,36 +612,36 @@ function PortfolioOverview() {
         );
     };
 
-    // this is for setting trades in calendar view
     useEffect(() => {
-        const fetchAllTrades = async () => {
+        const startTime = performance.now();
+        // Clear any existing timers
+        Object.values(TIMERS).forEach(timerName => {
             try {
-                const { data: { user }, error: userError } = await supabase.auth.getUser();
-
-                const { data, error } = await supabase
-                    .from('trades')
-                    .select('*')
-                    .eq('user_id', user.id)
-                    .order('entry_datetime', { ascending: false });
-
-                console.log("DEBUG for calendar", data);
-
-                if (error) {
-                    console.error('Error fetching trades:', error);
-                    return;
-                }
-
-                setAllTradesForCalendar(data || []);
-            } catch (error) {
-                console.error('Error fetching trades for calendar:', error);
+                console.timeEnd(timerName);
+            } catch (e) {
+                // Timer didn't exist, that's okay
             }
-        };
-
-        fetchAllTrades();
-    }, []);
-
-    useEffect(() => {
+        });
         const fetchInitialData = async () => {
+            const startTime = performance.now();
+            console.time(TIMERS.INITIAL_DATA);
+
+            // Check complete cache first
+            const cachedPortfolio = getCachedData(CACHE_KEYS.PORTFOLIO);
+            if (cachedPortfolio) {
+                console.log('🟢 Using cached complete portfolio data');
+                setCurrentCapital(cachedPortfolio.currentCapital);
+                setActiveTrades(cachedPortfolio.activeTrades || []);
+                setMetrics(cachedPortfolio.metrics);
+                setStartingCapital(cachedPortfolio.startingCapital);
+                setAllTradesForCalendar(cachedPortfolio.allTrades || []);
+                setCapitalHistory(cachedPortfolio.capitalHistory || []);
+                setLastUpdate(cachedPortfolio.lastUpdate);
+                setLoading(false);
+                setMetricsLoading(false);
+                return;
+            }
+
             try {
                 setLoading(true);
                 setMetricsLoading(true);
@@ -627,13 +677,15 @@ function PortfolioOverview() {
                     console.log('❌ No cache found or invalid cache, will fetch fresh data');
                 }
 
-                console.log("🔄 Fetching fresh data...");
+                // console.log("🔄 Fetching fresh data...");
+                console.time(TIMERS.PARALLEL_FETCH);
 
                 // Parallel fetch of all initial data
                 const [
                     { data: capitalData },
-                    { data: openTrades },
-                    latestMetrics
+                    { data: allTrades },
+                    latestMetrics,
+                    startingCapitalAmount   // Add this
                 ] = await Promise.all([
                     capitalService.getCurrentCapital(),
                     supabase
@@ -651,6 +703,7 @@ function PortfolioOverview() {
                             unrealized_pnl,
                             realized_pnl,
                             entry_datetime,    
+                            exit_datetime,
                             risk_reward_ratio,     
                             last_price,                   
                             total_shares,
@@ -658,19 +711,53 @@ function PortfolioOverview() {
                             strategy,
                             current_var,
                             trimmed_percentage,
-                            action_prices
+                            action_prices,
+                            entry_efficiency,
+                            exit_efficiency,
+                            total_efficiency,
+                            etd_dollars,
+                            etd_r,
+                            rdt_dollars,
+                            rdt_r,
+                            rds_dollars,
+                            rds_r,
+                            mae_r,
+                            mfe_r
+
                         `)
                         .eq('user_id', user.id)
-                        .eq('status', 'Open')  // Match the enum value exactly
                         .order('entry_datetime', { ascending: false }),
-                    metricsService.fetchLatestPortfolioMetrics(user.id, false)
-                ]);
-                const currentCapital = capitalData?.[0]?.capital_amount || await capitalService.getStartingCapital();
+                    metricsService.fetchLatestPortfolioMetrics(user.id, false),
+                    capitalService.getStartingCapital()  // Add this
 
+                ]);
+                console.timeEnd(TIMERS.PARALLEL_FETCH);
+                console.time(TIMERS.PROCESS_DATA);
+
+                const currentCapital = capitalData?.[0]?.capital_amount || await capitalService.getStartingCapital();
+                // Filter in memory for open trades
+                const openTrades = allTrades.filter(trade => trade.status === 'Open');
+
+                // Create complete cache
+                const completeData = {
+                    currentCapital: capitalData?.[0]?.capital_amount,
+                    activeTrades: openTrades || [],
+                    metrics: latestMetrics,
+                    startingCapital: startingCapitalAmount,
+                    allTrades: allTrades || [],
+                    capitalHistory: capitalHistory || [],
+                    lastUpdate: new Date().toISOString(),
+                };
+
+                // Cache the complete data
+                setCachedData(CACHE_KEYS.PORTFOLIO, completeData);
+
+                setStartingCapital(startingCapitalAmount);
                 setMetrics(latestMetrics);
                 setCurrentCapital(currentCapital);
-                setActiveTrades(openTrades || []);
-                
+                setActiveTrades(openTrades);
+                setAllTradesForCalendar(allTrades || []);
+
                 // If we have trades, filter for active ones and fetch their market data
                 if (openTrades && openTrades.length > 0) {
                     const quotes = await marketDataService.getBatchQuotes(openTrades.map(trade => trade.ticker));
@@ -723,13 +810,19 @@ function PortfolioOverview() {
                     console.log('🔵 Caching fresh portfolio metrics:', cacheData);
                     localStorage.setItem('portfolioMetricsCache', JSON.stringify(cacheData));
                 }
+                console.timeEnd(TIMERS.PROCESS_DATA);
+
             } catch (error) {
                 console.error('Error fetching initial data:', error);
                 toast.error('Error loading portfolio data');
             } finally {
                 setLoading(false);
                 setMetricsLoading(false);
+
             }
+            console.timeEnd(TIMERS.INITIAL_DATA);
+            const endTime = performance.now();
+            console.log(`Initial data fetch took ${endTime - startTime} ms`);
         };
 
         fetchInitialData();
@@ -752,12 +845,16 @@ function PortfolioOverview() {
 
     // Function to update market data
     const updateMarketData = async () => {
+        console.time(TIMERS.UPDATE_MARKET_DATA);
+
         if (!activeTrades || activeTrades.length === 0) return;
 
         try {
             setLoading(true);
             setMetricsLoading(true);
             const { data: { user } } = await supabase.auth.getUser();
+
+            console.time('fetchTradesTimer in updatemarket data, maybe this could be removed? just set opentrades from perviosu acitons');
 
             // Get open trades with minimal columns for PnL and exposure
             const [{ data: openTrades }, { data: recentTrades }] = await Promise.all([
@@ -790,6 +887,9 @@ function PortfolioOverview() {
                     .gte('entry_datetime', dayjs().subtract(15, 'days').toISOString())
                     .order('entry_datetime', { ascending: false })
             ]);
+            console.timeEnd('fetchTradesTimer in updatemarket data, maybe this could be removed? just set opentrades from perviosu acitons');
+
+            console.time('processQuotesTimer');
 
             // Get trade counts and totals for metrics
             const { data: tradeCounts } = await supabase
@@ -947,9 +1047,10 @@ function PortfolioOverview() {
                 timestamp: new Date().getTime(),
                 userId: user.id
             };
+            console.timeEnd('processQuotesTimer');
 
             console.log('Caching expanded market data:', marketData);
-            setMarketDataCache(marketData);
+            setCachedData(CACHE_KEYS.MARKET_DATA, marketData);
 
             // Update UI state with latest data
             setCurrentCapital(latestCapital);
@@ -959,6 +1060,8 @@ function PortfolioOverview() {
         } catch (error) {
             console.error('Error updating market data:', error);
             toast.error('Failed to update market data');
+        } finally {
+            console.timeEnd(TIMERS.UPDATE_MARKET_DATA);
         }
     };
 
@@ -967,28 +1070,29 @@ function PortfolioOverview() {
         let intervalId;
         if (isAutoRefresh && !isModalOpen) {
             const fetchData = async () => {
-                const cachedData = getMarketDataCache();
+                const marketData = getCachedData(CACHE_KEYS.MARKET_DATA);
                 const now = new Date().getTime();
 
                 // Check if cache is expired
-                if (!cachedData || now - cachedData.timestamp > MARKET_DATA_CACHE_EXPIRY) {
+                if (!marketData || now - marketData.timestamp > CACHE_DURATION.MARKET_DATA) {
                     await updateMarketData();
                 } else {
                     // Use cached data
-                    setCurrentCapital(cachedData.currentCapital);
-                    setHistoricalMetrics(cachedData.historicalMetrics);
-                    setCapitalHistory(cachedData.capitalHistory);
-                    setCapitalComposition(cachedData.capitalComposition);
-                    setLastUpdate(dayjs(cachedData.timestamp).format('HH:mm:ss'));
+                    setCurrentCapital(marketData.currentCapital);
+                    setHistoricalMetrics(marketData.historicalMetrics);
+                    setCapitalHistory(marketData.capitalHistory);
+                    setCapitalComposition(marketData.capitalComposition);
+                    setLastUpdate(dayjs(marketData.timestamp).format('HH:mm:ss'));
                 }
             };
-            intervalId = setInterval(fetchData, MARKET_DATA_CACHE_EXPIRY);
+            intervalId = setInterval(fetchData, CACHE_DURATION.MARKET_DATA);
         }
         return () => clearInterval(intervalId);
     }, [isAutoRefresh, isModalOpen]);
 
     // Fetch capital history when lastUpdate changes
     useEffect(() => {
+        console.time("fetchCapitalHistoryTimer");
         if (lastUpdate) {
             const fetchCapitalHistory = async () => {
                 try {
@@ -1010,6 +1114,7 @@ function PortfolioOverview() {
 
             fetchCapitalHistory();
         }
+        console.timeEnd("fetchCapitalHistoryTimer");
     }, [lastUpdate]);
 
     // Memoize capital calculations to avoid unnecessary recalculations
