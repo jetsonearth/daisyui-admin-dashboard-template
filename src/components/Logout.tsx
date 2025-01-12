@@ -3,7 +3,11 @@ import { useNavigate } from 'react-router-dom';
 import { supabase } from '../config/supabaseClient';
 import { ArrowLeftOnRectangleIcon } from '@heroicons/react/24/outline';
 
-function Logout(): JSX.Element {
+interface LogoutProps {
+  compact?: boolean;
+}
+
+function Logout({ compact = false }: LogoutProps): JSX.Element {
   const navigate = useNavigate();
 
   const handleLogout = async () => {
@@ -29,10 +33,11 @@ function Logout(): JSX.Element {
     <li>
       <button 
         onClick={handleLogout} 
-        className="flex items-center text-error hover:bg-error/10"
+        className={`flex items-center text-error hover:bg-error/10 ${compact ? 'p-2' : ''}`}
+        title="Logout"
       >
-        <ArrowLeftOnRectangleIcon className="h-5 w-5 mr-2" />
-        Logout
+        <ArrowLeftOnRectangleIcon className={`h-5 w-5 ${!compact && 'mr-2'}`} />
+        {!compact && 'Logout'}
       </button>
     </li>
   );

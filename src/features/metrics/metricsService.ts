@@ -381,9 +381,9 @@ export class MetricsService {
             trade.status === TRADE_STATUS.CLOSED
         );
 
-        // Sort trades by exit date for streak calculation
+        // Sort trades by exit date for streak calculation (oldest first)
         const sortedTrades = [...closedTrades].sort((a, b) =>
-            new Date(b.exit_datetime!).getTime() - new Date(a.exit_datetime!).getTime()
+            new Date(a.exit_datetime!).getTime() - new Date(b.exit_datetime!).getTime()
         );
 
         // Initialize streak tracking
@@ -896,7 +896,6 @@ export class MetricsService {
                 portfolio_weight: tradeMetrics.portfolioWeight,
                 portfolio_impact: tradeMetrics.portfolioImpact,
                 current_risk_amount: tradeMetrics.current_risk_amount,
-                initial_position_risk: tradeMetrics.initial_position_risk,
                 current_var: tradeMetrics.current_var,
                 risk_reward_ratio: tradeMetrics.riskRewardRatio,
                 updated_at: new Date().toISOString()
@@ -1050,39 +1049,39 @@ export class MetricsService {
     
             // Calculate metrics for the trade
             const remainingShares = modifiedTrade.action_types?.reduce((total, type, index) => {
-                const shares = parseFloat(modifiedTrade.action_shares[index]);
+                const shares = Number(modifiedTrade.action_shares?.[index] || 0);
                 return type === 'BUY' ? total + shares : total - shares;
             }, 0) || 0;
-    
+
             console.log('📊 Remaining shares:', remainingShares);
-    
+
             // For closed trades, calculate final metrics
             if (modifiedTrade.status === TRADE_STATUS.CLOSED || remainingShares === 0) {
                 console.log('📊 Processing closed trade metrics');
                 
-                const actions = modifiedTrade.action_types.map((type, index) => ({
+                const actions = (modifiedTrade.action_types || []).map((type, index) => ({
                     type,
-                    price: modifiedTrade.action_prices[index],
-                    shares: modifiedTrade.action_shares[index],
-                    datetime: modifiedTrade.action_datetimes[index]
+                    price: Number(modifiedTrade.action_prices?.[index] || 0),
+                    shares: Number(modifiedTrade.action_shares?.[index] || 0),
+                    datetime: modifiedTrade.action_datetimes?.[index] || new Date().toISOString()
                 }));
-    
+
                 // Sort actions by datetime
                 actions.sort((a, b) => new Date(a.datetime).getTime() - new Date(b.datetime).getTime());
-    
+
                 // Get first and last prices
-                const entryPrice = parseFloat(actions[0].price);
-                const exitPrice = parseFloat(actions[actions.length - 1].price);
-                const stopLossPrice = parseFloat(modifiedTrade.stop_loss_price);
-    
+                const entryPrice = actions[0]?.price || 0;
+                const exitPrice = actions[actions.length - 1]?.price || 0;
+                const stopLossPrice = Number(modifiedTrade.stop_loss_price || 0);
+
                 console.log('📊 Trade prices:', {
                     entry: entryPrice,
                     exit: exitPrice,
                 });
-    
+
                 // Use submitted MAE/MFE prices if available, otherwise calculate from action prices
-                const maxPrice = modifiedTrade.mfe_price || Math.max(...modifiedTrade.action_prices.map(p => parseFloat(p)));
-                const minPrice = modifiedTrade.mae_price || Math.min(...modifiedTrade.action_prices.map(p => parseFloat(p)));
+                const maxPrice = modifiedTrade.mfe_price || Math.max(...(modifiedTrade.action_prices || []).map(p => Number(p || 0)));
+                const minPrice = modifiedTrade.mae_price || Math.min(...(modifiedTrade.action_prices || []).map(p => Number(p || 0)));
     
                 // Calculate efficiencies
                 let entryEfficiency, exitEfficiency, totalEfficiency;
@@ -1190,11 +1189,5 @@ export class MetricsService {
 
 // Export an instance of the service
 export const metricsService = new MetricsService();
-
-// Export the method directly for easier import
-export const calculatePortfolioMetrics = (
-    trades: Trade[] | null = null,
-    startingCapital: number | null = null
-) => metricsService.calculatePortfolioMetrics(trades, startingCapital);
 
 export const fetchLatestPortfolioMetrics = metricsService.fetchLatestPortfolioMetrics.bind(metricsService);

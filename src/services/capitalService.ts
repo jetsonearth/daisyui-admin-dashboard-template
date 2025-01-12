@@ -10,201 +10,69 @@ import { marketDataService } from '../features/marketData/marketDataService';
 dayjs.extend(utc);
 dayjs.extend(timezone);
 
+// Define the type for cached user
+type CachedUser = {
+    id: string;
+} | null;
+
+// Initialize cached user outside the service object
+let cachedUser: CachedUser = null;
+
+// Cache for capital data with timestamp
+let capitalCache: {
+    data: { capital_amount: number }[];
+    timestamp: number;
+} | null = null;
+
+const CACHE_DURATION = 60000; // 1 minute cache
+
 export const capitalService = {
-    // Compute unrealized capital for active trades
-    // async computeUnrealizedCapital(
-    //     activeTrades: Trade[], 
-    //     quotes?: Record<string, { price: number }>
-    // ): Promise<{
-    //     totalUnrealizedPnL: number, 
-    //     computationDate: string
-    // }> {
-    //     try {
-    //         if (!quotes) {
-    //             quotes = await marketDataService.getBatchQuotes(
-    //                 activeTrades.map(trade => trade.ticker)
-    //             );
-    //         }
-    
-    //         const totalUnrealizedPnL = activeTrades.reduce((sum, trade) => {
-    //             const quote = quotes![trade.ticker];
-    //             const unrealizedPnL = quote 
-    //                 ? (quote.price - trade.entry_price) * trade.remaining_shares
-    //                 : (trade.unrealized_pnl || 0);
-    //             return sum + unrealizedPnL;
-    //         }, 0);
-    
-    //         return {
-    //             totalUnrealizedPnL,
-    //             computationDate: dayjs().format('YYYY-MM-DD')
-    //         };
-    //     } catch (error) {
-    //         console.error('Error computing unrealized capital:', error);
-    //         return {
-    //             totalUnrealizedPnL: 0,
-    //             computationDate: dayjs().format('YYYY-MM-DD')
-    //         };
-    //     }
-    // },
-
-    // Update capital with unrealized PnL
-    // async updateCapitalWithUnrealizedPnL(unrealizedData: {
-    //     totalUnrealizedPnL: number, 
-    //     computationDate: string
-    // }): Promise<void> {
-    //     try {
-    //         const { data: { user } } = await supabase.auth.getUser();
-    //         if (!user) throw new Error('User not authenticated');
-
-    //         // Get starting cash from user settings
-    //         const startingCash = await this.getStartingCapital();
-
-    //         // Simply add unrealized PnL to starting cash
-    //         await supabase
-    //             .from('capital_changes')
-    //             .upsert({
-    //                 user_id: user.id,
-    //                 date: unrealizedData.computationDate,
-    //                 capital_amount: startingCash + unrealizedData.totalUnrealizedPnL,
-    //                 unrealized_pnl: unrealizedData.totalUnrealizedPnL,
-    //                 updated_at: new Date().toISOString()
-    //             }, {
-    //                 onConflict: 'user_id,date',
-    //                 ignoreDuplicates: false
-    //             });
-    //     } catch (error) {
-    //         console.error('Error updating capital with unrealized PnL:', error);
-    //     }
-    // },
-
-    // Compute realized capital for a specific trade
-    // async computeRealizedCapital(
-    //     trade: Trade,
-    //     partialSellOrders?: any[] // Optional parameter for partial sell orders
-    // ): Promise<{
-    //     realizedPnL: number,
-    //     computationDate: string
-    // }> {
-    //     // For closed trades, use the total realized_pnl
-    //     if (trade.status === TRADE_STATUS.CLOSED) {
-    //         return {
-    //             realizedPnL: trade.realized_pnl || 0,
-    //             computationDate: dayjs(trade.exit_datetime).format('YYYY-MM-DD')
-    //         };
-    //     }
-    
-    //     // For active trades with partial take profits
-    //     if (partialSellOrders?.length) {
-    //         const partialRealizedPnL = partialSellOrders.reduce((sum, order) => 
-    //             sum + ((order.sell_price - trade.entry_price) * order.shares_sold), 0);
-    
-    //         return {
-    //             realizedPnL: partialRealizedPnL,
-    //             computationDate: dayjs(partialSellOrders[partialSellOrders.length - 1].sell_datetime)
-    //                 .format('YYYY-MM-DD')
-    //         };
-    //     }
-    
-    //     // Default case: no realized PnL
-    //     return {
-    //         realizedPnL: 0,
-    //         computationDate: dayjs().format('YYYY-MM-DD')
-    //     };
-    // },
-
-    // Update capital with realized PnL
-    // async updateCapitalWithRealizedPnL(realizedData: {
-    //     realizedPnL: number, 
-    //     computationDate: string
-    // }): Promise<void> {
-    //     try {
-    //         const { data: { user } } = await supabase.auth.getUser();
-    //         if (!user) throw new Error('User not authenticated');
-
-    //         // Efficiently retrieve or compute base capital
-    //         const baseCapital = await this.getBaseCapital();
-
-    //         // Upsert capital change record
-    //         await supabase
-    //             .from('capital_changes')
-    //             .upsert({
-    //                 user_id: user.id,
-    //                 date: realizedData.computationDate,
-    //                 capital_amount: baseCapital + realizedData.realizedPnL,
-    //                 realized_pnl: realizedData.realizedPnL,
-    //                 updated_at: new Date().toISOString()
-    //             }, {
-    //                 onConflict: 'user_id,date',
-    //                 ignoreDuplicates: false
-    //             });
-    //     } catch (error) {
-    //         console.error('Error updating capital with realized PnL:', error);
-    //     }
-    // },
-
-    // Compute partial take profit capital
-    // async computePartialTakeProfileCapital(
-    //     trade: Trade, 
-    //     partialSellOrders: any[] // Define a more specific type if possible
-    // ): Promise<{
-    //     partialRealizedPnL: number[],
-    //     computationDates: string[]
-    // }> {
-    //     return {
-    //         partialRealizedPnL: partialSellOrders.map(order => 
-    //             (order.sell_price - trade.entry_price) * order.shares_sold
-    //         ),
-    //         computationDates: partialSellOrders.map(order => 
-    //             dayjs(order.sell_datetime).format('YYYY-MM-DD')
-    //         )
-    //     };
-    // },
 
     // Efficiently get base capital
     async getCurrentCapital(): Promise<{data: {capital_amount: number}[]}> {
         try {
-            console.log('🏦 Getting current user...');
-            const { data: { user } } = await supabase.auth.getUser();
-            console.log('🏦 Got user:', user?.id);
+            // Check cache first
+            if (capitalCache && (Date.now() - capitalCache.timestamp < CACHE_DURATION)) {
+                return { data: capitalCache.data };
+            }
+
+            if (!cachedUser) {
+                const { data: { user } } = await supabase.auth.getUser();
+                cachedUser = user;
+            }
             
-            console.log('🏦 Fetching capital changes...');
             const { data: latestRecord } = await supabase
                 .from('capital_changes')
                 .select('capital_amount')
-                .eq('user_id', user!.id)
+                .eq('user_id', cachedUser!.id)
                 .order('date', { ascending: false })
                 .limit(1);
-
-            console.log('🏦 Latest capital changes:', latestRecord);
             
-            // If no capital changes found, return starting capital
             if (!latestRecord || latestRecord.length === 0) {
-                console.log('🏦 No capital changes found, getting starting capital...');
                 const startingCapital = await this.getStartingCapital();
-                console.log('🏦 Using starting capital:', startingCapital);
-                return { data: [{ capital_amount: startingCapital }] };
+                const result = [{ capital_amount: startingCapital }];
+                capitalCache = { data: result, timestamp: Date.now() };
+                return { data: result };
             }
 
-            console.log('🏦 Returning latest capital record:', latestRecord);
+            capitalCache = { data: latestRecord, timestamp: Date.now() };
             return { data: latestRecord };
         } catch (error) {
-            console.error('🏦 Error getting base capital:', error);
-            console.log('🏦 Falling back to starting capital...');
+            console.error('Error getting base capital:', error);
             const startingCapital = await this.getStartingCapital();
-            console.log('🏦 Using fallback starting capital:', startingCapital);
-            return { data: [{ capital_amount: startingCapital }] };
+            const result = [{ capital_amount: startingCapital }];
+            capitalCache = { data: result, timestamp: Date.now() };
+            return { data: result };
         }
     },
 
     // Get starting capital
     async getStartingCapital(): Promise<number> {
         try {
-            console.log('🏦 Getting user settings...');
             const settings = await userSettingsService.getUserSettings();
-            console.log('🏦 User settings:', settings);
             return settings?.starting_cash || 25000;
         } catch (error) {
-            console.error('🏦 Error getting starting capital:', error);
+            console.error('Error getting starting capital:', error);
             return 25000;
         }
     },
@@ -399,7 +267,7 @@ export const capitalService = {
         shares: number 
     }): Promise<void> {
         try {
-            console.log('🔄 Reversing capital changes for deleted action:', {
+            console.log('Reversing capital changes for deleted action:', {
                 trade: {
                     ticker: trade.ticker,
                     direction: trade.direction,

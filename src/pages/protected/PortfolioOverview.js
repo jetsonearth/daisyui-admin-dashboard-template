@@ -16,9 +16,7 @@ import { userSettingsService } from '../../services/userSettingsService'
 import { DeltaGauge } from '../../components/charts/DeltaGauge';
 import { DeltaSparkline } from '../../components/charts/DeltaSparkline';
 import TradeCalendar from '../../components/calendar/TradeCalendar';
-import EquityMetricsChart from '../../components/charts/EquityMetricsChart';
 import ReactApexChart from 'react-apexcharts';
-import debounce from 'lodash/debounce';
 import { fetchTradeDetails, selectTradeDetails } from '../../features/trades/tradeDetailsSlice';
 import { motion, AnimatePresence } from 'framer-motion';
 
@@ -603,16 +601,6 @@ function PortfolioOverview() {
                     const cacheAge = Date.now() - timestamp;
                     const CACHE_DURATION = 10 * 60 * 1000; // 10 minutes
 
-                    // console.log('📊 Cache details:', {
-                    //     cacheAge: `${Math.round(cacheAge / 1000)} seconds`,
-                    //     isValid: cacheAge < CACHE_DURATION && userId === user.id,
-                    //     timestamp: new Date(timestamp).toLocaleString(),
-                    //     currentCapital: data.currentCapital,
-                    //     metricsNull: Object.values(data.metrics || {}).every(v => v === null),
-                    //     userId,
-                    //     currentUserId: user.id
-                    // });
-
                     if (cacheAge < CACHE_DURATION && userId === user.id) {
                         console.log('🟢 Using cached portfolio metrics');
                         setCurrentCapital(data.currentCapital);
@@ -672,33 +660,6 @@ function PortfolioOverview() {
                 setCurrentCapital(currentCapital);
                 setActiveTrades(openTrades || []);
                 
-                // Calculate fresh exposure metrics
-                // const freshExposureMetrics = await metricsService.calculateExposureMetrics(openTrades || [], currentCapital);
-                // Merge fresh exposure metrics into latestMetrics
-                // const updatedLatestMetrics = {
-                //     ...latestMetrics,
-                //     // delta_de: freshExposureMetrics.deltaDE,
-                //     delta_ne: freshExposureMetrics.deltaNE,
-                //     delta_oe: freshExposureMetrics.deltaOE,
-                //     // dep: freshExposureMetrics.dep,
-                //     // der: freshExposureMetrics.der,
-                //     nep: freshExposureMetrics.nep,
-                //     ner: freshExposureMetrics.ner,
-                //     oep: freshExposureMetrics.oep,
-                //     oer: freshExposureMetrics.oer
-                // };
-                // Update all states
-                // Set metrics with fresh exposure values
-                // setMetrics({
-                //     ...latestMetrics,
-                //     oer: freshExposureMetrics.oer,
-                //     oep: freshExposureMetrics.oep,
-                //     deltaOE: freshExposureMetrics.deltaOE,
-                //     ner: freshExposureMetrics.ner,
-                //     nep: freshExposureMetrics.nep,
-                //     deltaNE: freshExposureMetrics.deltaNE
-                // });
-
                 // If we have trades, filter for active ones and fetch their market data
                 if (openTrades && openTrades.length > 0) {
                     const quotes = await marketDataService.getBatchQuotes(openTrades.map(trade => trade.ticker));
@@ -736,62 +697,6 @@ function PortfolioOverview() {
 
                     setActiveTrades(updatedTrades);
                     setLastUpdate(new Date().toLocaleTimeString());
-
-                    // Cache the current state
-                    // const cacheData = {
-                    //     timestamp: Date.now(),
-                    //     data: {
-                    //         currentCapital,
-                    //         activeTrades: openTrades || [],
-                    //         metrics: {
-                    //             ...metrics,
-                    //             profitFactor: updatedLatestMetrics.profit_factor,
-                    //             avgWin: updatedLatestMetrics.avg_win,
-                    //             avgLoss: updatedLatestMetrics.avg_loss,
-                    //             avgRRR: updatedLatestMetrics.avg_rrr,
-                    //             winRate: updatedLatestMetrics.win_rate,
-                    //             expectancy: updatedLatestMetrics.expectancy,
-                    //             payoffRatio: updatedLatestMetrics.payoff_ratio,
-                    //             totalTrades: updatedLatestMetrics.total_trades,
-                    //             profitableTradesCount: updatedLatestMetrics.profitable_trades_count,
-                    //             lossTradesCount: updatedLatestMetrics.loss_trades_count,
-                    //             breakEvenTradesCount: updatedLatestMetrics.break_even_trades_count,
-                    //             largestWin: updatedLatestMetrics.largest_win,
-                    //             largestLoss: updatedLatestMetrics.largest_loss,
-                    //             currentStreak: updatedLatestMetrics.current_streak,
-                    //             longestWinStreak: updatedLatestMetrics.longest_win_streak,
-                    //             longestLossStreak: updatedLatestMetrics.longest_loss_streak,
-                    //             maxDrawdown: updatedLatestMetrics.max_drawdown,
-                    //             maxRunup: updatedLatestMetrics.max_runup,
-                    //             totalProfits: updatedLatestMetrics.total_profits,
-                    //             totalLosses: updatedLatestMetrics.total_losses,
-                    //             avgWinR: updatedLatestMetrics.avg_r_win,
-                    //             avgLossR: updatedLatestMetrics.avg_r_loss,
-                    //             avgGainPercentage: updatedLatestMetrics.avg_gain_percentage,
-                    //             avgLossPercentage: updatedLatestMetrics.avg_loss_percentage,
-                    //             exposureMetrics: {
-                    //                 // dailyExposure: {
-                    //                 //     risk: freshExposureMetrics.der.toFixed(2),
-                    //                 //     profit: freshExposureMetrics.dep.toFixed(2),
-                    //                 //     delta: freshExposureMetrics.deltaDE.toFixed(2)
-                    //                 // },
-                    //                 newExposure: {
-                    //                     risk: freshExposureMetrics.ner.toFixed(2),
-                    //                     profit: freshExposureMetrics.nep.toFixed(2),
-                    //                     delta: freshExposureMetrics.deltaNE.toFixed(2)
-                    //                 },
-                    //                 openExposure: {
-                    //                     risk: freshExposureMetrics.oer.toFixed(2),
-                    //                     profit: freshExposureMetrics.oep.toFixed(2),
-                    //                     delta: freshExposureMetrics.deltaOE.toFixed(2)
-                    //                 }
-                    //             }
-                    //         },
-                    //         lastUpdate: new Date().toISOString(),
-                    //         userId: user.id
-                    //     }
-                    // };
-
 
                     const cacheData = {
                         timestamp: Date.now(),
@@ -1208,7 +1113,7 @@ function PortfolioOverview() {
         });
 
         const gradient = ctx.createLinearGradient(0, 0, 0, 400);
-        gradient.addColorStop(0, 'rgba(148, 163, 184, 0.05)');
+        gradient.addColorStop(0, 'rgba(148, 163, 184, 0.08)');
         gradient.addColorStop(1, 'rgba(148, 163, 184, 0)');
 
         capitalChartInstance.current = new Chart(ctx, {
@@ -1220,14 +1125,18 @@ function PortfolioOverview() {
                     data: capitalHistory.map(item => item.capital_amount),
                     borderColor: '#94a3b8',
                     pointBackgroundColor: pointColors,
-                    tension: 0.3,
-                    pointRadius: 4,
-                    pointHoverRadius: 6,
+                    tension: 0.4,
+                    pointRadius: 1,
+                    pointHoverRadius: 4,
                     pointBorderColor: '#fff',
-                    pointBorderWidth: 2,
-                    borderWidth: 2,
+                    pointBorderWidth: 1.5,
+                    borderWidth: 1.5,
                     fill: true,
-                    backgroundColor: gradient
+                    backgroundColor: gradient,
+                    shadowColor: 'rgba(0, 0, 0, 0.1)',
+                    shadowBlur: 10,
+                    shadowOffsetX: 0,
+                    shadowOffsetY: 4
                 }]
             },
             options: {
@@ -1246,21 +1155,24 @@ function PortfolioOverview() {
                         display: false
                     },
                     tooltip: {
-                        backgroundColor: 'rgba(30, 41, 59, 0.95)',
-                        padding: 12,
+                        backgroundColor: 'rgba(15, 23, 42, 0.95)',
+                        padding: {
+                            x: 12,
+                            y: 8
+                        },
                         titleColor: '#e2e8f0',
                         titleFont: {
-                            size: 13,
+                            size: 12,
                             weight: '500',
                             family: 'Inter, system-ui, sans-serif'
                         },
                         bodyColor: '#f8fafc',
                         bodyFont: {
-                            size: 14,
+                            size: 13,
                             weight: '600',
                             family: 'Inter, system-ui, sans-serif'
                         },
-                        bodySpacing: 6,
+                        bodySpacing: 4,
                         displayColors: false,
                         callbacks: {
                             title: (tooltipItems) => {
@@ -1303,40 +1215,23 @@ function PortfolioOverview() {
                             display: false
                         },
                         ticks: {
-                            maxTicksLimit: 8,
                             color: '#64748b',
                             font: {
-                                size: 11,
-                                family: 'Inter, system-ui, sans-serif'
+                                size: 11
                             }
-                        },
-                        border: {
-                            display: false
                         }
                     },
                     y: {
-                        position: 'right',
                         grid: {
                             color: 'rgba(148, 163, 184, 0.1)',
-                            drawBorder: false,
-                            lineWidth: 1
-                        },
-                        border: {
-                            display: false
+                            drawBorder: false
                         },
                         ticks: {
                             color: '#64748b',
                             font: {
-                                size: 11,
-                                family: 'Inter, system-ui, sans-serif'
+                                size: 11
                             },
-                            padding: 8,
-                            callback: value => new Intl.NumberFormat('en-US', {
-                                style: 'currency',
-                                currency: 'USD',
-                                minimumFractionDigits: 0,
-                                maximumFractionDigits: 0
-                            }).format(value)
+                            callback: (value) => `$${value.toLocaleString()}`
                         }
                     }
                 }
@@ -1932,51 +1827,7 @@ function PortfolioOverview() {
                                         </div>
                                     </div>
                                 </div>
-                                {/* <div className="text-primary text-sm font-semibold">Daily Exposure</div>
-                            <div className="flex-1 flex flex-col justify-center">
-                                <div className="flex flex-col items-center mb-1 mt-auto">
-                                    <DeltaGauge
-                                        profit={Number(metrics.dailyExposure?.profit) || 0}
-                                        risk={Number(metrics.dailyExposure?.risk) || 0}
-                                        size={100}
-                                    />
-                                </div>
-                                <div className="space-y-1 mt-auto">
-                                    <div className="flex justify-between items-center">
-                                        <div className="text-xs">Daily Risk</div>
-                                        <div className={`text-sm font-bold text-rose-500 ${metricsLoading ? 'opacity-50' : ''}`}>
-                                            {metrics.dailyExposure?.risk || '0.00'}%
-                                        </div>
-                                    </div>
-                                    <div className="flex justify-between items-center">
-                                        <div className="text-xs">Daily Profit</div>
-                                        <div className={`text-sm font-bold text-emerald-500 ${metricsLoading ? 'opacity-50' : ''}`}>
-                                            {metrics.dailyExposure?.profit || '0.00'}%
-                                        </div>
-                                    </div>
-                                </div>
-                            </div> */}
                             </div>
-
-                            {/* PnL Box */}
-                            {/* <div className="bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow">
-                            <div className="mb-3">
-                                <div className="text-gray-500 text-sm mb-1">Total Realized PnL</div>
-                                <div className="text-lg font-bold">
-                                    ${typeof metrics.totalGrossProfits === 'number'
-                                        ? metrics.totalGrossProfits.toLocaleString()
-                                        : '0'}
-                                </div>
-                            </div>
-                            <div>
-                                <div className="text-gray-500 text-sm mb-1">Total Unrealized PnL</div>
-                                <div className="text-lg font-bold">
-                                    ${typeof metrics.totalGrossLosses === 'number'
-                                        ? metrics.totalGrossLosses.toLocaleString()
-                                        : '0'}
-                                </div>
-                            </div>
-                        </div> */}
 
                             <div className="h-48 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
                                 <div className="text-primary text-sm font-semibold">Open Exposure</div>
@@ -2139,7 +1990,6 @@ function PortfolioOverview() {
                                         />
                                     </div>
                                     <div className="space-y-1 mt-auto">
-                                        {/* Other trade stats will go here */}
                                     </div>
                                 </div>
                             </div>
