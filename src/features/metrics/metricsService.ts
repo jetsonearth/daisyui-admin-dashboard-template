@@ -685,16 +685,9 @@ export class MetricsService {
             const uniqueTrades = Array.from(new Map(trades.map(trade => [trade.id, trade])).values());
             
             const activeTrades = uniqueTrades.filter(trade => trade.status === TRADE_STATUS.OPEN);
-            const allTrades = uniqueTrades.filter(trade => trade.status === TRADE_STATUS.OPEN || trade.status === TRADE_STATUS.CLOSED);
+            const recentTrades = uniqueTrades.filter(trade => trade.status === TRADE_STATUS.OPEN || trade.status === TRADE_STATUS.CLOSED);
 
             // 2. New Exposure (Past Week)
-            const recentTrades = allTrades.filter(trade =>
-                dayjs(trade.entry_datetime).isAfter(dayjs().subtract(15, 'days')));
-
-            console.log("active trades", activeTrades);
-            console.log("all trades", allTrades);
-            console.log("recent trades", recentTrades);
-
             const ner = recentTrades.reduce((sum, trade) => {
                 const riskPerShare = trade.stop_loss_price 
                     ? Math.abs(trade.entry_price - trade.stop_loss_price)

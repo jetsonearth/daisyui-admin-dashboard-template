@@ -311,7 +311,16 @@ function PortfolioOverview() {
 
         // Only show trades that were exited on this date
         const tradesForDate = allTradesForCalendar.filter(trade => {
-            return dayjs(trade.exit_datetime).format('YYYY-MM-DD') === formattedClickedDate;
+            const tradeDate = dayjs(trade.exit_datetime);
+            const tradeDateStr = tradeDate.format('YYYY-MM-DD');
+            console.log(`Trade ${trade.id}:
+                Raw date: ${trade.exit_datetime}
+                Parsed date: ${tradeDate.toString()}
+                Formatted date: ${tradeDateStr}
+                Comparing to: ${formattedClickedDate}
+                UTC offset: ${tradeDate.utcOffset()}
+            `);
+            return tradeDateStr === formattedClickedDate;
         });
 
         console.log('Trades for selected date:', tradesForDate);
@@ -565,6 +574,8 @@ function PortfolioOverview() {
                     .eq('user_id', user.id)
                     .order('entry_datetime', { ascending: false });
 
+                console.log("DEBUG for calendar", data);
+
                 if (error) {
                     console.error('Error fetching trades:', error);
                     return;
@@ -776,7 +787,7 @@ function PortfolioOverview() {
                         action_prices
                     `)
                     .eq('user_id', user.id)
-                    .gte('entry_datetime', dayjs().subtract(7, 'days').toISOString())
+                    .gte('entry_datetime', dayjs().subtract(15, 'days').toISOString())
                     .order('entry_datetime', { ascending: false })
             ]);
 

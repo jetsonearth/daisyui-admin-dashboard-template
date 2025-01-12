@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isToday, parseISO } from 'date-fns';
 import { Trade as TradeType } from '../../types';
+import dayjs from 'dayjs'
+
 
 interface TradeCalendarProps {
     trades: TradeType[];
@@ -26,10 +28,12 @@ const TradeCalendar: React.FC<TradeCalendarProps> = ({
     const tradesByDate = trades.reduce((acc, trade) => {
         if (trade.status !== 'Closed' || !trade.exit_datetime) return acc;
         
-        const date = new Date(trade.exit_datetime).toISOString().split('T')[0];
+        // Use local timezone for display
+        const date = dayjs(trade.exit_datetime).tz(dayjs.tz.guess()).format('YYYY-MM-DD');
         if (!acc[date]) {
             acc[date] = {
-                trades: [],
+                trades: [] as TradeType[],
+                tradeIds: new Set<string>(),
                 metrics: {
                     numTrades: 0,
                     totalPnL: 0,
@@ -39,22 +43,28 @@ const TradeCalendar: React.FC<TradeCalendarProps> = ({
                 }
             };
         }
-        acc[date].trades.push(trade);
-        acc[date].metrics.numTrades++;
-        acc[date].metrics.totalPnL += trade.realized_pnl || 0;
-        acc[date].metrics.avgR += trade.risk_reward_ratio || 0;
-        acc[date].metrics.winRate += (trade.realized_pnl || 0) > 0 ? 1 : 0;
-        acc[date].metrics.volume += trade.total_shares || 0;
+        
+        if (!acc[date].tradeIds.has(trade.id)) {
+            acc[date].tradeIds.add(trade.id);
+            acc[date].trades.push(trade);
+            acc[date].metrics.numTrades++;
+            acc[date].metrics.totalPnL += trade.realized_pnl || 0;
+            acc[date].metrics.avgR += trade.risk_reward_ratio || 0;
+            acc[date].metrics.winRate += (trade.realized_pnl || 0) > 0 ? 1 : 0;
+            acc[date].metrics.volume += trade.total_shares || 0;
+        }
+        
         return acc;
-    }, {} as Record<string, { 
-        trades: TradeType[], 
-        metrics: { 
-            numTrades: number, 
-            totalPnL: number, 
+    }, {} as Record<string, {
+        trades: TradeType[],
+        tradeIds: Set<string>,
+        metrics: {
+            numTrades: number,
+            totalPnL: number,
             avgR: number,
             winRate: number,
             volume: number
-        } 
+        }
     }>);
 
     // Calculate final averages

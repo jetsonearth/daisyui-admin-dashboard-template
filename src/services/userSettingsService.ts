@@ -6,6 +6,7 @@ interface UserSettings {
     current_capital?: number;  // Add this, matching the Supabase schema
     name: string;
     email: string;
+    timezone: string;  // Added timezone field
     trading_experience?: number | null;
     preferred_trading_style?: string | null;
     bio?: string | null;
@@ -19,6 +20,7 @@ interface PartialUserSettings {
     starting_cash?: number;
     current_capital?: number;  
     name?: string;
+    timezone?: string;  // Added timezone field
     trading_experience?: number | null;
     preferred_trading_style?: string | null;
     bio?: string | null;
@@ -91,6 +93,7 @@ export const userSettingsService = {
                 starting_cash: 0,
                 name: '',
                 email: user.email || '',
+                timezone: '',  // Added timezone field
                 trading_experience: null,
                 preferred_trading_style: null,
                 bio: null,
@@ -150,6 +153,7 @@ export const userSettingsService = {
                 starting_cash: existingSettings?.starting_cash || 0,
                 name: '',
                 email: user.email || '',
+                timezone: '',  // Added timezone field
                 trading_experience: null,
                 preferred_trading_style: null,
                 bio: null,
