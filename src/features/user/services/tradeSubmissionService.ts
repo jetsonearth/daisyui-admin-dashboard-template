@@ -239,6 +239,7 @@ export const tradeSubmissionService = {
 
             // Update metrics when trade is closed
             if (remainingShares === 0) {
+                console.log('🎯 Trade closed, updating performance metrics...');
                 const allTrades = await metricsService.fetchTrades({
                     columns: [
                         'realized_pnl',
@@ -246,21 +247,39 @@ export const tradeSubmissionService = {
                         'action_prices',
                         'stop_loss_price',
                         'total_shares',
-                        'status'
+                        'status',
+                        'entry_price',
+                        'exit_price',
+                        'direction',
+                        'outcome_status',
+                        'ticker',
+                        'trade_id'
                     ]
                 });
+                console.log('📊 All trades fetched:', allTrades.length);
                 const closedTrades = allTrades.filter(t => t.status === TRADE_STATUS.CLOSED);
+                console.log('📊 Closed trades:', closedTrades.length);
 
                 if (closedTrades.length > 0) {
+                    console.log('🧮 Calculating performance metrics...');
                     const performanceMetrics = await metricsService.calculateTradePerformanceMetrics(closedTrades);
+                    console.log('📈 Performance metrics calculated:', performanceMetrics);
+                    
+                    console.log('💾 Upserting performance metrics...');
                     await metricsService.upsertPerformanceMetrics(user.id, {
                         ...performanceMetrics,
                         currentStreak: performanceMetrics.currentStreak,
                         longestWinStreak: performanceMetrics.longestWinStreak,
                         longestLossStreak: performanceMetrics.longestLossStreak
                     });
+                    console.log('✅ Performance metrics updated successfully');
                 }
             }
+
+            // Clear all caches after trade modification
+            localStorage.removeItem('portfolio_complete_cache');
+            localStorage.removeItem('trades_cache');
+            console.log('🧹 Cleared all caches after trade modification');
 
             onTradeAdded?.();
             if (onSave) onSave();

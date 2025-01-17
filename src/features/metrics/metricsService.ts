@@ -850,7 +850,7 @@ export class MetricsService {
         }
     }
 
-    async updateTradesWithDetailedMetrics(quotes: Record<string, Quote>, trades: Trade[]): Promise<Trade[]> {
+    public async updateTradesWithDetailedMetrics(quotes: Record<string, Quote>, trades: Trade[]): Promise<Trade[]> {
         log('info', '[MetricsService] Updating trades with detailed metrics');
 
         // Get starting capital
@@ -975,53 +975,56 @@ export class MetricsService {
     ): Promise<void> {
         const today = new Date().toISOString().split('T')[0];
 
-        console.log(`Upserting performance metrics for user ${userId} on ${today}:`, performanceMetrics);
+        console.log(`🔄 Upserting performance metrics for user ${userId} on ${today}:`, performanceMetrics);
 
-        const { error } = await supabase
-            .from('trading_metrics')
-            .upsert(
-                {
-                    user_id: userId,
-                    date: today,
-                    // Performance Metrics
-                    win_rate: performanceMetrics.winRate,
-                    avg_win: performanceMetrics.avgWin,
-                    avg_loss: performanceMetrics.avgLoss,
-                    profit_factor: performanceMetrics.profitFactor,
-                    expectancy: performanceMetrics.expectancy,
-                    payoff_ratio: performanceMetrics.payoffRatio,
-                    total_trades: performanceMetrics.totalTrades,
-                    profitable_trades_count: performanceMetrics.profitableTradesCount,
-                    loss_trades_count: performanceMetrics.lossTradesCount,
-                    break_even_trades_count: performanceMetrics.breakEvenTradesCount,
-                    total_profits: performanceMetrics.totalProfits,
-                    total_losses: performanceMetrics.totalLosses,
-                    largest_win: performanceMetrics.largestWin,
-                    largest_loss: performanceMetrics.largestLoss,
-                    avg_r_win: performanceMetrics.avgWinR,
-                    avg_r_loss: performanceMetrics.avgLossR,
-                    avg_rrr: performanceMetrics.avgRRR,
-                    // Streak Metrics
-                    current_streak: performanceMetrics.currentStreak,
-                    longest_win_streak: performanceMetrics.longestWinStreak,
-                    longest_loss_streak: performanceMetrics.longestLossStreak,
-                    avg_gain_percentage: performanceMetrics.avgGainPercentage,
-                    avg_loss_percentage: performanceMetrics.avgLossPercentage,
-                    updated_at: new Date().toISOString()
-                },
-                {
-                    onConflict: 'user_id,date',
-                    ignoreDuplicates: false
-                }
-            )
-            .select();
+        try {
+            const metricsPayload = {
+                user_id: userId,
+                date: today,
+                // Performance Metrics
+                win_rate: Number(performanceMetrics.winRate.toFixed(2)),
+                avg_win: Number(performanceMetrics.avgWin.toFixed(2)),
+                avg_loss: Number(performanceMetrics.avgLoss.toFixed(2)),
+                profit_factor: Number(performanceMetrics.profitFactor.toFixed(2)),
+                expectancy: Number(performanceMetrics.expectancy.toFixed(2)),
+                payoff_ratio: Number(performanceMetrics.payoffRatio.toFixed(2)),
+                total_trades: performanceMetrics.totalTrades,
+                profitable_trades_count: performanceMetrics.profitableTradesCount,
+                loss_trades_count: performanceMetrics.lossTradesCount,
+                break_even_trades_count: performanceMetrics.breakEvenTradesCount,
+                total_profits: Number(performanceMetrics.totalProfits.toFixed(2)),
+                total_losses: Number(performanceMetrics.totalLosses.toFixed(2)),
+                largest_win: Number(performanceMetrics.largestWin.toFixed(2)),
+                largest_loss: Number(performanceMetrics.largestLoss.toFixed(2)),
+                avg_r_win: Number(performanceMetrics.avgWinR.toFixed(2)),
+                avg_r_loss: Number(performanceMetrics.avgLossR.toFixed(2)),
+                avg_rrr: Number(performanceMetrics.avgRRR.toFixed(2)),
+                current_streak: performanceMetrics.currentStreak || 0,
+                longest_win_streak: performanceMetrics.longestWinStreak || 0,
+                longest_loss_streak: performanceMetrics.longestLossStreak || 0,
+                avg_gain_percentage: Number(performanceMetrics.avgGainPercentage.toFixed(2)),
+                avg_loss_percentage: Number(performanceMetrics.avgLossPercentage.toFixed(2)),
+                updated_at: new Date().toISOString()
+            };
 
-        if (error) {
-            console.error(`Error upserting performance metrics for user ${userId}:`, error);
+            console.log('📊 Formatted metrics payload:', metricsPayload);
+
+            const { error } = await supabase
+                .from('trading_metrics')
+                .upsert(metricsPayload, {
+                    onConflict: 'user_id,date'
+                });
+
+            if (error) {
+                console.error('❌ Error upserting performance metrics:', error);
+                throw error;
+            }
+
+            console.log('✅ Successfully upserted performance metrics');
+        } catch (error) {
+            console.error('❌ Error in upsertPerformanceMetrics:', error);
             throw error;
         }
-
-        console.log(`Successfully upserted performance metrics for user ${userId} on ${today}`);
     }
 
     // Add method to invalidate cache when metrics change

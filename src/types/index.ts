@@ -32,7 +32,8 @@ export const SETUPS = [
     'Flat Base', 'Bull Flag', 'Pullback', 'IPO Base', 
     'Ascending Triangle', 'Symmetric Triangle', 'Falling Wedge', 
     'Double Inside Week', 'Double Inside Day', 'HVE', 'HVY', 
-    'Upside Reversal', 'PEG', "Three Weeks Tight", "No Setups ❌"
+    'Upside Reversal', 'PEG', "Three Weeks Tight", "No Setups ❌",
+    'Trendline Breakout', '21 EMA PB', 'Pennant', 'Cup and Handle'
 ] as const;
 
 // Utility function

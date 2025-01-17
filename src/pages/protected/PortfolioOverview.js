@@ -420,6 +420,7 @@ function PortfolioOverview() {
                 .from('trades')
                 .select(`
                     *,
+                    trailing_stoploss,
                     action_types,
                     action_datetimes,
                     action_prices,
@@ -737,6 +738,7 @@ function PortfolioOverview() {
                 const currentCapital = capitalData?.[0]?.capital_amount || await capitalService.getStartingCapital();
                 // Filter in memory for open trades
                 const openTrades = allTrades.filter(trade => trade.status === 'Open');
+                console.log("OPEN TRADES", openTrades);
 
                 // Create complete cache
                 const completeData = {
@@ -875,6 +877,7 @@ function PortfolioOverview() {
                         status,
                         direction,
                         stop_loss_price,
+                        trailing_stoploss,
                         unrealized_pnl,
                         realized_pnl,
                         entry_datetime,
