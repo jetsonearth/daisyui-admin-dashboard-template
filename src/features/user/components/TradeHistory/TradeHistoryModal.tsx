@@ -381,7 +381,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 setMetrics(newMetrics);
             } else {
                 console.log('🔄 Calculating metrics for open trade');
-                
+
                 // For open trades, use the realized PnL from the trade object
                 // This is already calculated correctly by tradeMetricsService
                 const realizedPnl = existingTrade.realized_pnl || 0;
@@ -595,9 +595,11 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     };
 
     const addAction = (type: 'BUY' | 'SELL') => {
+        // Get the date from the last action, or use current date if no actions exist
+        const lastAction = tradeDetails.actions[tradeDetails.actions.length - 1];
         const newAction = {
             type,
-            date: new Date(),
+            date: lastAction ? new Date(lastAction.date) : new Date(),
             shares: '',
             price: '',
         };
@@ -772,8 +774,8 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                         </div>
                                                     </div>
                                                     {/* Strategy and Setups Selection */}
-                                                    <div className="grid grid-cols-2 gap-4 mb-4">
-                                                        <div>
+                                                    <div className="grid grid-cols-2 gap-4 mb-4 px-6"> {/* Added px-6 for padding */}
+                                                        <div className="max-w-[300px]"> {/* Added max-width constraint */}
                                                             <label className="text-sm text-base-content/70 mb-2 block">Strategy</label>
                                                             <Combobox
                                                                 as="div"

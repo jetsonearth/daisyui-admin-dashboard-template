@@ -21,8 +21,15 @@ export const DeltaGauge: React.FC<DeltaGaugeProps> = ({
     const riskNum = Number(risk);
     const profitNum = Number(profit);
     
-    // Calculate net exposure (risk is already negative)
-    const delta = (-riskNum + profitNum).toFixed(1);
+    // Calculate net exposure (profit - risk)
+    const delta = (profitNum - riskNum).toFixed(1);
+    
+    console.log('🎯 DeltaGauge values:', {
+        risk: riskNum,
+        profit: profitNum,
+        delta,
+        type
+    });
 
     // If no data, show appropriate message
     if (riskNum === 0 && profitNum === 0) {

@@ -624,16 +624,24 @@ function PortfolioOverview() {
             }
         });
         const fetchInitialData = async () => {
-            const startTime = performance.now();
             console.time(TIMERS.INITIAL_DATA);
 
             // Check complete cache first
             const cachedPortfolio = getCachedData(CACHE_KEYS.PORTFOLIO);
             if (cachedPortfolio) {
-                console.log('🟢 Using cached complete portfolio data');
+                console.log('🟢 Using cached complete portfolio data:', cachedPortfolio);
                 setCurrentCapital(cachedPortfolio.currentCapital);
                 setActiveTrades(cachedPortfolio.activeTrades || []);
-                setMetrics(cachedPortfolio.metrics);
+                setMetrics({
+                    ...cachedPortfolio.metrics,
+                    // Ensure raw exposure metrics are set
+                    ner: cachedPortfolio.metrics.ner,
+                    nep: cachedPortfolio.metrics.nep,
+                    deltaNE: cachedPortfolio.metrics.deltaNE,
+                    oer: cachedPortfolio.metrics.oer,
+                    oep: cachedPortfolio.metrics.oep,
+                    deltaOE: cachedPortfolio.metrics.deltaOE
+                });
                 setStartingCapital(cachedPortfolio.startingCapital);
                 setAllTradesForCalendar(cachedPortfolio.allTrades || []);
                 setCapitalHistory(cachedPortfolio.capitalHistory || []);
@@ -655,32 +663,7 @@ function PortfolioOverview() {
                 }
                 setCachedUser(user);
 
-                // Now check cache with valid user ID
-                console.log('🟡 Checking cache in fetch initial data...');
-                const cachedData = localStorage.getItem('portfolioMetricsCache');
-                if (cachedData) {
-                    const { timestamp, data, userId } = JSON.parse(cachedData);
-                    const cacheAge = Date.now() - timestamp;
-                    const CACHE_DURATION = 10 * 60 * 1000; // 10 minutes
-
-                    if (cacheAge < CACHE_DURATION && userId === user.id) {
-                        console.log('🟢 Using cached portfolio metrics');
-                        setCurrentCapital(data.currentCapital);
-                        setActiveTrades(data.activeTrades || []);
-                        setMetrics(data.metrics);
-                        setLastUpdate(data.lastUpdate);
-                        setLoading(false);
-                        setMetricsLoading(false);
-                        console.log("Cache Data from fetchInitialData function call", data);
-                        return;
-                    }
-                } else {
-                    console.log('❌ No cache found or invalid cache, will fetch fresh data');
-                }
-
-                // console.log("🔄 Fetching fresh data...");
-                console.time(TIMERS.PARALLEL_FETCH);
-
+                console.log('❌ No cache found or invalid cache, fetching fresh data...');
                 // Parallel fetch of all initial data
                 const [
                     { data: capitalData },
@@ -752,6 +735,7 @@ function PortfolioOverview() {
                 };
 
                 // Cache the complete data
+                console.log('🔵 Caching complete data:', completeData);
                 setCachedData(CACHE_KEYS.PORTFOLIO, completeData);
 
                 setStartingCapital(startingCapitalAmount);
@@ -852,18 +836,15 @@ function PortfolioOverview() {
         if (!activeTrades || activeTrades.length === 0) return;
 
         try {
-            setLoading(true);
+            // Only set metricsLoading, not the main loading state
             setMetricsLoading(true);
-            const { data: { user } } = await supabase.auth.getUser();
-
-            console.time('fetchTradesTimer in updatemarket data, maybe this could be removed? just set opentrades from perviosu acitons');
 
             // Get open trades with minimal columns for PnL and exposure
             const [{ data: openTrades }, { data: recentTrades }] = await Promise.all([
                 supabase
                     .from('trades')
                     .select(`*`)
-                    .eq('user_id', user.id)
+                    .eq('user_id', cachedUser.id)
                     .eq('status', 'Open')
                     .order('entry_datetime', { ascending: false }),
 
@@ -886,11 +867,10 @@ function PortfolioOverview() {
                         trimmed_percentage,
                         action_prices
                     `)
-                    .eq('user_id', user.id)
+                    .eq('user_id', cachedUser.id)
                     .gte('entry_datetime', dayjs().subtract(15, 'days').toISOString())
                     .order('entry_datetime', { ascending: false })
             ]);
-            console.timeEnd('fetchTradesTimer in updatemarket data, maybe this could be removed? just set opentrades from perviosu acitons');
 
             console.time('processQuotesTimer');
 
@@ -901,18 +881,16 @@ function PortfolioOverview() {
                     status,
                     realized_pnl
                 `)
-                .eq('user_id', user.id)
+                .eq('user_id', cachedUser.id)
                 .neq('status', 'Planned');
 
             if (!openTrades || openTrades.length === 0) {
                 setMetricsLoading(false);
-                setLoading(false);
                 return;
             }
 
             // Get quotes for open trades
             const quotes = await marketDataService.getBatchQuotes(openTrades.map(trade => trade.ticker));
-
             const tradesWithMetrics = await metricsService.updateTradesWithDetailedMetrics(quotes, openTrades);
 
             // Update capital with unrealized PnL
@@ -925,7 +903,7 @@ function PortfolioOverview() {
 
             // Calculate exposure metrics with both open and recent trades
             const exposureMetrics = await metricsService.calculateExposureMetrics([...openTrades, ...recentTrades], currentCapital);
-            await metricsService.upsertExposureMetrics(user.id, exposureMetrics);
+            await metricsService.upsertExposureMetrics(cachedUser.id, exposureMetrics);
 
             // Update metrics state with new exposure metrics and trade counts
             const closedTrades = tradeCounts.filter(t => t.status === 'Closed');
@@ -936,27 +914,30 @@ function PortfolioOverview() {
 
             console.log('Setting metrics with exposureMetrics:', exposureMetrics);
 
-            setMetrics(prevMetrics => {
-                const newMetrics = {
-                    ...prevMetrics,
-                    totalTrades: tradeCounts.length,
-                    totalProfits,
-                    totalLosses,
-                    winRate,
-                    newExposure: {
-                        risk: Number(exposureMetrics.ner).toFixed(2),
-                        profit: Number(exposureMetrics.nep).toFixed(2),
-                        delta: Number(exposureMetrics.deltaNE).toFixed(2)
-                    },
-                    openExposure: {
-                        risk: Number(exposureMetrics.oer).toFixed(2),
-                        profit: Number(exposureMetrics.oep).toFixed(2),
-                        delta: Number(exposureMetrics.deltaOE).toFixed(2)
-                    }
-                };
-                console.log('New metrics state:', newMetrics);
-                return newMetrics;
-            });
+            // Update all metrics in a single call to prevent overwrites
+            setMetrics(prevMetrics => ({
+                ...prevMetrics,
+                totalTrades: tradeCounts.length,
+                totalProfits,
+                totalLosses,
+                winRate,
+                ner: exposureMetrics.ner,
+                nep: exposureMetrics.nep,
+                deltaNE: exposureMetrics.deltaNE,
+                oer: exposureMetrics.oer,
+                oep: exposureMetrics.oep,
+                deltaOE: exposureMetrics.deltaOE,
+                newExposure: {
+                    risk: Number(exposureMetrics.ner).toFixed(2),
+                    profit: Number(exposureMetrics.nep).toFixed(2),
+                    delta: Number(exposureMetrics.deltaNE).toFixed(2)
+                },
+                openExposure: {
+                    risk: Number(exposureMetrics.oer).toFixed(2),
+                    profit: Number(exposureMetrics.oep).toFixed(2),
+                    delta: Number(exposureMetrics.deltaOE).toFixed(2)
+                }
+            }));
 
             // Update active trades state
             const updatedTrades = tradesWithMetrics.map(trade => {
@@ -978,22 +959,21 @@ function PortfolioOverview() {
             });
 
             // Calculate portfolio allocation
-            const totalValue = updatedTrades.reduce((sum, trade) => sum + (trade.current_value || 0), 0);
+            const totalValue = updatedTrades.reduce((sum, trade) => {
+                return sum + (trade.current_value || 0);
+            }, 0);
+
             const portfolioAllocation = (totalValue / currentCapital) * 100;
 
-            setMetrics(prevMetrics => ({
-                ...prevMetrics,
-                portfolioAllocation
-            }));
-
+            // Update the trades only after we have all the data
             setActiveTrades(updatedTrades);
 
             // Get historical metrics and capital data
-            const historicalMetrics = await metricsService.fetchHistoricalExposureMetrics(user.id);
+            const historicalMetrics = await metricsService.fetchHistoricalExposureMetrics(cachedUser.id);
             const { data: capitalHistory } = await supabase
                 .from('capital_changes')
                 .select('date, capital_amount, realized_pnl, unrealized_pnl')
-                .eq('user_id', user.id)
+                .eq('user_id', cachedUser.id)
                 .order('date', { ascending: true });
 
             // Use the latest capital from history
@@ -1002,9 +982,7 @@ function PortfolioOverview() {
 
             // Calculate capital composition
             const updateCapitalComposition = () => {
-                // Get the latest capital change record
                 const latestCapitalChange = capitalHistory[capitalHistory.length - 1];
-
                 if (latestCapitalChange) {
                     setCapitalComposition({
                         startingCapital: currentCapital - (latestCapitalChange.realized_pnl || 0) - (latestCapitalChange.unrealized_pnl || 0),
@@ -1016,54 +994,44 @@ function PortfolioOverview() {
 
             updateCapitalComposition();
 
-            // Cache the market data with expanded metrics
-            const marketData = {
-                currentCapital: latestCapital,
-                historicalMetrics,
-                capitalHistory,
-                capitalComposition,
-                activeTrades: activeTrades.map(trade => ({
-                    ticker: trade.ticker,
-                    direction: trade.direction,
-                    entry_price: trade.entry_price,
-                    last_price: trade.last_price,
-                    portfolio_weight: trade.portfolio_weight,
-                    trimmed_percentage: trade.trimmed_percentage,
-                    unrealized_pnl_percentage: trade.unrealized_pnl_percentage,
-                    realized_pnl_percentage: trade.realized_pnl_percentage,
-                    risk_reward_ratio: trade.risk_reward_ratio,
-                    current_var: trade.current_var,
-                    portfolio_impact: trade.portfolio_impact,
-                    trailing_stoploss: trade.trailing_stoploss,
-                    stop_loss_price: trade.stop_loss_price,
-                    total_cost: trade.total_cost,
-                    remaining_shares: trade.remaining_shares,
-                    action_prices: trade.action_prices
-                })),
-                exposureMetrics: {
-                    totalExposure: activeTrades.reduce((sum, trade) => sum + (trade.portfolio_weight || 0), 0),
-                    avgRiskRewardRatio: activeTrades.reduce((sum, trade) => sum + (trade.risk_reward_ratio || 0), 0) / activeTrades.length,
-                    totalVar: activeTrades.reduce((sum, trade) => sum + (trade.current_var || 0), 0),
-                    totalUnrealizedPnL: activeTrades.reduce((sum, trade) => sum + (trade.unrealized_pnl || 0), 0),
-                    totalRealizedPnL: activeTrades.reduce((sum, trade) => sum + (trade.realized_pnl || 0), 0)
+            // Cache all the data
+            const completeData = {
+                currentCapital,
+                activeTrades: updatedTrades,
+                metrics: {
+                    ...metrics,
+                    exposureMetrics,
+                    portfolioAllocation,
+                    tradeMetrics: {
+                        openTrades: tradeCounts.filter(t => t.status === 'Open').length,
+                        closedTrades: closedTrades.length,
+                        totalTrades: tradeCounts.length
+                    }
                 },
-                timestamp: new Date().getTime(),
-                userId: user.id
+                startingCapital,
+                allTrades,
+                capitalHistory,
+                lastUpdate: new Date().toISOString()
             };
-            console.timeEnd('processQuotesTimer');
+            console.log('🔵 Caching complete data:', completeData);
+            setCachedData(CACHE_KEYS.PORTFOLIO, completeData);
 
-            console.log('Caching expanded market data:', marketData);
-            setCachedData(CACHE_KEYS.MARKET_DATA, marketData);
+            // Also log when we retrieve from cache
+            const cachedPortfolio = getCachedData(CACHE_KEYS.PORTFOLIO);
+            console.log('🟢 Verifying cached data:', cachedPortfolio);
 
             // Update UI state with latest data
             setCurrentCapital(latestCapital);
             setHistoricalMetrics(historicalMetrics);
             setCapitalHistory(capitalHistory);
             setLastUpdate(dayjs().format('HH:mm:ss'));
+
+            console.timeEnd('processQuotesTimer');
         } catch (error) {
             console.error('Error updating market data:', error);
             toast.error('Failed to update market data');
         } finally {
+            setMetricsLoading(false);
             console.timeEnd(TIMERS.UPDATE_MARKET_DATA);
         }
     };
