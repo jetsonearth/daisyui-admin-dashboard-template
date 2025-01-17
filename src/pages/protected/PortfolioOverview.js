@@ -2,29 +2,18 @@ import React, { useState, useEffect, useRef, useCallback } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { supabase } from '../../config/supabaseClient'
 import { toast } from 'react-toastify'
-import TitleCard from '../../components/Cards/TitleCard'
 import Chart from 'chart.js/auto'
 import dayjs from 'dayjs'
 import { MetricsService } from '../../features/metrics/metricsService';
-import { closeTrade } from '../../features/trades/tradesSlice'
 import TradeHistoryModal from '../../features/user/components/TradeHistory/TradeHistoryModal';
 import DayTradesModal from '../../features/user/components/TradeHistory/DayTradesModal';
 import { Trade, TRADE_STATUS, DIRECTIONS, ASSET_TYPES, STRATEGIES, SETUPS } from '../../types/index';
 import { capitalService } from '../../services/capitalService'
 import { marketDataService } from '../../features/marketData/marketDataService'
-import { userSettingsService } from '../../services/userSettingsService'
 import { DeltaGauge } from '../../components/charts/DeltaGauge';
-import { DeltaSparkline } from '../../components/charts/DeltaSparkline';
 import TradeCalendar from '../../components/calendar/TradeCalendar';
-import ReactApexChart from 'react-apexcharts';
-import { fetchTradeDetails, selectTradeDetails } from '../../features/trades/tradeDetailsSlice';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RecentTradesPerformance } from '../../features/metrics/components/RecentTradesPerformance';
-
-// const TRADE_CACHE_KEY = 'edge_app_trade_cache';
-// const MARKET_DATA_CACHE_KEY = 'edge_app_market_data_cache';
-// const CACHE_EXPIRY_DAYS = 7;
-// const MARKET_DATA_CACHE_EXPIRY = 15 * 60 * 1000; // 15 minutes in milliseconds
 
 const CACHE_KEYS = {
     PORTFOLIO: 'portfolio_complete_cache',
@@ -143,11 +132,6 @@ function PortfolioOverview() {
     const [historicalMetrics, setHistoricalMetrics] = useState([])
     const [capitalHistory, setCapitalHistory] = useState([])
     const [allTradesForCalendar, setAllTradesForCalendar] = useState([]);
-    const [capitalComposition, setCapitalComposition] = useState({
-        startingCapital: 0,
-        realizedPnL: 0,
-        unrealizedPnL: 0
-    });
     const capitalChartRef = useRef(null);
     const capitalChartInstance = useRef(null);
     const compositionChartRef = useRef(null);
@@ -743,10 +727,15 @@ function PortfolioOverview() {
     }, [isAutoRefresh]);
 
     // Function to update market data
+    const [updateButtonLoading, setUpdateButtonLoading] = useState(false);
     const updateMarketData = async () => {
         console.time(TIMERS.UPDATE_MARKET_DATA);
+        setUpdateButtonLoading(true);
 
-        if (!activeTrades || activeTrades.length === 0) return;
+        if (!activeTrades || activeTrades.length === 0) {
+            setUpdateButtonLoading(false);
+            return;
+        }
 
         try {
             // Only set metricsLoading, not the main loading state
@@ -856,6 +845,12 @@ function PortfolioOverview() {
 
             console.log('Setting metrics with exposureMetrics:', exposureMetrics);
 
+            // Calculate portfolio allocation
+            const portfolioAllocation = openTrades.reduce((sum, trade) => {
+                const marketValue = (trade.last_price || trade.entry_price) * trade.remaining_shares;
+                return sum + ((marketValue / currentCapital) * 100);
+            }, 0);
+
             // Update all metrics in a single call to prevent overwrites
             setMetrics(prevMetrics => ({
                 ...prevMetrics,
@@ -863,6 +858,7 @@ function PortfolioOverview() {
                 totalProfits,
                 totalLosses,
                 winRate,
+                portfolioAllocation,
                 ner: exposureMetrics.ner,
                 nep: exposureMetrics.nep,
                 deltaNE: exposureMetrics.deltaNE,
@@ -900,14 +896,6 @@ function PortfolioOverview() {
                 };
             });
 
-            // Calculate portfolio allocation
-            const totalValue = updatedTrades.reduce((sum, trade) => {
-                return sum + (trade.current_value || 0);
-            }, 0);
-
-            const portfolioAllocation = (totalValue / currentCapital) * 100;
-
-            // Update the trades only after we have all the data
             setActiveTrades(updatedTrades);
 
             // Get historical metrics and capital data
@@ -921,20 +909,6 @@ function PortfolioOverview() {
             // Use the latest capital from history
             console.log(capitalHistory);
             const latestCapital = capitalHistory[capitalHistory.length - 1].capital_amount;
-
-            // Calculate capital composition
-            const updateCapitalComposition = () => {
-                const latestCapitalChange = capitalHistory[capitalHistory.length - 1];
-                if (latestCapitalChange) {
-                    setCapitalComposition({
-                        startingCapital: currentCapital - (latestCapitalChange.realized_pnl || 0) - (latestCapitalChange.unrealized_pnl || 0),
-                        realizedPnL: latestCapitalChange.realized_pnl || 0,
-                        unrealizedPnL: latestCapitalChange.unrealized_pnl || 0
-                    });
-                }
-            };
-
-            updateCapitalComposition();
 
             await new Promise(resolve => setTimeout(resolve, 0)); // Allow state updates to complete
 
@@ -975,7 +949,8 @@ function PortfolioOverview() {
             console.error('Error updating market data:', error);
             toast.error('Failed to update market data');
         } finally {
-            setMetricsLoading(false);
+            setUpdateButtonLoading(false);
+            setLastUpdate(dayjs().format('MMM D, YYYY h:mm A'));
             console.timeEnd(TIMERS.UPDATE_MARKET_DATA);
         }
     };
@@ -996,7 +971,6 @@ function PortfolioOverview() {
                     setCurrentCapital(marketData.currentCapital);
                     setHistoricalMetrics(marketData.historicalMetrics);
                     setCapitalHistory(marketData.capitalHistory);
-                    setCapitalComposition(marketData.capitalComposition);
                     setLastUpdate(dayjs(marketData.timestamp).format('HH:mm:ss'));
                 }
             };
@@ -1031,33 +1005,6 @@ function PortfolioOverview() {
         }
         console.timeEnd("fetchCapitalHistoryTimer");
     }, [lastUpdate]);
-
-    // Memoize capital calculations to avoid unnecessary recalculations
-    const calculateCapitalComposition = useCallback(async () => {
-        try {
-            const updateCapitalComposition = () => {
-                // Get the latest capital change record
-                const latestCapitalChange = capitalHistory[capitalHistory.length - 1];
-
-                if (latestCapitalChange) {
-                    setCapitalComposition({
-                        startingCapital: currentCapital - (latestCapitalChange.realized_pnl || 0) - (latestCapitalChange.unrealized_pnl || 0),
-                        realizedPnL: latestCapitalChange.realized_pnl || 0,
-                        unrealizedPnL: latestCapitalChange.unrealized_pnl || 0
-                    });
-                }
-            };
-
-            updateCapitalComposition();
-        } catch (error) {
-            console.error('Error calculating capital composition:', error);
-        }
-    }, [currentCapital, capitalHistory]);
-
-    // Update composition when trades change
-    useEffect(() => {
-        calculateCapitalComposition();
-    }, [calculateCapitalComposition]);
 
     useEffect(() => {
         const fetchHistoricalData = async () => {
@@ -1333,91 +1280,6 @@ function PortfolioOverview() {
         };
     }, [metrics.win_rate]);
 
-    useEffect(() => {
-        if (!compositionChartRef.current) return;
-
-        // Destroy existing chart if it exists
-        if (compositionChartInstance.current) {
-            compositionChartInstance.current.destroy();
-        }
-
-        const ctx = compositionChartRef.current.getContext('2d');
-
-        compositionChartInstance.current = new Chart(ctx, {
-            type: 'bar',
-            data: {
-                labels: ['Capital'],
-                datasets: [
-                    {
-                        label: 'Starting',
-                        data: [capitalComposition.startingCapital],
-                        backgroundColor: '#374151', // gray-700
-                        barPercentage: 1,
-                        stack: 'stack0',
-                        order: 1
-                    },
-                    {
-                        label: 'Realized',
-                        data: [capitalComposition.realizedPnL],
-                        backgroundColor: capitalComposition.realizedPnL >= 0 ? '#10b981' : '#ef4444', // emerald-500 : red-500
-                        barPercentage: 1,
-                        stack: 'stack1',
-                        order: 2
-                    },
-                    {
-                        label: 'Unrealized',
-                        data: [capitalComposition.unrealizedPnL],
-                        backgroundColor: capitalComposition.unrealizedPnL >= 0 ? '#10b981' : '#ef4444', // emerald-500 : red-500
-                        barPercentage: 1,
-                        stack: 'stack2',
-                        order: 3
-                    }
-                ]
-            },
-            options: {
-                indexAxis: 'y',
-                responsive: true,
-                maintainAspectRatio: false,
-                plugins: {
-                    legend: {
-                        display: false
-                    },
-                    tooltip: {
-                        enabled: false
-                    }
-                },
-                scales: {
-                    x: {
-                        stacked: false,
-                        display: false,
-                        grid: {
-                            display: false
-                        }
-                    },
-                    y: {
-                        stacked: false,
-                        display: false,
-                        grid: {
-                            display: false
-                        }
-                    }
-                }
-            }
-        });
-
-        return () => {
-            if (compositionChartInstance.current) {
-                compositionChartInstance.current.destroy();
-            }
-        };
-    }, [capitalComposition]);
-
-    // Add this function near your other data processing functions
-    // Removed getRecentTradesData
-
-    // Add this near your other chart options
-    // Removed recentTradesChartOptions
-
     // Add realtime subscription for trade updates
     useEffect(() => {
         if (!cachedUser) return;
@@ -1569,8 +1431,14 @@ function PortfolioOverview() {
                             <div className="w-full flex justify-between items-center">
                                 <div className="flex items-center gap-4">
                                     <h2 className="text-2xl top-2 font-semibold mb-1">Active Trades</h2>
-                                    <div className="badge badge-primary badge-lg">
+                                    <div className="badge badge-info badge-lg">
                                         {(metrics?.portfolioAllocation || 0).toFixed(1)}% Allocated
+                                    </div>
+                                    <div className={`badge badge-error badge-lg ${metricsLoading ? 'opacity-100' : ''}`}>
+                                        Open Risk {Number(metrics?.oer || 0).toFixed(1)}%
+                                    </div>
+                                    <div className={`badge badge-success badge-lg ${metricsLoading ? 'opacity-100' : ''}`}>
+                                        Open Profit {Number(metrics?.oep || 0).toFixed(1)}%
                                     </div>
                                 </div>
                                 <div className="absolute top-6 right-5 flex items-center gap-4">
@@ -1582,11 +1450,12 @@ function PortfolioOverview() {
                                     </button>
                                     <button
                                         onClick={() => updateMarketData()}
-                                        className="btn btn-sm btn-info"
+                                        className={`btn btn-sm btn-info ${updateButtonLoading ? 'loading loading-spinner' : ''}`}
+                                        disabled={updateButtonLoading}
                                     >
-                                        Update Prices
+                                        <span className={updateButtonLoading ? 'opacity-100' : ''}>Update Prices</span>
                                     </button>
-                                    {lastUpdate && <span className="text-sm text-gray-500">Last update: {lastUpdate}</span>}
+                                    {lastUpdate && <span className="text-sm text-gray-500">Last update: {dayjs(lastUpdate).format('MMM D, YYYY h:mm A')}</span>}
                                 </div>
                             </div>
                         }
@@ -1987,54 +1856,6 @@ function PortfolioOverview() {
                                 </div>
                             </div>
                         </div>
-
-                        {/* <div className="grid grid-cols-2 gap-4">
-                            <div className="h-48 bg-base-100 p-6 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow col-span-2">
-                                <div className="text-primary text-sm font-semibold mb-4">Capital Breakdown</div>
-                                <div className="flex-1 flex flex-col">
-                                    <div className="flex justify-between text-sm text-gray-400 mb-1">
-                                        <span>Starting Capital</span>
-                                        <span>Realized P&L</span>
-                                        <span>Unrealized P&L</span>
-                                    </div>
-                                    <div className="flex justify-between mb-3">
-                                        <span className="text-base font-medium">
-                                            ${capitalComposition.startingCapital.toLocaleString()}
-                                        </span>
-                                        <span className={`text-base font-medium ${capitalComposition.realizedPnL >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-                                            {capitalComposition.realizedPnL >= 0 ? '+' : '-'}${Math.abs(capitalComposition.realizedPnL).toLocaleString()}
-                                        </span>
-                                        <span className={`text-base font-medium ${capitalComposition.unrealizedPnL >= 0 ? 'text-emerald-500' : 'text-red-500'}`}>
-                                            {capitalComposition.unrealizedPnL >= 0 ? '+' : '-'}${Math.abs(capitalComposition.unrealizedPnL).toLocaleString()}
-                                        </span>
-                                    </div>
-                                    <div className="h-16 mb-4">
-                                        <ReactApexChart
-                                            options={compositionChartOptions}
-                                            series={[
-                                                {
-                                                    name: 'Starting Capital',
-                                                    data: [Math.abs(capitalComposition.startingCapital)]
-                                                },
-                                                {
-                                                    name: 'Realized P&L',
-                                                    data: [Math.abs(capitalComposition.realizedPnL)]
-                                                },
-                                                {
-                                                    name: 'Unrealized P&L',
-                                                    data: [Math.abs(capitalComposition.unrealizedPnL)]
-                                                }
-                                            ]}
-                                            type="bar"
-                                            height={32}
-                                        />
-                                    </div>
-                                    <div className="space-y-1 mt-auto">
-                                    </div>
-
-                                </div>
-                            </div>
-                        </div> */}
                     </div>
                 </div>
                 {/* Trade History Modal */}

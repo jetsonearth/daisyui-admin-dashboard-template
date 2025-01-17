@@ -68,7 +68,15 @@ const MarketContextAnalysis = () => {
             try {
                 setLoading(true);
                 // Fetch trades
-                const fetchedTrades = await metricsService.fetchTrades();
+                const fetchedTrades = await metricsService.fetchTrades({
+                    columns: [
+                        'ticker',
+                        'risk_reward_ratio',
+                        'exit_datetime',
+                        'realized_pnl',
+                        'status'
+                    ]
+                });
                 setTrades(fetchedTrades);
 
                 // Calculate date range
