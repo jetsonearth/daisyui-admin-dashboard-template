@@ -2,7 +2,7 @@ import { supabase } from '../../../config/supabaseClient';
 import { toast } from 'react-toastify';
 import { metricsService } from '../../../features/metrics/metricsService';
 import { capitalService } from '../../../services/capitalService';
-import { TradeDetails, MetricsState, TRADE_STATUS, DIRECTIONS } from '../../../types';
+import { TradeDetails, MetricsState, TRADE_STATUS, DIRECTIONS, TRADE } from '../../../types';
 import { tradeMetricsService } from './tradeMetricsService';
 
 export const tradeSubmissionService = {
@@ -43,6 +43,14 @@ export const tradeSubmissionService = {
             const { totalShares, remainingShares, entryPrice, exitPrice, avgCost, trimmedPercentage, realizedGain, realizedPercentage } = 
                 tradeMetricsService.calculateTradeBaseValues(tradeDetails.actions);
 
+            console.log("Base Values for Trade Submission:", 
+                totalShares,
+                remainingShares,
+                entryPrice,
+                avgCost,
+                trimmedPercentage,
+                realizedGain);
+
             // Calculate metrics using the metrics service
             const updatedMetrics = await tradeMetricsService.calculateMetrics(
                 tradeDetails,
@@ -57,6 +65,7 @@ export const tradeSubmissionService = {
                 initialMetricsState
             );
 
+            console.log("Updated Metrics for Trade Submission:", updatedMetrics);
             setMetrics(updatedMetrics);
 
             const updatedTrade = {
@@ -125,6 +134,7 @@ export const tradeSubmissionService = {
             };
 
             console.log('📊 Updated trade from calculateMetrics, let us see if we need handletrademod 👀 👀 👀:', updatedTrade);
+
             let result: any;
             if (existingTrade) {
                 const { data, error } = await supabase
@@ -149,27 +159,8 @@ export const tradeSubmissionService = {
                 console.log('📊 New trade created:', result[0].id);
             }
             
-            // Handle closed trades
-            // if (result[0].status === TRADE_STATUS.CLOSED) {
-            //     // Notify metrics update start
-            //     toast.loading('Updating performance metrics...', {
-            //         id: 'metrics-update',
-            //         duration: Infinity,
-            //         icon: '📈',
-            //         style: {
-            //             background: 'var(--base-100)',
-            //             color: 'var(--base-content)',
-            //             borderRadius: '0.5rem',
-            //             padding: '1rem',
-            //         }
-            //     });
-
-            //     // Calculate efficiencies with the trade's prices
-            //     await metricsService.handleTradeModification(user.id, result[0]);
-
-            //     // Dismiss metrics update notification
-            //     toast.dismiss('metrics-update');
-            // }
+            // Always update exposure metrics when a trade is added/modified
+            await metricsService.handleTradeModification(user.id, result[0]);
 
             // If this is a modification of an existing trade, check for deleted closing actions
             if (existingTrade && existingTrade.action_types) {

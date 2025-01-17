@@ -234,16 +234,8 @@ export class MetricsService {
 
     public calculateRiskRewardRatio(trade: Trade): number {
         try {
-            console.log("🔍 calculateRiskRewardRatio called with trade:", trade.id, trade.ticker);
-            console.log("🔍 trade status:", trade.status);
-            console.log("🔍 Stack trace:", new Error().stack);
-
             // Calculate total risk for the position
             const totalRisk = trade.risk_per_share * trade.total_shares;
-
-            console.log("total shares", trade.total_shares);
-            console.log("risk per share", trade.risk_per_share);
-            console.log("Total Risk:", totalRisk);
 
             // For closed trades, use realized PnL
             if (trade.remaining_shares === 0) {
@@ -1035,13 +1027,13 @@ export class MetricsService {
 
     async handleTradeModification(userId: string, modifiedTrade: Trade): Promise<void> {
         try {
-            console.log('📊 Starting handleTradeModification for trade:', modifiedTrade.id);
-            console.log('📊 Trade status:', modifiedTrade.status);
-            console.log('📊 Trade details:', {
-                direction: modifiedTrade.direction,
-                stopLoss: modifiedTrade.stop_loss_price,
-                actions: modifiedTrade.action_prices
-            });
+            // console.log('📊 Starting handleTradeModification for trade:', modifiedTrade.id);
+            // console.log('📊 Trade status:', modifiedTrade.status);
+            // console.log('📊 Trade details:', {
+            //     direction: modifiedTrade.direction,
+            //     stopLoss: modifiedTrade.stop_loss_price,
+            //     actions: modifiedTrade.action_prices
+            // });
     
             // Calculate metrics for the trade
             const remainingShares = modifiedTrade.action_types?.reduce((total, type, index) => {
@@ -1049,7 +1041,7 @@ export class MetricsService {
                 return type === 'BUY' ? total + shares : total - shares;
             }, 0) || 0;
 
-            console.log('📊 Remaining shares:', remainingShares);
+            // console.log('📊 Remaining shares:', remainingShares);
 
             // For closed trades, calculate final metrics
             if (modifiedTrade.status === TRADE_STATUS.CLOSED || remainingShares === 0) {
@@ -1123,8 +1115,8 @@ export class MetricsService {
                 console.log('✅ Successfully updated trade metrics');
             }
     
-            // Invalidate cache to force refresh of metrics
-            this.invalidateMetricsCache();
+            // // Invalidate cache to force refresh of metrics
+            // this.invalidateMetricsCache();
     
             // Update portfolio metrics
             await this.fetchLatestPortfolioMetrics(userId, true);

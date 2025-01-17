@@ -19,6 +19,7 @@ import TradeCalendar from '../../components/calendar/TradeCalendar';
 import ReactApexChart from 'react-apexcharts';
 import { fetchTradeDetails, selectTradeDetails } from '../../features/trades/tradeDetailsSlice';
 import { motion, AnimatePresence } from 'framer-motion';
+import { RecentTradesPerformance } from '../../features/metrics/components/RecentTradesPerformance';
 
 // const TRADE_CACHE_KEY = 'edge_app_trade_cache';
 // const MARKET_DATA_CACHE_KEY = 'edge_app_market_data_cache';
@@ -32,8 +33,8 @@ const CACHE_KEYS = {
 };
 
 const CACHE_DURATION = {
-    PORTFOLIO: 30 * 60 * 1000,  // 30 minutes
-    MARKET_DATA: 15 * 60 * 1000, // 15 minutes
+    PORTFOLIO: 20 * 60 * 1000,  // 20 minutes
+    MARKET_DATA: 20 * 60 * 1000, // 20 minutes
     TRADES: 60 * 60 * 1000      // 1 hour
 };
 
@@ -108,79 +109,7 @@ const LoadingBar = ({ tradeId }) => {
     );
 };
 
-// const getTradeCache = () => {
-//     try {
-//         const cache = localStorage.getItem(TRADE_CACHE_KEY);
-//         if (!cache) return {};
 
-//         const parsedCache = JSON.parse(cache);
-//         const now = new Date().getTime();
-
-//         // Clean expired entries
-//         const cleanedCache = Object.entries(parsedCache).reduce((acc, [key, value]) => {
-//             if (now - value.timestamp < CACHE_EXPIRY_DAYS * 24 * 60 * 60 * 1000) {
-//                 acc[key] = value.data;
-//             }
-//             return acc;
-//         }, {});
-
-//         return cleanedCache;
-//     } catch (error) {
-//         console.error('Error reading trade cache:', error);
-//         return {};
-//     }
-// };
-
-// const setTradeCache = (tradeId, tradeData) => {
-//     try {
-//         const existingCache = JSON.parse(localStorage.getItem(TRADE_CACHE_KEY) || '{}');
-//         const updatedCache = {
-//             ...existingCache,
-//             [tradeId]: {
-//                 data: tradeData,
-//                 timestamp: new Date().getTime()
-//             }
-//         };
-//         localStorage.setItem(TRADE_CACHE_KEY, JSON.stringify(updatedCache));
-//     } catch (error) {
-//         console.error('Error saving to trade cache:', error);
-//     }
-// };
-
-// // Get market data from cache
-// const getMarketDataCache = () => {
-//     try {
-//         const cache = localStorage.getItem(MARKET_DATA_CACHE_KEY);
-//         if (!cache) return null;
-
-//         const parsedCache = JSON.parse(cache);
-//         const now = new Date().getTime();
-
-//         // Check if cache is expired (15 minutes)
-//         if (now - parsedCache.timestamp > MARKET_DATA_CACHE_EXPIRY) {
-//             localStorage.removeItem(MARKET_DATA_CACHE_KEY);
-//             return null;
-//         }
-
-//         return parsedCache.data;
-//     } catch (error) {
-//         console.error('Error reading market data cache:', error);
-//         return null;
-//     }
-// };
-
-// // Set market data to cache
-// const setMarketDataCache = (marketData) => {
-//     try {
-//         const cacheData = {
-//             data: marketData,
-//             timestamp: new Date().getTime()
-//         };
-//         localStorage.setItem(MARKET_DATA_CACHE_KEY, JSON.stringify(cacheData));
-//     } catch (error) {
-//         console.error('Error saving market data cache:', error);
-//     }
-// };
 
 // Time filter buttons configuration
 const timeFilters = [
@@ -301,22 +230,6 @@ function PortfolioOverview() {
 
     // Add cached user state
     const [cachedUser, setCachedUser] = useState(null);
-
-    // useEffect(() => {
-    //     const fetchUserSettings = async () => {
-    //         const timerName = "Fetching User Settings";
-    //         console.time(timerName);
-    //         try {
-    //             const settings = await userSettingsService.getUserSettings();
-    //             setStartingCapital(settings.starting_cash ?? 25000); // Fallback to 25000 if not set
-    //         } catch (error) {
-    //             console.error('Error fetching user settings:', error);
-    //         }
-    //         console.timeEnd(timerName);
-    //     };
-
-    //     fetchUserSettings();
-    // }, []); // Empty dependency array to run only once on mount
 
     // Initialize metrics with default values
     const [metrics, setMetrics] = useState({
@@ -840,7 +753,7 @@ function PortfolioOverview() {
             setMetricsLoading(true);
 
             // Get open trades with minimal columns for PnL and exposure
-            const [{ data: openTrades }, { data: recentTrades }] = await Promise.all([
+            const [{ data: openTrades }, { data: recentTrades }, { data: allTrades }] = await Promise.all([
                 supabase
                     .from('trades')
                     .select(`*`)
@@ -869,6 +782,35 @@ function PortfolioOverview() {
                     `)
                     .eq('user_id', cachedUser.id)
                     .gte('entry_datetime', dayjs().subtract(15, 'days').toISOString())
+                    .order('entry_datetime', { ascending: false }),
+
+                // Add this to fetch ALL trades
+                supabase
+                    .from('trades')
+                    .select(`
+                        id,
+                        ticker,
+                        entry_price,
+                        remaining_shares,
+                        status,
+                        direction,
+                        stop_loss_price,
+                        unrealized_pnl_percentage,
+                        realized_pnl_percentage,
+                        unrealized_pnl,
+                        realized_pnl,
+                        entry_datetime,    
+                        exit_datetime,
+                        risk_reward_ratio,     
+                        last_price,                   
+                        total_shares,
+                        total_cost,
+                        strategy,
+                        current_var,
+                        trimmed_percentage,
+                        action_prices
+                    `)
+                    .eq('user_id', cachedUser.id)
                     .order('entry_datetime', { ascending: false })
             ]);
 
@@ -994,12 +936,14 @@ function PortfolioOverview() {
 
             updateCapitalComposition();
 
+            await new Promise(resolve => setTimeout(resolve, 0)); // Allow state updates to complete
+
             // Cache all the data
             const completeData = {
                 currentCapital,
                 activeTrades: updatedTrades,
                 metrics: {
-                    ...metrics,
+                    ...metrics, // This will now have the updated values
                     exposureMetrics,
                     portfolioAllocation,
                     tradeMetrics: {
@@ -1009,7 +953,7 @@ function PortfolioOverview() {
                     }
                 },
                 startingCapital,
-                allTrades,
+                allTrades: allTrades || [],  // Store ALL trades here
                 capitalHistory,
                 lastUpdate: new Date().toISOString()
             };
@@ -1067,7 +1011,7 @@ function PortfolioOverview() {
         if (lastUpdate) {
             const fetchCapitalHistory = async () => {
                 try {
-                    const { data: { user }, error: userError } = await supabase.auth.getUser();
+                    const { data: { user } } = await supabase.auth.getUser();
 
                     const { data, error } = await supabase
                         .from('capital_changes')
@@ -1468,6 +1412,12 @@ function PortfolioOverview() {
         };
     }, [capitalComposition]);
 
+    // Add this function near your other data processing functions
+    // Removed getRecentTradesData
+
+    // Add this near your other chart options
+    // Removed recentTradesChartOptions
+
     // Add realtime subscription for trade updates
     useEffect(() => {
         if (!cachedUser) return;
@@ -1523,7 +1473,7 @@ function PortfolioOverview() {
                 {/* Metrics Row */}
                 <div className="grid grid-cols-5 gap-5 mb-7">
                     {/* Each metric card with better overflow handling */}
-                    <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 h-36">
+                    <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 shadow">
                         <div className="stat">
                             <div className="flex flex-col p-2"> {/* Added wrapper div with padding */}
                                 <div className="stat-title text-base text-gray-400 mb-1">Current Capital</div>
@@ -1549,7 +1499,7 @@ function PortfolioOverview() {
                     </div>
 
                     {/* Average RRR Card */}
-                    <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 h-36">
+                    <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 shadow">
                         <div className="stat">
                             <div className="flex flex-col p-2"> {/* Added wrapper div with padding */}
                                 <div className="stat-title text-base text-gray-400">Average RRR</div>
@@ -1572,7 +1522,7 @@ function PortfolioOverview() {
                     </div>
 
                     {/* Win Rate Card - Already has good spacing */}
-                    <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 h-36">
+                    <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 shadow">
                         <div className="stat">
                             <div className="flex flex-col p-2"> {/* Made consistent with other cards */}
                                 <div className="stat-title text-base text-gray-400">Win Rate</div>
@@ -1885,7 +1835,10 @@ function PortfolioOverview() {
 
                     {/* Right Side Stats - Spans 7 columns */}
                     <div className="col-span-4 space-y-4">
-                        {/* Win Rate, PnL and Streak Grid */}
+                        <div className="w-full">
+                            <RecentTradesPerformance trades={allTradesForCalendar} />
+                        </div>
+                        
                         <div className="grid grid-cols-2 gap-4">
                             {/* New Exposure */}
                             <div className="h-48 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
@@ -2004,7 +1957,7 @@ function PortfolioOverview() {
 
                             {/* Average Trade Card - Updated to match */}
                             <div className="h-48 bg-base-100 p-6 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
-                                <div className="text-primary text-sm font-semibold mb-2">Average Trade</div>
+                                <div className="text-primary text-sm font-semibold mb-2">Average Trade Performance</div>
                                 <div className="flex-1 flex flex-col justify-center"> {/* Added justify-center */}
                                     <div className="grid grid-cols-2 gap-x-12 gap-y-6"> {/* Increased gaps */}
                                         {/* Win Side */}
@@ -2034,10 +1987,10 @@ function PortfolioOverview() {
                                 </div>
                             </div>
                         </div>
-                        <div className="grid grid-cols-2 gap-4">
+
+                        {/* <div className="grid grid-cols-2 gap-4">
                             <div className="h-48 bg-base-100 p-6 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow col-span-2">
                                 <div className="text-primary text-sm font-semibold mb-4">Capital Breakdown</div>
-                                {/* Capital Composition */}
                                 <div className="flex-1 flex flex-col">
                                     <div className="flex justify-between text-sm text-gray-400 mb-1">
                                         <span>Starting Capital</span>
@@ -2078,9 +2031,10 @@ function PortfolioOverview() {
                                     </div>
                                     <div className="space-y-1 mt-auto">
                                     </div>
+
                                 </div>
                             </div>
-                        </div>
+                        </div> */}
                     </div>
                 </div>
                 {/* Trade History Modal */}
