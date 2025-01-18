@@ -7,6 +7,8 @@ import  {  removeNotificationMessage } from "../features/common/headerSlice"
 import {NotificationContainer, NotificationManager} from 'react-notifications';
 import 'react-notifications/lib/notifications.css';
 import ModalLayout from "./ModalLayout"
+import { ToastContainer } from 'react-toastify'
+import 'react-toastify/dist/ReactToastify.css'
 
 function Layout(){
   const dispatch = useDispatch()
@@ -40,6 +42,19 @@ function Layout(){
       {/* Modal layout container */}
         <ModalLayout />
 
+        {/* Toast Container */}
+        <ToastContainer
+          position="top-right"
+          autoClose={3000}
+          hideProgressBar={false}
+          newestOnTop
+          closeOnClick
+          rtl={false}
+          pauseOnFocusLoss
+          draggable
+          pauseOnHover
+          theme="light"
+        />
       </>
     )
 }

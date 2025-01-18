@@ -2,13 +2,13 @@ import { supabase } from '../../../config/supabaseClient';
 import { toast } from 'react-toastify';
 import { metricsService } from '../../../features/metrics/metricsService';
 import { capitalService } from '../../../services/capitalService';
-import { TradeDetails, MetricsState, TRADE_STATUS, DIRECTIONS, TRADE } from '../../../types';
+import { TradeDetails, MetricsState, TRADE_STATUS, DIRECTIONS, Trade } from '../../../types';
 import { tradeMetricsService } from './tradeMetricsService';
 
 export const tradeSubmissionService = {
     async submitTrade(
         tradeDetails: TradeDetails,
-        existingTrade: any,
+        existingTrade: Trade | null,
         metrics: MetricsState,
         setMetrics: (metrics: MetricsState) => void,
         onTradeAdded: () => void,
@@ -17,27 +17,19 @@ export const tradeSubmissionService = {
         setCalculationStage: (stage: string | null) => void,
         setShowMetrics: (show: boolean) => void,
         setMetricsModalProps: (props: any) => void,
-        initialMetricsState: MetricsState
-    ) {
+        initialMetricsState: MetricsState,
+        setIsLoading: (loading: boolean) => void
+    ) 
+    {
         try {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) {
                 toast.error('Please log in to add trades');
+                if (setIsLoading) setIsLoading(false);
                 return;
             }
 
-            // Notify submission start
-            toast.loading('Creating new trade...', {
-                id: 'trade-submission',
-                duration: Infinity,
-                icon: '🔄',
-                style: {
-                    background: 'var(--base-100)',
-                    color: 'var(--base-content)',
-                    borderRadius: '0.5rem',
-                    padding: '1rem',
-                }
-            });
+            const isNewTrade = !existingTrade;
 
             // Calculate base trade values using the metrics service
             const { totalShares, remainingShares, entryPrice, exitPrice, avgCost, trimmedPercentage, realizedGain, realizedPercentage } = 
@@ -265,6 +257,11 @@ export const tradeSubmissionService = {
                     });
                     console.log('✅ Performance metrics updated successfully');
                 }
+
+                // Only hide loading after success toast and callbacks
+                if (setIsLoading) {
+                    setIsLoading(false);
+                }
             }
 
             // Clear all caches after trade modification
@@ -272,14 +269,20 @@ export const tradeSubmissionService = {
             localStorage.removeItem('trades_cache');
             console.log('🧹 Cleared all caches after trade modification');
 
-            onTradeAdded?.();
+            // If successful, update UI and close modal
+            toast.success(isNewTrade ? "Trade created successfully!" : "Trade updated successfully!");
+
+            // Call callbacks if they exist
+            if (onTradeAdded) onTradeAdded();
             if (onSave) onSave();
-            onClose();
+            if (onClose) onClose();
+            
         } catch (error) {
-            console.error('❌ Error in tradeSubmissionService:', error);
-            toast.dismiss('trade-submission');
-            toast.dismiss('metrics-update');
-            toast.error(existingTrade ? 'Failed to update trade' : 'Failed to add trade');
+            toast.error("Failed to save trade");
+            // Hide loading on error
+            if (setIsLoading) {
+                setIsLoading(false);
+            }
             throw error;
         }
     },
@@ -345,7 +348,7 @@ export const tradeSubmissionService = {
             toast.success('Trade deleted successfully');
             return true;
         } catch (error) {
-            console.error('❌ Error deleting trade:', error);
+            console.error('Error deleting trade:', error);
             toast.dismiss('trade-deletion');
             toast.error('Failed to delete trade');
             throw error;

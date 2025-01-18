@@ -32,6 +32,7 @@ import {
 import annotationPlugin from 'chartjs-plugin-annotation';
 import DateTimePicker from '../../../../components/DateTimePicker'; // Import the new DateTimePicker component
 import { useTagsState, useNotesState, TagsSection, NotesSection } from './TagsAndNotes';
+import LoadingOverlay from '../../../../components/Loading/LoadingOverlay';
 
 ChartJS.register(
     CategoryScale,
@@ -672,6 +673,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     return (
         <>
             {isOpen && (
+                
                 <div className="fixed inset-0 z-50 flex items-center justify-center bg-black bg-opacity-50 p-4">
                     <div className="relative max-w-[90vw] max-h-[90vh] w-full h-full bg-base-100 rounded-lg shadow-xl overflow-auto">
                         <Tab.Group>
@@ -1059,7 +1061,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                 {/* Trade Stats Grid */}
                                                 <div className="grid grid-cols-6 gap-4">
                                                     {/* P&L Stats */}
-                                                    <div className="stats shadow bg-base-300/30 col-span-2">
+                                                    <div className="stats shadow bg-base-300/30">
                                                         <div className="stat p-2">
                                                             <div className="stat-title text-xs">P&L</div>
                                                             <div className={`stat-value text-lg ${metrics?.realized?.gain >= 0 ? 'text-success' : 'text-error'}`}>
@@ -1071,10 +1073,19 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                         </div>
                                                     </div>
 
+                                                    <div className="stats shadow bg-base-300/30">
+                                                        <div className="stat p-2">
+                                                            <div className="stat-title text-xs">Realized RRR</div>
+                                                            <div className={`stat-value text-lg ${metrics?.realized?.rrr >= 0 ? 'text-success' : 'text-error'}`}>
+                                                                {metrics?.realized?.rrr.toFixed(2)}
+                                                            </div>
+                                                        </div>
+                                                    </div>
+
                                                     {/* MAE Stats */}
                                                     <div className="stats shadow bg-base-300/30">
                                                         <div className="stat p-2">
-                                                            <div className="stat-title text-xs">Max DD</div>
+                                                            <div className="stat-title text-xs">Maximum Adverse Excursion (MAE)</div>
                                                             <div className="stat-value text-lg text-error">
                                                                 {metrics?.mae?.r ? `${metrics?.mae?.r.toFixed(2)}R` : '-'}
                                                             </div>
@@ -1084,7 +1095,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                     {/* MFE Stats */}
                                                     <div className="stats shadow bg-base-300/30">
                                                         <div className="stat p-2">
-                                                            <div className="stat-title text-xs">Max Profit</div>
+                                                            <div className="stat-title text-xs">Maximum Favorable Excursion (MFE)</div>
                                                             <div className="stat-value text-lg text-success">
                                                                 {metrics?.mfe?.r ? `${metrics?.mfe?.r.toFixed(2)}R` : '-'}
                                                             </div>

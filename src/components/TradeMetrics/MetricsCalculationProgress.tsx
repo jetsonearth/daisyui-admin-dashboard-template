@@ -36,6 +36,7 @@ const MetricsCalculationProgress = ({
     const containerRef = useRef<HTMLDivElement>(null);
     const [scriptLoaded, setScriptLoaded] = useState(false);
     const [chartReady, setChartReady] = useState(false);
+    const [isCalculating, setIsCalculating] = useState(false);
 
     // Auto-fill MAE for losing trades
     useEffect(() => {
@@ -203,26 +204,22 @@ const MetricsCalculationProgress = ({
         };
     }, [isVisible, ticker, stage, scriptLoaded, widgetConfig]);
 
-    const handleSubmit = () => {
-        if (!minPrice || !maxPrice) {
-            toast.error('Please enter both MAE and MFE values');
-            return;
-        }
+    const handleSubmit = async () => {
+        setIsCalculating(true);
         onPricesSubmit?.(Number(minPrice), Number(maxPrice));
+        // Don't set isCalculating to false here, let the parent component control it
     };
 
     if (!isVisible || !stage) return null;
 
     const stages = {
         fetching: {
-            title: 'Analyze Price Action',
-            description: 'Please enter the lowest and highest prices during your trade.',
-            progress: 33
+            title: 'Analyze Trade Performance',
+            description: 'Please review the trade details and provide the maximum adverse excursion (MAE) and maximum favorable excursion (MFE) for this trade.'
         },
         calculating: {
             title: 'Calculating Metrics',
-            description: 'Computing trade performance metrics...',
-            progress: 66
+            description: 'Please wait while we calculate advanced metrics for your trade...'
         }
     };
 
@@ -324,17 +321,32 @@ const MetricsCalculationProgress = ({
                         {/* Action Buttons */}
                         <div className="flex justify-end gap-4">
                             <button
-                                onClick={() => onPricesSubmit?.(0, 0)}
+                                onClick={() => {
+                                    console.log(' Skip Analysis clicked - forwarding prices (0,0)');
+                                    onPricesSubmit?.(0, 0);
+                                }}
                                 className="btn btn-error btn-lg px-8 hover:bg-base-200"
+                                disabled={isCalculating}
                             >
                                 Skip Analysis
                             </button>
+
                             <button
-                                onClick={handleSubmit}
-                                className="btn btn-primary btn-lg px-8"
-                                disabled={!minPrice || !maxPrice}
+                                onClick={() => {
+                                    console.log(` Continue Analysis clicked - forwarding prices (${minPrice},${maxPrice})`);
+                                    handleSubmit();
+                                }}
+                                className="btn btn-success btn-lg px-8"
+                                disabled={!minPrice || !maxPrice || isCalculating}
                             >
-                                Continue with Analysis
+                                {isCalculating ? (
+                                    <div className="flex items-center gap-2">
+                                        <span className="loading loading-spinner loading-md"></span>
+                                        <span>Calculating Advanced Metrics...</span>
+                                    </div>
+                                ) : (
+                                    'Continue with Analysis'
+                                )}
                             </button>
                         </div>
                     </>

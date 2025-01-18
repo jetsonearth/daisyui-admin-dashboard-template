@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useRef, useCallback } from 'react'
+import React, { useState, useEffect, useCallback, useRef } from 'react'
 import { useDispatch, useSelector } from 'react-redux'
 import { supabase } from '../../config/supabaseClient'
 import { toast } from 'react-toastify'
@@ -14,6 +14,7 @@ import { DeltaGauge } from '../../components/charts/DeltaGauge';
 import TradeCalendar from '../../components/calendar/TradeCalendar';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RecentTradesPerformance } from '../../features/metrics/components/RecentTradesPerformance';
+import LoadingOverlay from '../../components/Loading/LoadingOverlay';
 
 const CACHE_KEYS = {
     PORTFOLIO: 'portfolio_complete_cache',
@@ -734,6 +735,7 @@ function PortfolioOverview() {
 
         if (!activeTrades || activeTrades.length === 0) {
             setUpdateButtonLoading(false);
+            setMetricsLoading(false);
             return;
         }
 
@@ -950,7 +952,7 @@ function PortfolioOverview() {
             toast.error('Failed to update market data');
         } finally {
             setUpdateButtonLoading(false);
-            setLastUpdate(dayjs().format('MMM D, YYYY h:mm A'));
+            setMetricsLoading(false);  // Always clear metrics loading state
             console.timeEnd(TIMERS.UPDATE_MARKET_DATA);
         }
     };
@@ -1309,11 +1311,11 @@ function PortfolioOverview() {
     }, [cachedUser]);
 
     return (
-        <>
-            <AnimatePresence>
-                {loadingTradeId && <LoadingBar tradeId={loadingTradeId} />}
-            </AnimatePresence>
-            <div>
+        <LoadingOverlay 
+            loading={loading || metricsLoading} 
+            message={loading ? "Loading portfolio data..." : "Updating metrics..."}
+        >
+            <div className="flex flex-col gap-6">
                 {/* Top Header with Date and Time Filters */}
                 <div className="flex justify-between items-center mb-6">
                     <div className="text-2xl font-bold">{currentDate}</div>
@@ -1883,7 +1885,7 @@ function PortfolioOverview() {
                     onTradeClick={handleTradeClick}
                 />
             </div>
-        </>
+        </LoadingOverlay>
     )
 }
 

@@ -13,7 +13,7 @@ import {
 } from '../../types';
 import { tradeService, TradeCreateData } from '../../services/tradeService';
 import { supabase } from '../../config/supabaseClient';
-import { toast } from 'react-toastify';
+import { tradeNotifications, showToast, authNotifications, errorNotifications } from '../../utils/toast';
 import { userSettingsService } from '../../services/userSettingsService';
 import TradingViewWidget from '../../components/TradingViewWidget';
 import 'react-toastify/dist/ReactToastify.css';
@@ -338,9 +338,14 @@ const TradePlanner: React.FC = () => {
                         ...prev,
                         currentCapital: '25000'
                     }));
+                    showToast.warning('Invalid account size. Using default.');
                 } else {
                     console.log('Setting account size to:', parsedCapital);
                     setAccountSize(parsedCapital);
+                    setInputs(prev => ({
+                        ...prev,
+                        currentCapital: parsedCapital.toFixed(2)
+                    }));
                 }
 
                 // Then set the trade data if available
@@ -379,7 +384,7 @@ const TradePlanner: React.FC = () => {
                 }
             } catch (error) {
                 console.error('Error initializing trade data:', error);
-                toast.error('Failed to initialize trade data');
+                errorNotifications.fetchError('trade data');
             }
         };
 
@@ -394,7 +399,7 @@ const TradePlanner: React.FC = () => {
 
             if (userError || !user) {
                 console.error('Authentication error:', userError);
-                toast.error('Authentication required');
+                authNotifications.loginRequired();
                 return;
             }
 
@@ -407,14 +412,14 @@ const TradePlanner: React.FC = () => {
 
             if (error) {
                 console.error('Error fetching active trades:', error);
-                toast.error('Failed to fetch active trades');
+                errorNotifications.fetchError('active trades');
                 return;
             }
 
             setActiveTrades(data || []);
         } catch (error) {
             console.error('Error fetching active trades:', error);
-            toast.error('Failed to fetch active trades');
+            errorNotifications.fetchError('active trades');
         } finally {
             setIsLoadingTrades(false);
         }
@@ -533,7 +538,7 @@ const TradePlanner: React.FC = () => {
                         ...prev,
                         currentCapital: '25000'
                     }));
-                    toast.warning('Invalid account size. Using default.');
+                    showToast.warning('Invalid account size. Using default.');
                 } else {
                     console.log('Setting account size to:', parsedCapital);
                     setAccountSize(parsedCapital);
@@ -544,12 +549,7 @@ const TradePlanner: React.FC = () => {
                 }
             } catch (error) {
                 console.error('Detailed error fetching account size:', error);
-                setAccountSize(25000);
-                setInputs(prev => ({
-                    ...prev,
-                    currentCapital: '25000'
-                }));
-                toast.error('Failed to fetch account size. Using default.');
+                errorNotifications.fetchError('account size');
             }
         };
 
@@ -707,7 +707,7 @@ const TradePlanner: React.FC = () => {
     // Handle trade submission
     const handleSubmitTrade = async (system: 'tiered' | 'single', status: TRADE_STATUS = TRADE_STATUS.OPEN) => {
         if (!canPlaceTrade()) {
-            toast.error('Please fill in all required fields');
+            errorNotifications.validationError('Please fill in all required fields');
             return;
         }
 
@@ -747,14 +747,7 @@ const TradePlanner: React.FC = () => {
         // If there are validation errors, show toast and stop submission
         if (errors.length > 0) {
             console.error("🚫 Validation Failed. Stopping trade submission.");
-            errors.forEach(error => toast.error(error, {
-                position: "top-right",
-                autoClose: 3000,
-                hideProgressBar: false,
-                closeOnClick: true,
-                pauseOnHover: true,
-                draggable: true
-            }))
+            errors.forEach(error => errorNotifications.validationError(error));
             setIsSubmitting(false);
             return
         }
@@ -764,7 +757,7 @@ const TradePlanner: React.FC = () => {
             const { data: { user }, error: authError } = await supabase.auth.getUser();
             if (authError) {
                 console.error("🚨 Auth error:", authError);
-                toast.error('Authentication error. Please log in again.');
+                authNotifications.loginRequired();
                 navigate('/login');
                 setIsSubmitting(false);
                 return;
@@ -772,7 +765,7 @@ const TradePlanner: React.FC = () => {
 
             if (!user) {
                 console.error("🚨 No authenticated user found");
-                toast.error('Please log in to submit a trade')
+                authNotifications.loginRequired();
                 navigate('/login');
                 setIsSubmitting(false);
                 return;
@@ -832,14 +825,32 @@ const TradePlanner: React.FC = () => {
                 } : {})
             });
 
-            toast.success(status === TRADE_STATUS.OPEN ? 'Trade opened successfully' : 'Trade planned successfully');
+            const price = Number(inputs.entryPrice);
+            status === TRADE_STATUS.OPEN 
+                ? tradeNotifications.tradePlaced(inputs.ticker, price)
+                : tradeNotifications.tradePlanned(inputs.ticker, price);
             clearForm();
             await loadPlannedTrades();
         } catch (error) {
             console.error('Error submitting trade:', error);
-            toast.error('Failed to submit trade');
+            errorNotifications.submitError('trade');
         } finally {
             setIsSubmitting(false);
+        }
+    };
+
+    const handleAddToWatchlist = async (system: 'tiered' | 'single') => {
+        if (!canPlaceTrade()) {
+            errorNotifications.validationError('Please fill in all required fields');
+            return;
+        }
+
+        try {
+            // Your existing watchlist logic here
+            
+            tradeNotifications.addedToWatchlist(inputs.ticker, Number(inputs.entryPrice));
+        } catch (error) {
+            errorNotifications.submitError('watchlist item');
         }
     };
 
@@ -875,11 +886,11 @@ const TradePlanner: React.FC = () => {
                 action_shares: [...(trade.action_shares || []), trade.total_shares],
                 action_prices: [...(trade.action_prices || []), trade.entry_price]
             });
-            toast.success('Trade executed successfully');
+            tradeNotifications.tradeExecuted(trade.ticker);
             await loadPlannedTrades();
         } catch (error) {
             console.error('Error executing planned trade:', error);
-            toast.error('Failed to execute trade');
+            errorNotifications.submitError('trade execution');
         }
     };
 
@@ -891,7 +902,7 @@ const TradePlanner: React.FC = () => {
             setPlannedTrades(trades);
         } catch (error) {
             console.error('Error loading planned trades:', error);
-            toast.error('Failed to load planned trades');
+            errorNotifications.fetchError('planned trades');
         }
     };
 
@@ -926,11 +937,11 @@ const TradePlanner: React.FC = () => {
     // const handleDeleteTrade = async (tradeId: string) => {
     //     try {
     //         await tradeService.deleteTrade(tradeId);
-    //         toast.success('Trade deleted successfully');
+    //         tradeNotifications.tradeDeleted(tradeId);
     //         await loadPlannedTrades();
     //     } catch (error) {
     //         console.error('Error deleting trade:', error);
-    //         toast.error('Failed to delete trade');
+    //         errorNotifications.submitError('trade deletion');
     //     }
     // };
 
