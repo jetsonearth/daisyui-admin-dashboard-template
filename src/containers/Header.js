@@ -125,8 +125,8 @@ function Header() {
 
                     </div>
 
-                    <select className="select select-sm mr-4" data-choose-theme>
-                        <option disabled selected>Theme</option>
+                    <select className="select select-sm mr-4" data-choose-theme defaultValue="">
+                        <option value="" disabled>Theme</option>
                         <option value="light">Light</option>
                         <option value="dark">Dark</option>
                         <option value="cupcake">Cupcake</option>

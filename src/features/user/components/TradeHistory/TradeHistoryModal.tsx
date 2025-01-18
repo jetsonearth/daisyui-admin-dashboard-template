@@ -32,6 +32,7 @@ import {
 import annotationPlugin from 'chartjs-plugin-annotation';
 import DateTimePicker from '../../../../components/DateTimePicker'; // Import the new DateTimePicker component
 import { useTagsState, useNotesState, TagsSection, NotesSection } from './TagsAndNotes';
+import { TagsAndNotesSection } from './TagsAndNotes/TagsAndNotesSection';
 import LoadingOverlay from '../../../../components/Loading/LoadingOverlay';
 
 ChartJS.register(
@@ -188,21 +189,21 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         managementTags,
         mistakeTags,
         strengthTags,
-        newEntryTag,
-        setNewEntryTag,
-        newMarketTag,
-        setNewMarketTag,
-        newManagementTag,
-        setNewManagementTag,
-        newMistakeTag,
-        setNewMistakeTag,
-        newStrengthTag,
-        setNewStrengthTag,
         selectedEntryTags,
         selectedMarketTags,
         selectedManagementTags,
         selectedMistakeTags,
         selectedStrengthTags,
+        newEntryTag,
+        newMarketTag,
+        newManagementTag,
+        newMistakeTag,
+        newStrengthTag,
+        setNewEntryTag,
+        setNewMarketTag,
+        setNewManagementTag,
+        setNewMistakeTag,
+        setNewStrengthTag,
         toggleTag,
         isTagSelected,
         addCustomTag
@@ -1118,100 +1119,44 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                             {/* Two Column Layout */}
                                             <div className="grid grid-cols-2 gap-6">
                                                 {/* Left Column - Notes and Inputs */}
-                                                <div className="space-y-6">
-                                                    <TagsSection
-                                                        category="entry"
-                                                        title="Entry Tags"
-                                                        tags={entryTags}
-                                                        selectedTags={selectedEntryTags}
-                                                        newTag={newEntryTag}
-                                                        setNewTag={setNewEntryTag}
-                                                        onToggleTag={toggleTag}
-                                                        onAddCustomTag={addCustomTag}
+                                                <div>
+                                                    <TagsAndNotesSection
+                                                        // Tags props
+                                                        entryTags={entryTags}
+                                                        marketContextTags={marketContextTags}
+                                                        managementTags={managementTags}
+                                                        mistakeTags={mistakeTags}
+                                                        strengthTags={strengthTags}
+                                                        selectedEntryTags={selectedEntryTags}
+                                                        selectedMarketTags={selectedMarketTags}
+                                                        selectedManagementTags={selectedManagementTags}
+                                                        selectedMistakeTags={selectedMistakeTags}
+                                                        selectedStrengthTags={selectedStrengthTags}
+                                                        newEntryTag={newEntryTag}
+                                                        newMarketTag={newMarketTag}
+                                                        newManagementTag={newManagementTag}
+                                                        newMistakeTag={newMistakeTag}
+                                                        newStrengthTag={newStrengthTag}
+                                                        setNewEntryTag={setNewEntryTag}
+                                                        setNewMarketTag={setNewMarketTag}
+                                                        setNewManagementTag={setNewManagementTag}
+                                                        setNewMistakeTag={setNewMistakeTag}
+                                                        setNewStrengthTag={setNewStrengthTag}
+                                                        toggleTag={toggleTag}
+                                                        addCustomTag={addCustomTag}
                                                         isTagSelected={isTagSelected}
-                                                    />
-
-                                                    <TagsSection
-                                                        category="market"
-                                                        title="Market Context Tags"
-                                                        tags={marketContextTags}
-                                                        selectedTags={selectedMarketTags}
-                                                        newTag={newMarketTag}
-                                                        setNewTag={setNewMarketTag}
-                                                        onToggleTag={toggleTag}
-                                                        onAddCustomTag={addCustomTag}
-                                                        isTagSelected={isTagSelected}
-                                                    />
-
-                                                    <TagsSection
-                                                        category="management"
-                                                        title="Management Tags"
-                                                        tags={managementTags}
-                                                        selectedTags={selectedManagementTags}
-                                                        newTag={newManagementTag}
-                                                        setNewTag={setNewManagementTag}
-                                                        onToggleTag={toggleTag}
-                                                        onAddCustomTag={addCustomTag}
-                                                        isTagSelected={isTagSelected}
-                                                    />
-
-                                                    <TagsSection
-                                                        category="mistake"
-                                                        title="Mistake Tags"
-                                                        tags={mistakeTags}
-                                                        selectedTags={selectedMistakeTags}
-                                                        newTag={newMistakeTag}
-                                                        setNewTag={setNewMistakeTag}
-                                                        onToggleTag={toggleTag}
-                                                        onAddCustomTag={addCustomTag}
-                                                        isTagSelected={isTagSelected}
-                                                    />
-
-                                                    <TagsSection
-                                                        category="strength"
-                                                        title="Strength Tags"
-                                                        tags={strengthTags}
-                                                        selectedTags={selectedStrengthTags}
-                                                        newTag={newStrengthTag}
-                                                        setNewTag={setNewStrengthTag}
-                                                        onToggleTag={toggleTag}
-                                                        onAddCustomTag={addCustomTag}
-                                                        isTagSelected={isTagSelected}
-                                                    />
-
-                                                    <NotesSection
-                                                        title="Entry Notes"
-                                                        value={entryNotes}
-                                                        onChange={setEntryNotes}
-                                                        placeholder="What was your thought process behind entering this trade?"
-                                                    />
-
-                                                    <NotesSection
-                                                        title="Management Notes"
-                                                        value={managementNotes}
-                                                        onChange={setManagementNotes}
-                                                        placeholder="How did you manage this trade? What adjustments did you make?"
-                                                    />
-
-                                                    <NotesSection
-                                                        title="Market Context Notes"
-                                                        value={contextNotes}
-                                                        onChange={setContextNotes}
-                                                        placeholder="What was the market environment like during this trade?"
-                                                    />
-
-                                                    <NotesSection
-                                                        title="Mistake Notes"
-                                                        value={mistakeNotes}
-                                                        onChange={setMistakeNotes}
-                                                        placeholder="What mistakes did you make in this trade?"
-                                                    />
-
-                                                    <NotesSection
-                                                        title="Strength Notes"
-                                                        value={strengthNotes}
-                                                        onChange={setStrengthNotes}
-                                                        placeholder="What did you do well in this trade?"
+                                                        
+                                                        // Notes props
+                                                        entryNotes={entryNotes}
+                                                        managementNotes={managementNotes}
+                                                        contextNotes={contextNotes}
+                                                        mistakeNotes={mistakeNotes}
+                                                        strengthNotes={strengthNotes}
+                                                        setEntryNotes={setEntryNotes}
+                                                        setManagementNotes={setManagementNotes}
+                                                        setContextNotes={setContextNotes}
+                                                        setMistakeNotes={setMistakeNotes}
+                                                        setStrengthNotes={setStrengthNotes}
                                                     />
                                                 </div>
 

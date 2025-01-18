@@ -77,20 +77,31 @@ export const useTagsState = (existingTrade?: any) => {
             mistake: setSelectedMistakeTags,
             strength: setSelectedStrengthTags
         };
-        setters[category](prev =>
-            prev.includes(tag) ? prev.filter(t => t !== tag) : [...prev, tag]
+
+        const currentTags = {
+            entry: selectedEntryTags || [],
+            market: selectedMarketTags || [],
+            management: selectedManagementTags || [],
+            mistake: selectedMistakeTags || [],
+            strength: selectedStrengthTags || []
+        };
+
+        setters[category](
+            currentTags[category].includes(tag)
+                ? currentTags[category].filter(t => t !== tag)
+                : [...currentTags[category], tag]
         );
     };
 
     const isTagSelected = (tag: string, category: TagCategory): boolean => {
         const selectedTags = {
-            entry: selectedEntryTags,
-            market: selectedMarketTags,
-            management: selectedManagementTags,
-            mistake: selectedMistakeTags,
-            strength: selectedStrengthTags
+            entry: selectedEntryTags || [],
+            market: selectedMarketTags || [],
+            management: selectedManagementTags || [],
+            mistake: selectedMistakeTags || [],
+            strength: selectedStrengthTags || []
         };
-        return selectedTags[category].includes(tag);
+        return selectedTags[category]?.includes(tag) || false;
     };
 
     const getSelectedTags = (category: TagCategory): string[] => {
@@ -105,6 +116,8 @@ export const useTagsState = (existingTrade?: any) => {
     };
 
     const addCustomTag = async (tag: string, category: TagCategory) => {
+        if (!tag.trim()) return;
+        
         try {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) return;
@@ -135,6 +148,16 @@ export const useTagsState = (existingTrade?: any) => {
                 strength: setStrengthTags
             };
             setters[category](prev => [...prev, tag]);
+
+            // Also add it to selected tags
+            const selectedSetters = {
+                entry: setSelectedEntryTags,
+                market: setSelectedMarketTags,
+                management: setSelectedManagementTags,
+                mistake: setSelectedMistakeTags,
+                strength: setSelectedStrengthTags
+            };
+            selectedSetters[category](prev => [...(prev || []), tag]);
 
             toast.success('New tag added successfully');
         } catch (error) {
