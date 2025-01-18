@@ -2,7 +2,6 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
-import TitleCard from '../../components/Cards/TitleCard';
 import {
     Trade,
     TRADE_STATUS,
@@ -15,12 +14,14 @@ import { tradeService, TradeCreateData } from '../../services/tradeService';
 import { supabase } from '../../config/supabaseClient';
 import { tradeNotifications, showToast, authNotifications, errorNotifications } from '../../utils/toast';
 import { userSettingsService } from '../../services/userSettingsService';
+import { capitalService } from '../../services/capitalService'; // Import capitalService
 import TradingViewWidget from '../../components/TradingViewWidget';
 import 'react-toastify/dist/ReactToastify.css';
-import { current } from '@reduxjs/toolkit';
 import { marketDataService } from '../../features/marketData/marketDataService';
 import { Combobox } from '@headlessui/react';
 import { ChevronUpDownIcon, CheckIcon } from '@heroicons/react/20/solid';
+import { TagsSection } from '../../features/user/components/TradeHistory/TagsAndNotes/TagsSection';
+import { useTagsState } from '../../features/user/components/TradeHistory/TagsAndNotes/TagsState';
 
 // SystemAccordion Component
 const SystemAccordion = ({
@@ -59,7 +60,7 @@ const SystemAccordion = ({
 
     return (
         <div className="collapse collapse-arrow bg-base-200 mb-4">
-            <input type="checkbox" defaultChecked={system === 'tiered'} />
+            <input type="checkbox" />
             <div className="collapse-title flex items-center justify-between py-3">
                 <div className="flex items-center gap-2">
                     <span className="text-xl">{system === 'tiered' ? '⚡' : '🎯'}</span>
@@ -151,9 +152,9 @@ const SystemAccordion = ({
                         </div>
 
                         <div className="flex w-full flex-col border-opacity-50">
-                        <div className="divider divider-primary"></div>
+                            <div className="divider divider-primary"></div>
                         </div>
-                        
+
                         {/* Portfolio Exposure Group */}
                         <div className="border-t border-base-300">
                             {/* <div className="text-base-content mb-1">Portfolio Exposure</div> */}
@@ -276,8 +277,20 @@ interface WatchlistTrade {
 
 const TradePlanner: React.FC = () => {
     const navigate = useNavigate();
-    const dispatch = useDispatch();
     const location = useLocation();
+    const dispatch = useDispatch();
+
+    // Tags and Notes state
+    const {
+        entryTags,
+        selectedEntryTags,
+        newEntryTag,
+        setNewEntryTag,
+        toggleTag,
+        isTagSelected
+    } = useTagsState();
+
+    const [entryNotes, setEntryNotes] = useState('');
 
     // State for account size and stop loss system
     const [accountSize, setAccountSize] = useState<number>(0);
@@ -328,9 +341,10 @@ const TradePlanner: React.FC = () => {
         const initializeTradeData = async () => {
             try {
                 // First fetch the current capital
-                const currentCapital = await userSettingsService.getCurrentCapital();
+                const capitalData = await capitalService.getCurrentCapital();
+                const currentCapital = capitalData.data?.[0]?.capital_amount || await capitalService.getStartingCapital();
                 const parsedCapital = Number(currentCapital);
-                
+
                 if (isNaN(parsedCapital) || parsedCapital <= 0) {
                     console.warn('Invalid capital value received, using default');
                     setAccountSize(25000);
@@ -525,7 +539,8 @@ const TradePlanner: React.FC = () => {
         const fetchAccountSize = async (): Promise<void> => {
             try {
                 console.log('Attempting to fetch current capital...');
-                const currentCapital = await userSettingsService.getCurrentCapital();
+                const capitalData = await capitalService.getCurrentCapital();
+                const currentCapital = capitalData.data?.[0]?.capital_amount || await capitalService.getStartingCapital();
                 console.log('Raw currentCapital:', currentCapital);
 
                 // Ensure currentCapital is a valid number
@@ -786,8 +801,9 @@ const TradePlanner: React.FC = () => {
                 setups: inputs.setups || [],
                 atr: inputs.atr ? Number(inputs.atr) : undefined,
                 lod: inputs.lowOfDay ? Number(inputs.lowOfDay) : undefined,
-                hsm_fomo_ratio: positionMetrics.hsmFomoRatio
-
+                hsm_fomo_ratio: positionMetrics.hsmFomoRatio,
+                entry_notes: [entryNotes],
+                applied_entry_tags: selectedEntryTags
             };
 
             await tradeService.createPlannedTrade({
@@ -809,7 +825,6 @@ const TradePlanner: React.FC = () => {
                 r_target_5: metrics.r_target_5,
                 risk_reward_ratio: 0,
                 initial_risk_amount: metrics.initialRiskAmount,
-                entry_notes: inputs.entryNotes ? [inputs.entryNotes] : undefined, // Only add notes array if there are notes
                 created_at: new Date().toISOString(),
                 updated_at: new Date().toISOString(),
                 realized_pnl: 0,
@@ -826,7 +841,7 @@ const TradePlanner: React.FC = () => {
             });
 
             const price = Number(inputs.entryPrice);
-            status === TRADE_STATUS.OPEN 
+            status === TRADE_STATUS.OPEN
                 ? tradeNotifications.tradePlaced(inputs.ticker, price)
                 : tradeNotifications.tradePlanned(inputs.ticker, price);
             clearForm();
@@ -847,7 +862,7 @@ const TradePlanner: React.FC = () => {
 
         try {
             // Your existing watchlist logic here
-            
+
             tradeNotifications.addedToWatchlist(inputs.ticker, Number(inputs.entryPrice));
         } catch (error) {
             errorNotifications.submitError('watchlist item');
@@ -966,7 +981,7 @@ const TradePlanner: React.FC = () => {
 
     const [query, setQuery] = useState('');
 
-    const filteredSetups = SETUPS.filter(setup =>
+    const filteredSetups = query === '' ? SETUPS : SETUPS.filter(setup =>
         setup.toLowerCase().includes(query.toLowerCase())
     );
 
@@ -1225,8 +1240,7 @@ const TradePlanner: React.FC = () => {
                                                         key={strategy}
                                                         value={strategy}
                                                         className={({ active }) =>
-                                                            `relative cursor-default select-none py-2 pl-10 pr-4 ${
-                                                                active ? 'bg-primary/10 text-base-content' : 'text-base-content'
+                                                            `relative cursor-default select-none py-2 pl-10 pr-4 ${active ? 'bg-primary/10 text-base-content' : 'text-base-content'
                                                             }`
                                                         }
                                                     >
@@ -1260,12 +1274,12 @@ const TradePlanner: React.FC = () => {
                                             Setups
                                         </span>
                                     </label>
-                                    <Combobox 
-                                        value={inputs.setups} 
+                                    <Combobox
+                                        value={inputs.setups}
                                         onChange={(values) => {
                                             handleInputChange('setups', values);
                                             setQuery(''); // Clear the query after selection
-                                        }} 
+                                        }}
                                         multiple
                                     >
                                         {({ open, setOpen }) => (
@@ -1292,8 +1306,7 @@ const TradePlanner: React.FC = () => {
                                                             key={setup}
                                                             value={setup}
                                                             className={({ active }) =>
-                                                                `relative cursor-default select-none py-2 pl-10 pr-4 ${
-                                                                    active ? 'bg-primary/10 text-base-content' : 'text-base-content'
+                                                                `relative cursor-default select-none py-2 pl-10 pr-4 ${active ? 'bg-primary/10 text-base-content' : 'text-base-content'
                                                                 }`
                                                             }
                                                             onClick={() => {
@@ -1338,33 +1351,53 @@ const TradePlanner: React.FC = () => {
                                     </div>
                                 </div>
                             </div>
-                            {/* Notes Section */}
-                            <div className="form-control w-full col-span-2 mt-3"> {/* Reduced padding and margin */}
-                                <label className="label py-1"> {/* Reduced label padding */}
-                                    <span className="label-text font-medium flex items-center gap-2">
-                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
-                                            <path d="M11 5H6a2 2 0 00-2 2v11a2 2 0 002 2h11a2 2 0 002-2v-5m-1.414-9.414a2 2 0 112.828 2.828L11.828 15H9v-2.828l8.586-8.586z" />
+                            {/* Entry Notes and Tags Section */}
+                            <div className="col-span-2 mt-8">
+                                <div className="collapse collapse-arrow bg-base-200">
+                                    <input type="checkbox" />
+                                    <div className="collapse-title text-lg font-medium flex items-center gap-2">
+                                        <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+                                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
                                         </svg>
-                                        Entry Notes
-                                    </span>
-                                </label>
-                                <textarea
-                                    className="textarea textarea-bordered h-48 focus:textarea-primary {/* Reduced height */}
-                                            transition-all duration-200 ease-in-out
-                                            hover:shadow-md hover:border-primary/50
-                                            focus:shadow-lg focus:shadow-primary/20
-                                            bg-base-100"
-                                    placeholder="Enter trade notes..."
-                                    value={inputs.entryNotes}
-                                    onChange={e => handleInputChange('entryNotes', e.target.value)}
-                                />
-                            </div>
+                                        Entry Tags & Notes
+                                    </div>
+                                    <div className="collapse-content">
+                                        <div className="space-y-4 pt-2">
+                                            {/* Entry Tags */}
+                                            <div>
+                                                <TagsSection
+                                                    category="entry"
+                                                    title="Entry Tags"
+                                                    tags={entryTags}
+                                                    selectedTags={selectedEntryTags}
+                                                    newTag={newEntryTag}
+                                                    setNewTag={setNewEntryTag}
+                                                    onToggleTag={(tag: string) => toggleTag(tag, 'entry')}
+                                                    onAddCustomTag={(tag: string) => toggleTag(tag, 'entry')}
+                                                    onDeleteTag={undefined}
+                                                    isTagSelected={(category, tag) => isTagSelected(tag, category)}
+                                                />
+                                            </div>
 
+                                            {/* Entry Notes */}
+                                            <div>
+                                                <div className="mb-2 font-medium">Entry Notes</div>
+                                                <textarea
+                                                    value={entryNotes}
+                                                    onChange={(e) => setEntryNotes(e.target.value)}
+                                                    placeholder="Add your entry notes here..."
+                                                    className="textarea textarea-bordered w-full h-32 bg-base-100"
+                                                />
+                                            </div>
+                                        </div>
+                                    </div>
+                                </div>
+                            </div>
                             <div className="card bg-base-100 shadow-xl ounded-lg hover:shadow-lg hover:shadow-primary/10">
                                 <div className="card-body p-0 rounded-xl mt-5 overflow-hidden" style={{ height: '500px' }}>
                                     {inputs.ticker ? (
-                                        <TradingViewWidget 
-                                            symbol={`${inputs.ticker}`} 
+                                        <TradingViewWidget
+                                            symbol={`${inputs.ticker}`}
                                             studies={[
                                                 "STD;Average_True_Range",
                                                 "STD;EMA"
