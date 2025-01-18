@@ -13,6 +13,10 @@ function PageContent(){
     const mainContentRef = useRef(null);
     const {pageTitle} = useSelector(state => state.header)
 
+    // Set zoom level on component mount
+    useEffect(() => {
+        document.body.style.zoom = "90%";
+    }, []);
 
     // Scroll back to top on new page load
     useEffect(() => {
@@ -50,6 +54,5 @@ function PageContent(){
         </div> 
     )
 }
-
 
 export default PageContent

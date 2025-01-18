@@ -19,6 +19,7 @@ const TimeAnalysis = lazy(() => import('../pages/protected/TimeAnalysis'))
 const PsychologyAnalysis = lazy(() => import('../pages/protected/PsychologyAnalysis'))
 const MarketContextAnalysis = lazy(() => import('../pages/protected/MarketContextAnalysis'))
 const LossAnalysis = lazy(() => import('../pages/protected/LossAnalysis'))
+const MistakesAnalysis = lazy(() => import('../pages/protected/MistakesAnalysis'))
 
 const Login = lazy(() => import('../pages/Login'))
 const Register = lazy(() => import('../pages/Register'))
@@ -52,6 +53,10 @@ const routes = [
   {
     path: '/analytics/risk',
     element: <RiskAnalysis />
+  },
+  {
+    path: '/analytics/mistakes',
+    element: <MistakesAnalysis />
   },
   {
     path: '/analytics/strategy',

@@ -1353,41 +1353,49 @@ const TradePlanner: React.FC = () => {
                             </div>
                             {/* Entry Notes and Tags Section */}
                             <div className="col-span-2 mt-8">
-                                <div className="collapse collapse-arrow bg-base-200">
-                                    <input type="checkbox" />
-                                    <div className="collapse-title text-lg font-medium flex items-center gap-2">
+                                <div className="collapse collapse-arrow bg-base-200/50 hover:bg-base-200 transition-colors duration-200 rounded-xl shadow-sm">
+                                    <input type="checkbox" className="peer" />
+                                    <div className="collapse-title text-lg font-medium flex items-center gap-3 peer-checked:pb-2">
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
                                         </svg>
-                                        Entry Tags & Notes
+                                        <span className="flex-1">Entry Tags & Notes</span>
+                                        <span className="text-sm font-normal text-base-content/70">{selectedEntryTags.length} tags selected</span>
                                     </div>
                                     <div className="collapse-content">
-                                        <div className="space-y-4 pt-2">
+                                        <div className="space-y-6 pt-2">
                                             {/* Entry Tags */}
-                                            <div>
-                                                <TagsSection
-                                                    category="entry"
-                                                    title="Entry Tags"
-                                                    tags={entryTags}
-                                                    selectedTags={selectedEntryTags}
-                                                    newTag={newEntryTag}
-                                                    setNewTag={setNewEntryTag}
-                                                    onToggleTag={(tag: string) => toggleTag(tag, 'entry')}
-                                                    onAddCustomTag={(tag: string) => toggleTag(tag, 'entry')}
-                                                    onDeleteTag={undefined}
-                                                    isTagSelected={(category, tag) => isTagSelected(tag, category)}
-                                                />
+                                            <div className="card bg-base-100 shadow-sm">
+                                                <div className="card-body p-4">
+                                                    <TagsSection
+                                                        category="entry"
+                                                        title="Entry Tags"
+                                                        tags={entryTags}
+                                                        selectedTags={selectedEntryTags}
+                                                        newTag={newEntryTag}
+                                                        setNewTag={setNewEntryTag}
+                                                        onToggleTag={(tag: string) => toggleTag(tag, 'entry')}
+                                                        onAddCustomTag={(tag: string) => toggleTag(tag, 'entry')}
+                                                        onDeleteTag={undefined}
+                                                        isTagSelected={(category, tag) => isTagSelected(tag, category)}
+                                                    />
+                                                </div>
                                             </div>
 
                                             {/* Entry Notes */}
-                                            <div>
-                                                <div className="mb-2 font-medium">Entry Notes</div>
-                                                <textarea
-                                                    value={entryNotes}
-                                                    onChange={(e) => setEntryNotes(e.target.value)}
-                                                    placeholder="Add your entry notes here..."
-                                                    className="textarea textarea-bordered w-full h-32 bg-base-100"
-                                                />
+                                            <div className="card bg-base-100 shadow-sm">
+                                                <div className="card-body p-4">
+                                                    <div className="flex items-center justify-between mb-2">
+                                                        <div className="font-medium text-base">Entry Notes</div>
+                                                        <div className="text-sm text-base-content/70">{entryNotes.length} characters</div>
+                                                    </div>
+                                                    <textarea
+                                                        value={entryNotes}
+                                                        onChange={(e) => setEntryNotes(e.target.value)}
+                                                        placeholder="Add your entry notes here..."
+                                                        className="textarea textarea-bordered w-full h-32 bg-base-100 focus:textarea-primary"
+                                                    />
+                                                </div>
                                             </div>
                                         </div>
                                     </div>

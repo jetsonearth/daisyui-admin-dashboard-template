@@ -217,13 +217,73 @@ export const tradeMetricsService = {
         setCalculationStage: (stage: string | null) => void,
         setShowMetrics: (show: boolean) => void,
         setMetricsModalProps: (props: any) => void,
-        initialMetricsState: MetricsState
+        existingTrade: any,
+        currentMetrics: MetricsState
     ): Promise<MetricsState> {
-        const newMetrics = { ...initialMetricsState };
+        const newMetrics = { ...currentMetrics };
         const isLongTrade = tradeDetails.direction === DIRECTIONS.LONG;
 
         try {
             if (!exitPrice) return newMetrics;
+
+            // If this is an existing trade, check its current metrics
+            if (existingTrade?.mae_price && existingTrade?.mfe_price) {
+                // Return metrics from existing trade
+                return {
+                    mae: {
+                        price: Number(existingTrade.mae_price),
+                        r: Number(existingTrade.mae_r),
+                        dollars: Number(existingTrade.mae_dollars),
+                        ticks: Number(existingTrade.mae_ticks)
+                    },
+                    mfe: {
+                        price: Number(existingTrade.mfe_price),
+                        r: Number(existingTrade.mfe_r),
+                        dollars: Number(existingTrade.mfe_dollars),
+                        ticks: Number(existingTrade.mfe_ticks)
+                    },
+                    efficiency: {
+                        entry: Number(existingTrade.entry_efficiency),
+                        exit: Number(existingTrade.exit_efficiency),
+                        total: Number(existingTrade.total_efficiency)
+                    },
+                    atr: {
+                        dollars: Number(existingTrade.atr),
+                        r: Number(existingTrade.atr) / Number(existingTrade.risk_per_share)
+                    },
+                    etd: {
+                        dollars: Number(existingTrade.etd_dollars),
+                        r: Number(existingTrade.etd_r),
+                        ticks: Number(existingTrade.etd_ticks)
+                    },
+                    rdt: {
+                        dollars: Number(existingTrade.rdt_dollars),
+                        r: Number(existingTrade.rdt_r),
+                        ticks: Number(existingTrade.rdt_ticks)
+                    },
+                    rds: {
+                        dollars: Number(existingTrade.rds_dollars),
+                        r: Number(existingTrade.rds_r),
+                        ticks: Number(existingTrade.rds_ticks)
+                    },
+                    risk: {
+                        perShare: Number(existingTrade.risk_per_share),
+                        total: Number(existingTrade.current_risk_amount)
+                    },
+                    realized: {
+                        target: Number(existingTrade.r_target_5),
+                        gain: Number(existingTrade.realized_pnl),
+                        percentage: Number(existingTrade.realized_pnl_percentage),
+                        rrr: Number(existingTrade.risk_reward_ratio)
+                    },
+                    price: {
+                        entry: Number(existingTrade.entry_price),
+                        exit: Number(existingTrade.exit_price),
+                        avgCost: Number(existingTrade.entry_price),
+                        stopLoss: Number(existingTrade.stop_loss_price)
+                    }
+                };
+            }
 
             setCalculationStage('fetching');
             const entryDate = new Date(tradeDetails.actions[0].date);

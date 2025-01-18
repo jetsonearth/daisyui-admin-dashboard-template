@@ -663,12 +663,152 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         }
     };
 
+    const hasChanges = (): boolean => {
+        if (!existingTrade) {
+            console.log('New trade, always has changes');
+            return true;
+        }
+
+        console.log('Checking for changes...');
+
+        // Helper function to normalize numbers/strings for comparison
+        const normalize = (val: any): string => {
+            if (val === null || val === undefined) return '';
+            return val.toString().trim();
+        };
+
+        // Helper function to normalize dates for comparison
+        const normalizeDate = (date: Date | string): string => {
+            if (!date) return '';
+            if (typeof date === 'string') return new Date(date).toISOString();
+            return date.toISOString();
+        };
+
+        // Compare trade details
+        const tradeChanged = 
+            normalize(existingTrade.ticker) !== normalize(tradeDetails.ticker) ||
+            normalize(existingTrade.direction) !== normalize(tradeDetails.direction) ||
+            normalize(existingTrade.asset_type) !== normalize(tradeDetails.assetType) ||
+            normalize(existingTrade.stop_loss_price) !== normalize(tradeDetails.stopLossPrice) ||
+            normalize(existingTrade.trailing_stoploss) !== normalize(tradeDetails.trailingStopLoss) ||
+            normalize(existingTrade.strategy) !== normalize(tradeDetails.strategy) ||
+            JSON.stringify(existingTrade.setups?.sort()) !== JSON.stringify(tradeDetails.setups?.sort());
+
+        console.log('Trade details changed?', tradeChanged);
+        if (tradeChanged) {
+            console.log('Different values:', {
+                ticker: { old: existingTrade.ticker, new: tradeDetails.ticker },
+                direction: { old: existingTrade.direction, new: tradeDetails.direction },
+                assetType: { old: existingTrade.asset_type, new: tradeDetails.assetType },
+                stopLoss: { old: existingTrade.stop_loss_price, new: tradeDetails.stopLossPrice },
+                trailing: { old: existingTrade.trailing_stoploss, new: tradeDetails.trailingStopLoss },
+                strategy: { old: existingTrade.strategy, new: tradeDetails.strategy },
+                setups: { old: existingTrade.setups, new: tradeDetails.setups }
+            });
+        }
+
+        // Compare actions - normalize all values first
+        const normalizedExistingActions = existingTrade.action_types?.map((type, index) => ({
+            type: normalize(type),
+            price: normalize(existingTrade.action_prices[index]),
+            shares: normalize(existingTrade.action_shares[index]),
+            date: normalizeDate(existingTrade.action_datetimes[index])
+        })) || [];
+
+        const normalizedCurrentActions = tradeDetails.actions.map(action => ({
+            type: normalize(action.type),
+            price: normalize(action.price),
+            shares: normalize(action.shares),
+            date: normalizeDate(action.date)
+        }));
+
+        const actionsChanged = 
+            normalizedExistingActions.length !== normalizedCurrentActions.length ||
+            JSON.stringify(normalizedExistingActions) !== JSON.stringify(normalizedCurrentActions);
+
+        console.log('Actions changed?', actionsChanged);
+        if (actionsChanged) {
+            console.log('Actions comparison:', {
+                oldActions: normalizedExistingActions,
+                newActions: normalizedCurrentActions
+            });
+        }
+
+        // Compare tags - sort arrays before comparing to ignore order
+        const normalizeTags = (tags: string[] = []): string[] => 
+            [...tags].sort().map(normalize);
+
+        const tagsChanged =
+            JSON.stringify(normalizeTags(existingTrade.applied_entry_tags)) !== JSON.stringify(normalizeTags(selectedEntryTags)) ||
+            JSON.stringify(normalizeTags(existingTrade.applied_market_tags)) !== JSON.stringify(normalizeTags(selectedMarketTags)) ||
+            JSON.stringify(normalizeTags(existingTrade.applied_management_tags)) !== JSON.stringify(normalizeTags(selectedManagementTags)) ||
+            JSON.stringify(normalizeTags(existingTrade.applied_mistake_tags)) !== JSON.stringify(normalizeTags(selectedMistakeTags)) ||
+            JSON.stringify(normalizeTags(existingTrade.applied_strength_tags)) !== JSON.stringify(normalizeTags(selectedStrengthTags));
+
+        console.log('Tags changed?', tagsChanged);
+        if (tagsChanged) {
+            console.log('Tags comparison:', {
+                entry: { old: existingTrade.applied_entry_tags, new: selectedEntryTags },
+                market: { old: existingTrade.applied_market_tags, new: selectedMarketTags },
+                management: { old: existingTrade.applied_management_tags, new: selectedManagementTags },
+                mistakes: { old: existingTrade.applied_mistake_tags, new: selectedMistakeTags },
+                strengths: { old: existingTrade.applied_strength_tags, new: selectedStrengthTags }
+            });
+        }
+
+        // Compare notes - normalize to handle null/undefined
+        const notesChanged =
+            normalize(existingTrade.entry_notes) !== normalize(entryNotes) ||
+            normalize(existingTrade.context_notes) !== normalize(contextNotes) ||
+            normalize(existingTrade.management_notes) !== normalize(managementNotes) ||
+            normalize(existingTrade.mistake_notes) !== normalize(mistakeNotes) ||
+            normalize(existingTrade.strength_notes) !== normalize(strengthNotes);
+
+        console.log('Notes changed?', notesChanged);
+        if (notesChanged) {
+            console.log('Notes comparison:', {
+                entry: { old: existingTrade.entry_notes, new: entryNotes },
+                context: { old: existingTrade.context_notes, new: contextNotes },
+                management: { old: existingTrade.management_notes, new: managementNotes },
+                mistakes: { old: existingTrade.mistake_notes, new: mistakeNotes },
+                strengths: { old: existingTrade.strength_notes, new: strengthNotes }
+            });
+        }
+
+        const hasChanged = tradeChanged || actionsChanged || tagsChanged || notesChanged;
+        console.log('Final result - Has changes?', hasChanged);
+        return hasChanged;
+    };
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
-        setLoading(true);
-        setCalculationStage('calculating');
+        console.log('Submit button clicked, checking for changes...');
+        
+        // If no changes, just close the modal
+        if (!hasChanges()) {
+            console.log('No changes detected, closing modal without computation');
+            onClose();
+            return;
+        }
 
+        console.log('Changes detected, proceeding with save...');
+        setLoading(true);
+        
         try {
+            // Calculate if the trade will be closed based on remaining shares
+            const remainingShares = tradeDetails.actions.reduce((total, action) => {
+                const shares = parseFloat(action.shares);
+                return action.type === 'BUY' ? total + shares : total - shares;
+            }, 0);
+            
+            // Only show calculation progress for closed trades without existing metrics
+            const needsMetricsCalculation = remainingShares === 0 && 
+                (!metrics.mae.price || !metrics.mfe.price);
+                
+            if (needsMetricsCalculation) {
+                setCalculationStage('calculating');
+            }
+
             // Include tags and notes in tradeDetails
             const updatedTradeDetails = {
                 ...tradeDetails,

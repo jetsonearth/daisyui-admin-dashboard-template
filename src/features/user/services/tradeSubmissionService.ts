@@ -54,7 +54,8 @@ export const tradeSubmissionService = {
                 setCalculationStage,
                 setShowMetrics,
                 setMetricsModalProps,
-                initialMetricsState
+                existingTrade,
+                metrics
             );
 
             console.log("Updated Metrics for Trade Submission:", updatedMetrics);
