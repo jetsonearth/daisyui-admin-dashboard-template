@@ -1,5 +1,6 @@
-import React, { useState, useRef } from 'react';
+import React, { useState } from 'react';
 import { TagCategory } from './TagsState';
+import { ConfirmationModal } from '../../../../../components/ConfirmationModal';
 
 interface TagsSectionProps {
     category: TagCategory;
@@ -27,7 +28,7 @@ export const TagsSection: React.FC<TagsSectionProps> = ({
     isTagSelected,
 }) => {
     const [tagToDelete, setTagToDelete] = useState<string | null>(null);
-    const modalRef = useRef<HTMLDialogElement>(null);
+    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
     const handleAddTag = (e: React.FormEvent) => {
         e.preventDefault();
@@ -38,24 +39,23 @@ export const TagsSection: React.FC<TagsSectionProps> = ({
     };
 
     const handleDeleteClick = (e: React.MouseEvent, tag: string) => {
+        e.preventDefault();
         e.stopPropagation();
         setTagToDelete(tag);
-        modalRef.current?.showModal();
+        setIsDeleteModalOpen(true);
     };
 
-    const handleConfirmDelete = (e: React.MouseEvent) => {
-        e.stopPropagation();
+    const handleConfirmDelete = () => {
         if (tagToDelete && onDeleteTag) {
             onDeleteTag(category, tagToDelete);
         }
         setTagToDelete(null);
-        modalRef.current?.close();
+        setIsDeleteModalOpen(false);
     };
 
-    const handleCancelDelete = (e: React.MouseEvent) => {
-        e.stopPropagation();
+    const handleCancelDelete = () => {
         setTagToDelete(null);
-        modalRef.current?.close();
+        setIsDeleteModalOpen(false);
     };
 
     return (
@@ -115,33 +115,16 @@ export const TagsSection: React.FC<TagsSectionProps> = ({
                 </form>
             </div>
 
-            <dialog ref={modalRef} className="modal modal-bottom sm:modal-middle">
-                <div className="modal-box">
-                    <h3 className="font-bold text-lg">Delete Tag</h3>
-                    <p className="py-4">
-                        Are you sure you want to delete the tag "{tagToDelete}"? This will remove it from the available tags list.
-                        <br /><br />
-                        <span className="text-base-content/70">Note: If you just want to unselect the tag, click on the tag itself instead.</span>
-                    </p>
-                    <div className="modal-action">
-                        <button 
-                            className="btn btn-ghost"
-                            onClick={handleCancelDelete}
-                        >
-                            Cancel
-                        </button>
-                        <button 
-                            className="btn btn-error"
-                            onClick={handleConfirmDelete}
-                        >
-                            Delete Tag
-                        </button>
-                    </div>
-                </div>
-                <form method="dialog" className="modal-backdrop">
-                    <button type="button" onClick={handleCancelDelete}>close</button>
-                </form>
-            </dialog>
+            <ConfirmationModal
+                isOpen={isDeleteModalOpen}
+                onClose={handleCancelDelete}
+                onConfirm={handleConfirmDelete}
+                title="Delete Tag"
+                message={`Are you sure you want to delete the tag "${tagToDelete}"? This will remove it from the available tags list.\n\n 💡Note: If you just want to unselect the tag, click on the tag itself instead.`}
+                confirmText="Delete Tag"
+                cancelText="Cancel"
+                confirmButtonClass="btn-error"
+            />
         </>
     );
 };

@@ -34,6 +34,7 @@ import DateTimePicker from '../../../../components/DateTimePicker'; // Import th
 import { useTagsState, useNotesState, TagsSection, NotesSection } from './TagsAndNotes';
 import { TagsAndNotesSection } from './TagsAndNotes/TagsAndNotesSection';
 import LoadingOverlay from '../../../../components/Loading/LoadingOverlay';
+import { ConfirmationModal } from '../../../../components/ConfirmationModal';
 
 ChartJS.register(
     CategoryScale,
@@ -574,6 +575,27 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         }
     };
 
+    const handleDeleteClick = (e: React.MouseEvent) => {
+        e.preventDefault();
+        setIsDeleteModalOpen(true);
+    };
+
+    const handleConfirmDelete = async () => {
+        try {
+            await handleDeleteTrade();
+            setIsDeleteModalOpen(false);
+            onClose();
+            toast.success('Trade deleted successfully');
+        } catch (error) {
+            console.error('Error deleting trade:', error);
+            toast.error('Failed to delete trade');
+        }
+    };
+
+    const handleCancelDelete = () => {
+        setIsDeleteModalOpen(false);
+    };
+
     const toggleActionType = (index: number) => {
         const updatedActions = [...tradeDetails.actions];
         const currentType = updatedActions[index].type;
@@ -647,8 +669,23 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         setCalculationStage('calculating');
 
         try {
+            // Include tags and notes in tradeDetails
+            const updatedTradeDetails = {
+                ...tradeDetails,
+                selectedEntryTags,
+                selectedMarketTags,
+                selectedManagementTags,
+                selectedMistakeTags,
+                selectedStrengthTags,
+                entryNotes,
+                contextNotes,
+                managementNotes,
+                mistakeNotes,
+                strengthNotes
+            };
+
             const result = await tradeSubmissionService.submitTrade(
-                tradeDetails,
+                updatedTradeDetails,
                 existingTrade,
                 metrics,
                 setMetrics,
@@ -662,7 +699,8 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 setCalculationStage,
                 setShowMetrics,
                 setMetricsModalProps,
-                initialMetricsState
+                initialMetricsState,
+                setLoading
             );
         } catch (error) {
             setCalculationStage(null);
@@ -671,6 +709,8 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             setLoading(false);
         }
     };
+
+    const [isDeleteModalOpen, setIsDeleteModalOpen] = useState(false);
 
     return (
         <>
@@ -1190,11 +1230,22 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                             {/* Modal Footer */}
                             <div className="bg-base-100 border-t border-base-200 px-6 py-4">
                                 <div className="flex justify-end gap-2">
-                                    <button className="btn" onClick={onClose}>Close</button>
-                                    <button className="btn btn-error" onClick={handleDeleteTrade}>Delete Trade</button>
+                                    {/* <button className="btn" onClick={onClose}>Close</button> */}
+                                    <button className="btn btn-error" onClick={handleDeleteClick}>Delete Trade</button>
                                     <button className="btn btn-primary" onClick={handleSubmit}>Save</button>
                                 </div>
                             </div>
+
+                            <ConfirmationModal
+                                isOpen={isDeleteModalOpen}
+                                onClose={handleCancelDelete}
+                                onConfirm={handleConfirmDelete}
+                                title="Delete Trade"
+                                message={`Are you sure you want to delete this trade? This action cannot be undone.\n\n💡Note: This will permanently remove all trade data, including tags and notes.`}
+                                confirmText="Delete Trade"
+                                cancelText="Cancel"
+                                confirmButtonClass="btn-error"
+                            />
                         </Tab.Group>
 
                         {/* Add MetricsCalculationProgress */}

@@ -90,7 +90,7 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
                             onClick={onSave}
                             className="btn btn-sm btn-primary btn-outline gap-2"
                         >
-                            <span className="text-lg">💾</span>
+                            <span className="text-lg"></span>
                             Save Notes
                         </button>
                     )}

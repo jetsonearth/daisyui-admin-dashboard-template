@@ -7,10 +7,10 @@ export type TagCategory = 'entry' | 'market' | 'management' | 'mistake' | 'stren
 export const useTagsState = (existingTrade?: any) => {
     // Default tags states
     const [entryTags, setEntryTags] = useState<string[]>([
-        'HVE', 'Above Average Volume', 
+        'HVE', 'HVIPO', 'Above Average Volume', 'High Liquidity', 'Leader Stock',
         'RS Phase', 'Breaking Out', 'Tight Price Action', 'Volume Drying',
-        'Above EMA8', 'Above EMA21', 
-        'Higher Lows', 'Base Breakout'
+        'Above EMA8', 'Above EMA21', 'Hot Theme/Sector', 'Momentum Stock',
+        'Higher Lows', 'Base Breakout', 'High ADR', 'Hedging', 'EMA Support'
     ]);
 
     const [marketContextTags, setMarketContextTags] = useState<string[]>([
@@ -27,11 +27,11 @@ export const useTagsState = (existingTrade?: any) => {
     ]);
 
     const [mistakeTags, setMistakeTags] = useState<string[]>([
-        'Chased Entry', 'No Setup', 'No Strategy',
+        'Chased Entry', 'No Setup', 'No Strategy', 
         'Ignored Stoploss', 'Position Too Large', 'Average Down',
         'FOMO', 'Revenge Trade', 'Overconfident', 'Rushed Entry',
         'Missed Market Context', 'Ignored Weakness', 'Poor Planning',
-        '>2% Portfolio Risk'
+        '>2% Portfolio Risk', 'Over-trading', 'Random adding'
     ]);
 
     const [strengthTags, setStrengthTags] = useState<string[]>([

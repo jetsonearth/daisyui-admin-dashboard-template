@@ -122,13 +122,26 @@ export const tradeSubmissionService = {
                 action_types: tradeDetails.actions.map(a => a.type),
                 action_datetimes: tradeDetails.actions.map(a => a.date.toISOString()),
                 action_prices: tradeDetails.actions.map(a => parseFloat(a.price)),
-                action_shares: tradeDetails.actions.map(a => parseFloat(a.shares))
+                action_shares: tradeDetails.actions.map(a => parseFloat(a.shares)),
+
+                applied_entry_tags: tradeDetails.selectedEntryTags || [],
+                applied_market_tags: tradeDetails.selectedMarketTags || [],
+                applied_management_tags: tradeDetails.selectedManagementTags || [],
+                applied_mistake_tags: tradeDetails.selectedMistakeTags || [],
+                applied_strength_tags: tradeDetails.selectedStrengthTags || [],
+
+                entry_notes: tradeDetails.entryNotes || '',
+                context_notes: tradeDetails.contextNotes || '',
+                management_notes: tradeDetails.managementNotes || '',
+                mistake_notes: tradeDetails.mistakeNotes || '',
+                strength_notes: tradeDetails.strengthNotes || ''
             };
 
             console.log('📊 Updated trade from calculateMetrics, let us see if we need handletrademod 👀 👀 👀:', updatedTrade);
 
             let result: any;
             if (existingTrade) {
+                console.log('Updating existing trade with data:', updatedTrade);
                 const { data, error } = await supabase
                     .from('trades')
                     .update(updatedTrade)
@@ -136,7 +149,11 @@ export const tradeSubmissionService = {
                     .eq('user_id', user.id)
                     .select();
 
-                if (error) throw error;
+                if (error) {
+                    console.error('Supabase update error:', error);
+                    console.error('Error details:', error.details, error.hint, error.message);
+                    throw error;
+                }
                 result = data;
                 console.log('📊 Trade updated successfully:', result[0].id);
             } else {
