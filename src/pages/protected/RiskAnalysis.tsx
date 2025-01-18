@@ -246,6 +246,11 @@ const RiskAnalysis = () => {
     };
   };
 
+  const addJitter = (value: number, factor: number = 0.05) => {
+    const jitter = (Math.random() - 0.5) * factor;
+    return value + jitter;
+  };
+
   const chartConfigs = {
     'mae-outcome': {
       title: 'MAE vs Trade Outcome',
@@ -257,8 +262,8 @@ const RiskAnalysis = () => {
             data: trades
               .filter(t => t.status === 'Closed' && (t.risk_reward_ratio || 0) > 0)
               .map(t => ({
-                x: t.risk_reward_ratio || 0,
-                y: -(t.mae_r || 0),
+                x: addJitter(t.risk_reward_ratio || 0),
+                y: addJitter(-(t.mae_r || 0)),
                 ticker: t.ticker,
                 exitDate: new Date(t.exit_datetime || '').toLocaleDateString(),
                 strategy: t.strategy || 'Unknown',
@@ -271,9 +276,9 @@ const RiskAnalysis = () => {
                 pnl: t.realized_pnl || 0,
                 pnlPercent: t.realized_pnl_percentage || 0,
               })),
-            backgroundColor: '#34d399',
+            backgroundColor: 'rgba(52, 211, 153, 0.8)',
             borderColor: '#34d399',
-            pointRadius: 5,
+            pointRadius: 6,
             pointHoverRadius: 8,
           },
           {
@@ -281,8 +286,8 @@ const RiskAnalysis = () => {
             data: trades
               .filter(t => t.status === 'Closed' && (t.risk_reward_ratio || 0) <= 0)
               .map(t => ({
-                x: t.risk_reward_ratio || 0,
-                y: -(t.mae_r || 0),
+                x: addJitter(t.risk_reward_ratio || 0),
+                y: addJitter(-(t.mae_r || 0)),
                 ticker: t.ticker,
                 exitDate: new Date(t.exit_datetime || '').toLocaleDateString(),
                 strategy: t.strategy || 'Unknown',
@@ -295,9 +300,9 @@ const RiskAnalysis = () => {
                 pnl: t.realized_pnl || 0,
                 pnlPercent: t.realized_pnl_percentage || 0,
               })),
-            backgroundColor: '#fb7185',
+            backgroundColor: 'rgba(251, 113, 133, 0.8)',
             borderColor: '#fb7185',
-            pointRadius: 5,
+            pointRadius: 6,
             pointHoverRadius: 8,
           },
         ],
@@ -344,8 +349,8 @@ const RiskAnalysis = () => {
             data: trades
               .filter(t => t.status === 'Closed' && (t.risk_reward_ratio || 0) > 0)
               .map(t => ({
-                x: t.risk_reward_ratio || 0,
-                y: t.mfe_r || 0,
+                x: addJitter(t.risk_reward_ratio || 0),
+                y: addJitter(t.mfe_r || 0),
                 ticker: t.ticker,
                 exitDate: new Date(t.exit_datetime || '').toLocaleDateString(),
                 strategy: t.strategy || 'Unknown',
@@ -359,9 +364,9 @@ const RiskAnalysis = () => {
                 pnlPercent: t.realized_pnl_percentage || 0,
                 slDistance: t.open_risk || 0,
               })),
-            backgroundColor: '#34d399',
+            backgroundColor: 'rgba(52, 211, 153, 0.8)',
             borderColor: '#34d399',
-            pointRadius: 5,
+            pointRadius: 6,
             pointHoverRadius: 8,
           },
           {
@@ -369,8 +374,8 @@ const RiskAnalysis = () => {
             data: trades
               .filter(t => t.status === 'Closed' && (t.risk_reward_ratio || 0) <= 0)
               .map(t => ({
-                x: t.risk_reward_ratio || 0,
-                y: t.mfe_r || 0,
+                x: addJitter(t.risk_reward_ratio || 0),
+                y: addJitter(t.mfe_r || 0),
                 ticker: t.ticker,
                 exitDate: new Date(t.exit_datetime || '').toLocaleDateString(),
                 strategy: t.strategy || 'Unknown',
@@ -384,9 +389,9 @@ const RiskAnalysis = () => {
                 pnlPercent: t.realized_pnl_percentage || 0,
                 slDistance: t.open_risk || 0,
               })),
-            backgroundColor: '#fb7185',
+            backgroundColor: 'rgba(251, 113, 133, 0.8)',
             borderColor: '#fb7185',
-            pointRadius: 5,
+            pointRadius: 6,
             pointHoverRadius: 8,
           },
         ],
