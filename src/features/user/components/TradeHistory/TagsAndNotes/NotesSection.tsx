@@ -6,6 +6,7 @@ interface NotesSectionProps {
     onChange: (value: string) => void;
     placeholder?: string;
     category?: 'entry' | 'market' | 'management' | 'mistake' | 'strength';
+    onSave?: () => void;
 }
 
 export const NotesSection: React.FC<NotesSectionProps> = ({
@@ -13,156 +14,94 @@ export const NotesSection: React.FC<NotesSectionProps> = ({
     value,
     onChange,
     placeholder,
-    category
+    category,
+    onSave
 }) => {
     // Helper function to get category-specific guidance
-    const getCategoryGuidance = () => {
+    const getGuidance = () => {
         switch (category) {
             case 'entry':
-                return {
-                    keyPoints: [
-                        'Document your pre-trade analysis',
-                        'Note market structure and key levels',
-                        'Record your risk:reward calculation',
-                        'Identify the specific trade setup/pattern'
-                    ],
-                    tips: [
-                        'Be specific about price levels and indicators used',
-                        'Document your trade thesis clearly',
-                        'Note any divergences or confluences'
-                    ],
-                    questions: [
-                        'What made this a high-probability setup?',
-                        'How did you validate your entry?',
-                        'What timeframes did you analyze?'
-                    ]
-                };
+                return [
+                    '• Document your pre-trade analysis and setup pattern',
+                    '• Note market structure and key levels used',
+                    '• Record your risk:reward calculation',
+                    '• What timeframes did you analyze?',
+                    '• How did you validate your entry?',
+                    '• What made this a high-probability setup?'
+                ].join('\\n');
             case 'market':
-                return {
-                    keyPoints: [
-                        'Overall market trend and sentiment',
-                        'Key economic events or news',
-                        'Sector and industry performance',
-                        'Related markets behavior'
-                    ],
-                    tips: [
-                        'Consider multiple timeframe analysis',
-                        'Note any unusual market conditions',
-                        'Document correlations with other assets'
-                    ],
-                    questions: [
-                        'How did market conditions affect your trade?',
-                        'Were there any major news events?',
-                        'What was the sector trend?'
-                    ]
-                };
+                return [
+                    '• What was the overall market trend/sentiment?',
+                    '• Note any significant news or events',
+                    '• Document sector and industry performance',
+                    '• Consider multiple timeframe analysis',
+                    '• Were there key support/resistance levels?',
+                    '• How did correlating assets behave?'
+                ].join('\\n');
             case 'management':
-                return {
-                    keyPoints: [
-                        'Position sizing and risk management',
-                        'Trade adjustments and reasoning',
-                        'Exit strategy execution',
-                        'Scaling decisions'
-                    ],
-                    tips: [
-                        'Document each adjustment with reasoning',
-                        'Track emotional state during management',
-                        'Note market changes that influenced decisions'
-                    ],
-                    questions: [
-                        'How did you manage your risk?',
-                        'Why did you make each adjustment?',
-                        'Was your exit plan followed?'
-                    ]
-                };
+                return [
+                    '• How did you manage position size and risk?',
+                    '• Document each adjustment with reasoning',
+                    '• What was your exit strategy?',
+                    '• Did you scale in/out? Why?',
+                    '• How did you handle adverse movements?',
+                    '• Track your emotional state during trade'
+                ].join('\\n');
             case 'mistake':
-                return {
-                    keyPoints: [
-                        'Identify specific errors',
-                        'Trading plan violations',
-                        'Risk management mistakes',
-                        'Emotional trading decisions'
-                    ],
-                    tips: [
-                        'Be honest and objective',
-                        'Focus on actionable improvements',
-                        'Look for patterns in mistakes'
-                    ],
-                    questions: [
-                        'What would you do differently?',
-                        'Were there warning signs?',
-                        'How can you prevent this in future?'
-                    ]
-                };
+                return [
+                    '• Identify specific errors made',
+                    '• Were there trading plan violations?',
+                    '• Note any emotional trading decisions',
+                    '• What warning signs did you miss?',
+                    '• How could you have managed risk better?',
+                    '• What would you do differently next time?'
+                ].join('\\n');
             case 'strength':
-                return {
-                    keyPoints: [
-                        'Successful decisions made',
-                        'Effective risk management',
-                        'Good emotional control',
-                        'Proper trade execution'
-                    ],
-                    tips: [
-                        'Identify repeatable successful actions',
-                        'Note what worked in your process',
-                        'Document positive habits'
-                    ],
-                    questions: [
-                        'What did you execute well?',
-                        'How can you repeat this success?',
-                        'What strengths did you demonstrate?'
-                    ]
-                };
+                return [
+                    '• What specific decisions worked well?',
+                    '• How did you manage emotions effectively?',
+                    '• Which analysis aspects were accurate?',
+                    '• What parts of your plan worked best?',
+                    '• Note any good risk management decisions',
+                    '• How can you repeat this success?'
+                ].join('\\n');
             default:
-                return null;
+                return '';
         }
     };
 
-    const guidance = getCategoryGuidance();
-
     return (
         <div className="mt-4 space-y-4">
-            <div className="flex items-center justify-between">
-                <h3 className="text-lg font-semibold">{title}</h3>
-                <div className="text-sm text-base-content/70">
-                    {value.length} characters
+            <div className="flex items-center justify-between mb-2">
+                <div className="flex items-center gap-2">
+                    <h3 className="text-lg font-semibold text-base-content/80">{title}</h3>
+                    <div className="tooltip tooltip-right" data-tip={getGuidance()}>
+                        <button className="btn btn-xs btn-ghost normal-case text-base-content/70 hover:text-primary">
+                            Don't know what to write about? 💡
+                        </button>
+                    </div>
+                </div>
+                <div className="flex items-center gap-2">
+                    <div className="text-sm text-base-content/70">
+                        {value.length} characters
+                    </div>
+                    {onSave && (
+                        <button 
+                            onClick={onSave}
+                            className="btn btn-sm btn-primary btn-outline gap-2"
+                        >
+                            <span className="text-lg">💾</span>
+                            Save Notes
+                        </button>
+                    )}
                 </div>
             </div>
-
-            {guidance && (
-                <div className="grid grid-cols-3 gap-4 mb-4">
-                    <div className="bg-base-200/50 backdrop-blur-sm rounded-lg p-4">
-                        <h4 className="font-semibold mb-2 text-primary">Key Points to Cover</h4>
-                        <ul className="list-disc list-inside space-y-1 text-sm">
-                            {guidance.keyPoints.map((point, index) => (
-                                <li key={index} className="text-base-content/80">{point}</li>
-                            ))}
-                        </ul>
-                    </div>
-                    <div className="bg-base-200/50 backdrop-blur-sm rounded-lg p-4">
-                        <h4 className="font-semibold mb-2 text-primary">Tips</h4>
-                        <ul className="list-disc list-inside space-y-1 text-sm">
-                            {guidance.tips.map((tip, index) => (
-                                <li key={index} className="text-base-content/80">{tip}</li>
-                            ))}
-                        </ul>
-                    </div>
-                    <div className="bg-base-200/50 backdrop-blur-sm rounded-lg p-4">
-                        <h4 className="font-semibold mb-2 text-primary">Questions to Consider</h4>
-                        <ul className="list-disc list-inside space-y-1 text-sm">
-                            {guidance.questions.map((question, index) => (
-                                <li key={index} className="text-base-content/80">{question}</li>
-                            ))}
-                        </ul>
-                    </div>
-                </div>
-            )}
 
             <textarea
                 value={value}
                 onChange={(e) => onChange(e.target.value)}
                 placeholder={placeholder}
-                className="textarea textarea-bordered w-full h-32"
+                className="textarea textarea-bordered w-full h-72 focus:textarea-primary focus:border-primary focus:ring-2 focus:ring-primary/20 transition-all duration-200"
             />
         </div>
     );

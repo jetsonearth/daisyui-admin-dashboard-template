@@ -7,41 +7,37 @@ export type TagCategory = 'entry' | 'market' | 'management' | 'mistake' | 'stren
 export const useTagsState = (existingTrade?: any) => {
     // Default tags states
     const [entryTags, setEntryTags] = useState<string[]>([
-        'Inside Bar', 'Upside Reversal', 'Three Weeks Tight', 'High Tight Flag',
-        'HVE', 'Above Average Volume', 'Volume Climax',
-        'Strong RS', 'Breaking Out', 'Tight Price Action', 'Low Volume Pullback',
-        'Above EMA8', 'Above EMA21', 'EMA8 Cross EMA21',
-        'Higher Lows', 'Higher Highs', 'Base Breakout'
+        'HVE', 'Above Average Volume', 
+        'RS Phase', 'Breaking Out', 'Tight Price Action', 'Volume Drying',
+        'Above EMA8', 'Above EMA21', 
+        'Higher Lows', 'Base Breakout'
     ]);
 
     const [marketContextTags, setMarketContextTags] = useState<string[]>([
         'QQQ > EMA8', 'QQQ > EMA21', 'QQQ EMA8 > EMA21',
         'SPY > EMA8', 'SPY > EMA21', 'SPY EMA8 > EMA21',
-        'IBD Market Uptrend', 'Distribution Day', 'Follow-through Day',
-        'Sector Leading', 'Sector Lagging', 'Growth Strong',
-        'Market High Volume', 'Market Low Volume', 'Rotation Day'
+        'Sector Leading', 'Sector Lagging'
     ]);
 
     const [managementTags, setManagementTags] = useState<string[]>([
-        'Starter Position', 'Full Position', 'Scaled In Lower',
-        'Trimmed 2R', 'Trimmed 3R', 'Trimmed 5R', 'Partial at Target',
+        'Starter Position', 'Trimmed 3R', 'Trimmed 5R', 
         'Moved Stop to Entry', 'Trailed with EMA8', 'Trailed with EMA21',
-        'Stopped Out', 'Mental Stop Hit', 'Technical Exit',
-        'Added on Strength', 'Added on Pullback', 'Reduced Size'
+        'Stopped Out', 'Mental Stop Hit',
+        'Added on Strength', 'Added on Pullback'
     ]);
 
     const [mistakeTags, setMistakeTags] = useState<string[]>([
-        'Late Entry', 'Chased Entry', 'Poor Location', 'No Setup',
-        'Ignored Stop', 'Moved Stop Wrong', 'Position Too Large',
+        'Chased Entry', 'No Setup', 'No Strategy',
+        'Ignored Stoploss', 'Position Too Large', 'Average Down',
         'FOMO', 'Revenge Trade', 'Overconfident', 'Rushed Entry',
-        'Missed Market Context', 'Ignored Weakness', 'Poor Planning'
+        'Missed Market Context', 'Ignored Weakness', 'Poor Planning',
+        '>2% Portfolio Risk'
     ]);
 
     const [strengthTags, setStrengthTags] = useState<string[]>([
-        'Perfect Entry', 'Great Location', 'Patient Entry',
-        'Perfect Stop', 'Great Scale In', 'Excellent Sizing',
-        'Stayed Calm', 'Followed Plan', 'Good Patience',
-        'Read Price Action', 'Caught Movement', 'Timed Market Well'
+        'Patient Entry', 'Followed Stoploss', 'Great Scale In', 
+        'Appropriate Sizing', 'Stayed Calm', 'Followed Plan', 'Good Patience',
+        'Followed Profit-Taking Rule'
     ]);
 
     // New tag input states
@@ -166,6 +162,58 @@ export const useTagsState = (existingTrade?: any) => {
         }
     };
 
+    const deleteTag = async (tag: string, category: TagCategory) => {
+        try {
+            const { data: { user } } = await supabase.auth.getUser();
+            if (!user) return;
+
+            // Get current tags from user_settings
+            const { data: currentSettings, error: fetchError } = await supabase
+                .from('user_settings')
+                .select('*')
+                .eq('user_id', user.id)
+                .single();
+
+            if (fetchError) throw fetchError;
+
+            // Update tags in user_settings
+            const columnName = `${category}_tags`;
+            const updatedTags = (currentSettings[columnName] || []).filter((t: string) => t !== tag);
+
+            const { error: updateError } = await supabase
+                .from('user_settings')
+                .update({ [columnName]: updatedTags })
+                .eq('user_id', user.id);
+
+            if (updateError) throw updateError;
+
+            // Remove from local state
+            const setters = {
+                entry: setEntryTags,
+                market: setMarketContextTags,
+                management: setManagementTags,
+                mistake: setMistakeTags,
+                strength: setStrengthTags
+            };
+            setters[category](prev => prev.filter(t => t !== tag));
+
+            // Also remove from selected tags if it was selected
+            const selectedSetters = {
+                entry: setSelectedEntryTags,
+                market: setSelectedMarketTags,
+                management: setSelectedManagementTags,
+                mistake: setSelectedMistakeTags,
+                strength: setSelectedStrengthTags
+            };
+            selectedSetters[category](prev => (prev || []).filter(t => t !== tag));
+
+            toast.success('Tag deleted successfully');
+        } catch (error) {
+            console.error('Error deleting tag:', error);
+            toast.error('Failed to delete tag');
+        }
+    };
+
     // Load user's custom tags from user_settings
     useEffect(() => {
         const loadUserTags = async () => {
@@ -215,31 +263,33 @@ export const useTagsState = (existingTrade?: any) => {
         managementTags,
         mistakeTags,
         strengthTags,
-
-        // New tag inputs
-        newEntryTag,
-        setNewEntryTag,
-        newMarketTag,
-        setNewMarketTag,
-        newManagementTag,
-        setNewManagementTag,
-        newMistakeTag,
-        setNewMistakeTag,
-        newStrengthTag,
-        setNewStrengthTag,
-
+        
         // Selected tags
         selectedEntryTags,
         selectedMarketTags,
         selectedManagementTags,
         selectedMistakeTags,
         selectedStrengthTags,
-
-        // Functions
-        removeTag,
+        
+        // New tag inputs
+        newEntryTag,
+        newMarketTag,
+        newManagementTag,
+        newMistakeTag,
+        newStrengthTag,
+        
+        // Setters for new tags
+        setNewEntryTag,
+        setNewMarketTag,
+        setNewManagementTag,
+        setNewMistakeTag,
+        setNewStrengthTag,
+        
+        // Tag operations
         toggleTag,
+        addCustomTag,
+        deleteTag,
         isTagSelected,
-        getSelectedTags,
-        addCustomTag
+        getSelectedTags
     };
 };

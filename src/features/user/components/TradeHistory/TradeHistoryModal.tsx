@@ -206,7 +206,8 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         setNewStrengthTag,
         toggleTag,
         isTagSelected,
-        addCustomTag
+        addCustomTag,
+        deleteTag
     } = useTagsState(existingTrade);
 
     const {
@@ -1144,6 +1145,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                         setNewStrengthTag={setNewStrengthTag}
                                                         toggleTag={toggleTag}
                                                         addCustomTag={addCustomTag}
+                                                        deleteTag={deleteTag}
                                                         isTagSelected={isTagSelected}
                                                         
                                                         // Notes props
@@ -1157,6 +1159,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                         setContextNotes={setContextNotes}
                                                         setMistakeNotes={setMistakeNotes}
                                                         setStrengthNotes={setStrengthNotes}
+                                                        tradeId={existingTrade?.id}
                                                     />
                                                 </div>
 
