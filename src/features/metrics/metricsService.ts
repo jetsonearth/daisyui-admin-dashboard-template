@@ -278,24 +278,6 @@ export class MetricsService {
         if (trade.status === TRADE_STATUS.CLOSED) {
             return trade;
         }
-        //     const riskRewardRatio = this.calculateRiskRewardRatio(trade);
-
-        //     return {
-        //         lastPrice: trade.exit_price || 0,
-        //         marketValue: 0,
-        //         unrealizedPnL: 0,
-        //         unrealizedPnLPercentage: 0,
-        //         realizedPnL: trade.realized_pnl || 0,
-        //         realizedPnLPercentage: trade.realized_pnl ? (trade.realized_pnl / (trade.entry_price * trade.total_shares)) * 100 : 0,
-        //         trimmedPercentage: 100,
-        //         portfolioWeight: 0,
-        //         portfolioImpact: 0,
-        //         current_risk_amount: 0,
-        //         initial_position_risk: 0,
-        //         current_var: 0,
-        //         riskRewardRatio
-        //     };
-        // }
 
         // For active trades, calculate metrics using market data
         const quote = quotes[trade.ticker];
@@ -342,8 +324,6 @@ export class MetricsService {
 
         // Risk metrics
         const currentRiskAmount = this.calculateCurrentRiskAmount(trade, currentPrice);
-        // const initialPositionRisk = ((trade.initial_risk_amount!) / currentCapital) * 100;
-
         const current_var = (currentRiskAmount / currentCapital) * 100;
         // Risk reward ratio using current risk amount
         const riskRewardRatio = this.calculateRiskRewardRatio(trade);
@@ -675,19 +655,33 @@ export class MetricsService {
         try {
             // Deduplicate trades first by ID
             const uniqueTrades = Array.from(new Map(trades.map(trade => [trade.id, trade])).values());
+
+            console.log("Unique Trades:", uniqueTrades);
             
             const activeTrades = uniqueTrades.filter(trade => trade.status === TRADE_STATUS.OPEN);
             const recentTrades = uniqueTrades.filter(trade => trade.status === TRADE_STATUS.OPEN || trade.status === TRADE_STATUS.CLOSED);
 
+            // console.log("Active Trades:", activeTrades);
+            // console.log("Recent Trades:", recentTrades);
             // 2. New Exposure (Past Week)
             const ner = recentTrades.reduce((sum, trade) => {
                 const riskPerShare = trade.stop_loss_price 
-                    ? Math.abs(trade.entry_price - trade.stop_loss_price)
+                    ? Math.abs(trade.action_prices[0] - trade.stop_loss_price)
                     : 0;
 
                 // Use total_shares to get the initial risk taken
                 const riskAmount = riskPerShare * trade.total_shares;
                 const riskPercentage = (riskAmount / currentCapital) * 100;
+                
+                // console.log(`NER Trade ${trade.ticker}:`, {
+                //     firstEntryPrice: trade.action_prices[0],
+                //     stopLoss: trade.stop_loss_price,
+                //     riskPerShare,
+                //     totalShares: trade.total_shares,
+                //     riskAmount,
+                //     riskPercentage
+                // });
+                
                 return sum + riskPercentage;
             }, 0);
 
@@ -696,14 +690,15 @@ export class MetricsService {
                 return sum + (unrealizedPnL / currentCapital * 100);
             }, 0);
 
-            console.log(`Computed Exposure Metrics: NER: ${ner}, NEP: ${nep}`);
+            // console.log(`Computed Exposure Metrics: NER: ${ner}, NEP: ${nep}`);
 
             // 3. Open Exposure
             const oer = activeTrades.reduce((sum, trade) => {
                 const currentPrice = trade.last_price || trade.entry_price;
                 const currentRiskAmount = this.calculateCurrentRiskAmount(trade, currentPrice);
                 const positionRisk = (currentRiskAmount / currentCapital) * 100;
-                console.log(`OER Trade ${trade.ticker}: Current Price = ${currentPrice}, Risk Amount = ${currentRiskAmount}, Risk % = ${positionRisk}%`);
+                // console.log("Current Capital:", currentCapital);
+                // console.log(`OER Trade ${trade.ticker}: Current Price = ${currentPrice}, Risk Amount = ${currentRiskAmount}, Risk % = ${positionRisk}%`);
                 return sum + positionRisk;
             }, 0);
 
@@ -712,7 +707,7 @@ export class MetricsService {
                 const realizedPnL = trade.realized_pnl || 0;
                 const totalPnL = unrealizedPnL + realizedPnL;
                 const profitPercentage = (totalPnL / currentCapital) * 100;
-                console.log(`OEP Trade ${trade.ticker}: Unrealized PnL = ${unrealizedPnL}, Realized PnL = ${realizedPnL}, Total % = ${profitPercentage}%`);
+                // console.log(`OEP Trade ${trade.ticker}: Unrealized PnL = ${unrealizedPnL}, Realized PnL = ${realizedPnL}, Total % = ${profitPercentage}%`);
                 return sum + profitPercentage;
             }, 0);
 

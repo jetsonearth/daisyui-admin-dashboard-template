@@ -29,19 +29,49 @@ export const tradeSubmissionService = {
                 return;
             }
 
+            // Validate actions array
+            if (!tradeDetails.actions || tradeDetails.actions.length === 0) {
+                throw new Error('Trade must have at least one action');
+            }
+
+            // Validate each action has required fields
+            for (const action of tradeDetails.actions) {
+                if (!action.type || !action.shares || !action.price || !action.date) {
+                    throw new Error('Each trade action must have type, shares, price and date');
+                }
+            }
+
             const isNewTrade = !existingTrade;
 
             // Calculate base trade values using the metrics service
             const { totalShares, remainingShares, entryPrice, exitPrice, avgCost, trimmedPercentage, realizedGain, realizedPercentage } = 
                 tradeMetricsService.calculateTradeBaseValues(tradeDetails.actions);
 
-            console.log("Base Values for Trade Submission:", 
-                totalShares,
-                remainingShares,
-                entryPrice,
+            console.log("🎯 TRADE ACTIONS:", tradeDetails.actions);
+
+            // Find first entry price (first buy for long, first sell for short)
+            const firstAction = tradeDetails.actions.find(action => 
+                tradeDetails.direction === DIRECTIONS.LONG ? action.type === 'BUY' : action.type === 'SELL'
+            );
+            const firstEntryPrice = firstAction ? parseFloat(firstAction.price) : entryPrice;
+            const stopLossPrice = parseFloat(tradeDetails.stopLossPrice);
+            const riskPerShare = Math.abs(firstEntryPrice - stopLossPrice);
+
+            console.log("🎯 RISK CALCULATION:", {
+                direction: tradeDetails.direction,
+                firstEntryPrice,
                 avgCost,
-                trimmedPercentage,
-                realizedGain);
+                stopLossPrice,
+                riskPerShare,
+                firstAction: firstAction ? {
+                    type: firstAction.type,
+                    price: firstAction.price,
+                    shares: firstAction.shares,
+                    date: firstAction.date
+                } : null
+            });
+
+            console.log("Calculating... This is after user enter the MAE and MFE prices");
 
             // Calculate metrics using the metrics service
             const updatedMetrics = await tradeMetricsService.calculateMetrics(
@@ -61,6 +91,17 @@ export const tradeSubmissionService = {
             console.log("Updated Metrics for Trade Submission:", updatedMetrics);
             setMetrics(updatedMetrics);
 
+            // Default metrics if not calculated
+            const defaultMetrics = {
+                mae: { price: 0, r: 0, dollars: 0 },
+                mfe: { price: 0, r: 0, dollars: 0 },
+                efficiency: { entry: 0, exit: 0, total: 0 },
+                etd: { dollars: 0, r: 0 },
+                rdt: { dollars: 0, r: 0 },
+                rds: { dollars: 0, r: 0 },
+                realized: { target: 0, gain: 0, percentage: 0, rrr: 0 }
+            };
+
             const updatedTrade = {
                 ticker: tradeDetails.ticker,
                 direction: tradeDetails.direction,
@@ -78,7 +119,7 @@ export const tradeSubmissionService = {
                 remaining_shares: remainingShares,
                 trimmed_percentage: trimmedPercentage,
                 status: remainingShares > 0 ? TRADE_STATUS.OPEN : TRADE_STATUS.CLOSED,
-                risk_per_share: Math.abs(entryPrice - parseFloat(tradeDetails.stopLossPrice)),
+                risk_per_share: riskPerShare,
                 ...(remainingShares === 0 && {
                     exit_datetime: tradeDetails.actions[tradeDetails.actions.length - 1].date.toISOString()
                 }),
@@ -87,31 +128,31 @@ export const tradeSubmissionService = {
                     Math.ceil((tradeDetails.actions[tradeDetails.actions.length - 1].date.getTime() -
                         tradeDetails.actions[0].date.getTime()) / (1000 * 60 * 60 * 24)) : 0,
 
-                mae_price: updatedMetrics.mae.price,
-                mae_r: updatedMetrics.mae.r,
-                mae_dollars: updatedMetrics.mae.dollars,
+                mae_price: updatedMetrics?.mae?.price || defaultMetrics.mae.price,
+                mae_r: updatedMetrics?.mae?.r || defaultMetrics.mae.r,
+                mae_dollars: updatedMetrics?.mae?.dollars || defaultMetrics.mae.dollars,
 
-                mfe_price: updatedMetrics.mfe.price,
-                mfe_r: updatedMetrics.mfe.r,
-                mfe_dollars: updatedMetrics.mfe.dollars,
+                mfe_price: updatedMetrics?.mfe?.price || defaultMetrics.mfe.price,
+                mfe_r: updatedMetrics?.mfe?.r || defaultMetrics.mfe.r,
+                mfe_dollars: updatedMetrics?.mfe?.dollars || defaultMetrics.mfe.dollars,
 
-                entry_efficiency: updatedMetrics.efficiency.entry,
-                exit_efficiency: updatedMetrics.efficiency.exit,
-                total_efficiency: updatedMetrics.efficiency.total,
+                entry_efficiency: updatedMetrics?.efficiency?.entry || defaultMetrics.efficiency.entry,
+                exit_efficiency: updatedMetrics?.efficiency?.exit || defaultMetrics.efficiency.exit,
+                total_efficiency: updatedMetrics?.efficiency?.total || defaultMetrics.efficiency.total,
 
-                rdt_dollars: updatedMetrics.rdt.dollars,
-                rdt_r: updatedMetrics.rdt.r,
+                rdt_dollars: updatedMetrics?.rdt?.dollars || defaultMetrics.rdt.dollars,
+                rdt_r: updatedMetrics?.rdt?.r || defaultMetrics.rdt.r,
 
-                rds_dollars: updatedMetrics.rds.dollars,
-                rds_r: updatedMetrics.rds.r,
+                rds_dollars: updatedMetrics?.rds?.dollars || defaultMetrics.rds.dollars,
+                rds_r: updatedMetrics?.rds?.r || defaultMetrics.rds.r,
 
-                etd_dollars: updatedMetrics.etd.dollars,
-                etd_r: updatedMetrics.etd.r,
+                etd_dollars: updatedMetrics?.etd?.dollars || defaultMetrics.etd.dollars,
+                etd_r: updatedMetrics?.etd?.r || defaultMetrics.etd.r,
 
-                r_target_5: updatedMetrics.realized.target,
+                r_target_5: updatedMetrics?.realized?.target || defaultMetrics.realized.target,
                 realized_pnl: realizedGain,
                 realized_pnl_percentage: realizedPercentage,
-                risk_reward_ratio: updatedMetrics.realized.rrr,
+                risk_reward_ratio: updatedMetrics?.realized?.rrr || defaultMetrics.realized.rrr,
                 outcome_status: remainingShares === 0
                     ? updatedMetrics.realized.gain > 0
                         ? 1  // winning trade
@@ -138,7 +179,7 @@ export const tradeSubmissionService = {
                 strength_notes: tradeDetails.strengthNotes || ''
             };
 
-            console.log('📊 Updated trade from calculateMetrics, let us see if we need handletrademod 👀 👀 👀:', updatedTrade);
+            console.log('📊 Build updateTrade metric object:', updatedTrade);
 
             let result: any;
             if (existingTrade) {

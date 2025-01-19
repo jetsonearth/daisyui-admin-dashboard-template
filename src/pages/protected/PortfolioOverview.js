@@ -511,6 +511,34 @@ function PortfolioOverview() {
         );
     };
 
+    // Add state for cache validation
+    const [cacheTimestamp, setCacheTimestamp] = useState(Date.now());
+
+    // Add function to check if cache is valid
+    const checkCacheValidity = useCallback(() => {
+        try {
+            const cached = localStorage.getItem(CACHE_KEYS.PORTFOLIO);
+            if (!cached) {
+                setCacheTimestamp(Date.now());
+                return;
+            }
+
+            const { timestamp } = JSON.parse(cached);
+            const now = Date.now();
+            if (now - timestamp > CACHE_DURATION.PORTFOLIO) {
+                setCacheTimestamp(now); // This will trigger a re-fetch
+            }
+        } catch (error) {
+            console.error('Error checking cache validity:', error);
+        }
+    }, []);
+
+    // Add effect to periodically check cache validity
+    useEffect(() => {
+        const intervalId = setInterval(checkCacheValidity, 60000); // Check every minute
+        return () => clearInterval(intervalId);
+    }, [checkCacheValidity]);
+
     useEffect(() => {
         const startTime = performance.now();
         // Clear any existing timers
@@ -654,7 +682,7 @@ function PortfolioOverview() {
                         const unrealizedPnLPercent = (unrealizedPnL / (trade.entry_price * trade.remaining_shares)) * 100;
                         const currentValue = quote.price * trade.remaining_shares;
 
-                        return {
+                        const updatedTrade = {
                             ...trade,
                             currentPrice: quote.price,
                             lastUpdate: quote.lastUpdate,
@@ -662,6 +690,11 @@ function PortfolioOverview() {
                             unrealized_pnl_percent: unrealizedPnLPercent,
                             current_value: currentValue
                         };
+
+                        // Use metricsService to calculate RRR
+                        updatedTrade.risk_reward_ratio = metricsService.calculateRiskRewardRatio(updatedTrade);
+
+                        return updatedTrade;
                     });
 
                     // Calculate portfolio allocation BEFORE updating metrics
@@ -692,7 +725,7 @@ function PortfolioOverview() {
                     };
 
                     console.log('🔵 Caching fresh portfolio metrics:', cacheData);
-                    localStorage.setItem('portfolioMetricsCache', JSON.stringify(cacheData));
+                    setCachedData('portfolioMetricsCache', cacheData);
                 }
                 console.timeEnd(TIMERS.PROCESS_DATA);
 
@@ -710,7 +743,7 @@ function PortfolioOverview() {
         };
 
         fetchInitialData();
-    }, []);
+    }, [cacheTimestamp]); // Add cacheTimestamp as dependency
 
     // Add this useEffect for auto-refresh
     useEffect(() => {
@@ -744,10 +777,90 @@ function PortfolioOverview() {
             setMetricsLoading(true);
 
             // Get open trades with minimal columns for PnL and exposure
-            const [{ data: openTrades }, { data: recentTrades }, { data: allTrades }] = await Promise.all([
+            // const [{ data: openTrades }, { data: recentTrades }, { data: allTrades }] = await Promise.all([
+            //     supabase
+            //         .from('trades')
+            //         .select(`*`)
+            //         .eq('user_id', cachedUser.id)
+            //         .eq('status', 'Open')
+            //         .order('entry_datetime', { ascending: false }),
+
+            //     supabase
+            //         .from('trades')
+            //         .select(`
+            //             id,
+            //             ticker,
+            //             entry_price,
+            //             remaining_shares,
+            //             status,
+            //             direction,
+            //             stop_loss_price,
+            //             trailing_stoploss,
+            //             unrealized_pnl,
+            //             realized_pnl,
+            //             entry_datetime,
+            //             total_shares,
+            //             strategy,
+            //             trimmed_percentage,
+            //             action_prices
+            //         `)
+            //         .eq('user_id', cachedUser.id)
+            //         .gte('entry_datetime', dayjs().subtract(15, 'days').toISOString())
+            //         .order('entry_datetime', { ascending: false }),
+
+            //     // Add this to fetch ALL trades
+            //     supabase
+            //         .from('trades')
+            //         .select(`
+            //             id,
+            //             ticker,
+            //             entry_price,
+            //             remaining_shares,
+            //             status,
+            //             direction,
+            //             stop_loss_price,
+            //             unrealized_pnl_percentage,
+            //             realized_pnl_percentage,
+            //             unrealized_pnl,
+            //             realized_pnl,
+            //             entry_datetime,    
+            //             exit_datetime,
+            //             risk_reward_ratio,     
+            //             last_price,                   
+            //             total_shares,
+            //             total_cost,
+            //             strategy,
+            //             current_var,
+            //             trimmed_percentage,
+            //             action_prices
+            //         `)
+            //         .eq('user_id', cachedUser.id)
+            //         .order('entry_datetime', { ascending: false })
+            // ]);
+
+            const [{ data: openTrades }, { data: recentTrades }, { data: tradeCounts }] = await Promise.all([
                 supabase
                     .from('trades')
-                    .select(`*`)
+                    .select(`
+                        id,
+                        ticker,
+                        entry_price,
+                        remaining_shares,
+                        status,
+                        direction,
+                        stop_loss_price,
+                        trailing_stoploss,
+                        unrealized_pnl,
+                        realized_pnl,
+                        entry_datetime,
+                        total_shares,
+                        strategy,
+                        trimmed_percentage,
+                        action_prices,
+                        last_price,
+                        total_cost,
+                        current_var
+                    `)
                     .eq('user_id', cachedUser.id)
                     .eq('status', 'Open')
                     .order('entry_datetime', { ascending: false }),
@@ -769,58 +882,31 @@ function PortfolioOverview() {
                         total_shares,
                         strategy,
                         trimmed_percentage,
-                        action_prices
+                        action_prices,
+                        last_price,
+                        total_cost,
+                        current_var
                     `)
                     .eq('user_id', cachedUser.id)
                     .gte('entry_datetime', dayjs().subtract(15, 'days').toISOString())
                     .order('entry_datetime', { ascending: false }),
 
-                // Add this to fetch ALL trades
                 supabase
                     .from('trades')
                     .select(`
-                        id,
-                        ticker,
-                        entry_price,
-                        remaining_shares,
                         status,
-                        direction,
-                        stop_loss_price,
-                        unrealized_pnl_percentage,
-                        realized_pnl_percentage,
-                        unrealized_pnl,
-                        realized_pnl,
-                        entry_datetime,    
-                        exit_datetime,
-                        risk_reward_ratio,     
-                        last_price,                   
-                        total_shares,
-                        total_cost,
-                        strategy,
-                        current_var,
-                        trimmed_percentage,
-                        action_prices
+                        realized_pnl
                     `)
                     .eq('user_id', cachedUser.id)
-                    .order('entry_datetime', { ascending: false })
+                    .neq('status', 'Planned')
             ]);
-
-            console.time('processQuotesTimer');
-
-            // Get trade counts and totals for metrics
-            const { data: tradeCounts } = await supabase
-                .from('trades')
-                .select(`
-                    status,
-                    realized_pnl
-                `)
-                .eq('user_id', cachedUser.id)
-                .neq('status', 'Planned');
-
+            
             if (!openTrades || openTrades.length === 0) {
                 setMetricsLoading(false);
                 return;
             }
+
+            console.time('processQuotesTimer');
 
             // Get quotes for open trades
             const quotes = await marketDataService.getBatchQuotes(openTrades.map(trade => trade.ticker));
@@ -888,7 +974,7 @@ function PortfolioOverview() {
                 const unrealizedPnLPercent = (unrealizedPnL / (trade.entry_price * trade.remaining_shares)) * 100;
                 const currentValue = quote.price * trade.remaining_shares;
 
-                return {
+                const updatedTrade = {
                     ...trade,
                     currentPrice: quote.price,
                     lastUpdate: quote.lastUpdate,
@@ -896,6 +982,11 @@ function PortfolioOverview() {
                     unrealized_pnl_percent: unrealizedPnLPercent,
                     current_value: currentValue
                 };
+
+                // Use metricsService to calculate RRR
+                updatedTrade.risk_reward_ratio = metricsService.calculateRiskRewardRatio(updatedTrade);
+
+                return updatedTrade;
             });
 
             setActiveTrades(updatedTrades);
@@ -914,7 +1005,13 @@ function PortfolioOverview() {
 
             await new Promise(resolve => setTimeout(resolve, 0)); // Allow state updates to complete
 
-            // Cache all the data
+            // Get the existing cached data to preserve allTrades
+            const existingCache = getCachedData(CACHE_KEYS.PORTFOLIO) || {};
+            console.log("🎯 Existing Cache:", {
+                allTradesCount: existingCache.allTrades?.length,
+                newActiveTradesCount: updatedTrades?.length
+            });
+
             const completeData = {
                 currentCapital,
                 activeTrades: updatedTrades,
@@ -929,7 +1026,7 @@ function PortfolioOverview() {
                     }
                 },
                 startingCapital,
-                allTrades: allTrades || [],  // Store ALL trades here
+                allTrades: existingCache.allTrades || [], // Preserve allTrades from existing cache
                 capitalHistory,
                 lastUpdate: new Date().toISOString()
             };
@@ -1311,8 +1408,8 @@ function PortfolioOverview() {
     }, [cachedUser]);
 
     return (
-        <LoadingOverlay 
-            loading={loading || metricsLoading} 
+        <LoadingOverlay
+            loading={loading || metricsLoading}
             message={loading ? "Loading portfolio data..." : "Updating metrics..."}
         >
             <div className="flex flex-col gap-6">
@@ -1337,7 +1434,7 @@ function PortfolioOverview() {
                 {/* Metrics Row */}
                 <div className="grid grid-cols-5 gap-5 mb-7">
                     {/* Each metric card with better overflow handling */}
-                    <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 shadow">
+                    <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 shadow overflow-x-auto">
                         <div className="stat">
                             <div className="flex flex-col p-2"> {/* Added wrapper div with padding */}
                                 <div className="stat-title text-base text-gray-400 mb-1">Current Capital</div>
@@ -1481,8 +1578,8 @@ function PortfolioOverview() {
                                             <th className="text-center whitespace-nowrap">Realized PnL%</th>
                                             <th className="text-center whitespace-nowrap">RRR</th>
                                             {/* <th className="text-center whitespace-nowrap">SL Distance</th> */}
-                                            <th className="text-center whitespace-nowrap">Position Risk</th>
-                                            <th className="text-center whitespace-nowrap">Value at Risk</th>
+                                            <th className="text-center whitespace-nowrap">Committed Risk</th>
+                                            <th className="text-center whitespace-nowrap">OER</th>
                                             <th className="text-center whitespace-nowrap">Portfolio Impact</th>
                                             {/* <th className="text-center whitespace-nowrap">MAE</th>
                                         <th className="text-center whitespace-nowrap">MFE</th> */}
@@ -1610,7 +1707,7 @@ function PortfolioOverview() {
                                                             {trade.open_risk > 0 ? '-' : ''}{safeToFixed(trade.open_risk, 2)}%
                                                     </td> */}
                                                         <td className="text-center font-semibold tabular-nums text-rose-400">
-                                                            {safeToFixed((metricsService.calculateCurrentRiskAmount(trade, trade.entry_price) / currentCapital) * 100, 2)}%
+                                                            {safeToFixed((trade.action_prices[0] - trade.stop_loss_price) * trade.total_shares / currentCapital * 100, 2)}%
                                                         </td>
 
                                                         <td className={`text-center font-semibold tabular-nums ${trade.current_var > 0 ? 'text-rose-400' : ''}`}>
@@ -1709,7 +1806,7 @@ function PortfolioOverview() {
                         <div className="w-full">
                             <RecentTradesPerformance trades={allTradesForCalendar} />
                         </div>
-                        
+
                         <div className="grid grid-cols-2 gap-4">
                             {/* New Exposure */}
                             <div className="h-48 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">

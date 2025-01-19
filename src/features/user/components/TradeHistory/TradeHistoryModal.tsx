@@ -459,7 +459,12 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         }
     }, [existingTrade?.last_price]);
 
-    const actualEntryPrice = existingTrade?.entry_price || 0;
+    // Find first entry price from actions
+    const firstEntryAction = existingTrade?.action_types?.findIndex(type => type === 'BUY');
+    const actualEntryPrice = firstEntryAction !== -1 && firstEntryAction !== undefined
+        ? parseFloat(existingTrade?.action_prices[firstEntryAction] || '0')
+        : existingTrade?.entry_price || 0;
+
     const actualExitPrice = existingTrade?.exit_price || 0;
     const stopLossPrice = existingTrade?.stop_loss_price || 0;
     const totalShares = existingTrade?.total_shares || 0;
@@ -663,6 +668,22 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         }
     };
 
+    const handleDateTimeChange = (field: string, value: string) => {
+        try {
+            const parsedDate = dayjs(value);
+            if (!parsedDate.isValid()) {
+                toast.error(`Invalid ${field} format`);
+                return;
+            }
+            setTradeDetails(prev => ({
+                ...prev,
+                [field]: value
+            }));
+        } catch (error) {
+            toast.error(`Invalid ${field} format`);
+        }
+    };
+
     const hasChanges = (): boolean => {
         if (!existingTrade) {
             console.log('New trade, always has changes');
@@ -780,6 +801,8 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         return hasChanged;
     };
 
+    const [isSubmitting, setIsSubmitting] = useState(false);
+
     const handleSubmit = async (e: React.FormEvent) => {
         e.preventDefault();
         console.log('Submit button clicked, checking for changes...');
@@ -792,7 +815,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         }
 
         console.log('Changes detected, proceeding with save...');
-        setLoading(true);
+        setIsSubmitting(true);
         
         try {
             // Calculate if the trade will be closed based on remaining shares
@@ -804,8 +827,11 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             // Only show calculation progress for closed trades without existing metrics
             const needsMetricsCalculation = remainingShares === 0 && 
                 (!metrics.mae.price || !metrics.mfe.price);
+            
+            // console.log("Needs metrics calculation?", needsMetricsCalculation, remainingShares, metrics.mae, metrics.mfe);
                 
             if (needsMetricsCalculation) {
+                // console.log("Entering calculation stage since no MAE and MFE price logged");
                 setCalculationStage('calculating');
             }
 
@@ -842,11 +868,41 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                 initialMetricsState,
                 setLoading
             );
-        } catch (error) {
+        } catch (error: any) {
+            console.error('Failed to save trade:', error);
             setCalculationStage(null);
             setShowMetrics(false);
+            // Display specific error message if available
+            if (error.message) {
+                toast.error(`Failed to save trade: ${error.message}`);
+            } else {
+                toast.error('Failed to save trade. Please try again.');
+            }
+            // Log additional error details if available
+            if (error.details) console.error('Error details:', error.details);
+            if (error.hint) console.error('Error hint:', error.hint);
         } finally {
-            setLoading(false);
+            setIsSubmitting(false);
+        }
+    };
+
+    const handleMetricsCalculationComplete = async (maePrice: number, mfePrice: number) => {
+        setIsSubmitting(true);
+        try {
+            await handleSubmit({
+                ...tradeDetails,
+                metrics: {
+                    ...tradeDetails.metrics,
+                    mae: { price: maePrice },
+                    mfe: { price: mfePrice }
+                }
+            });
+            toast.success("Trade added successfully!");
+        } catch (error) {
+            console.error('Error submitting trade:', error);
+            toast.error('Failed to submit trade');
+        } finally {
+            setIsSubmitting(false);
         }
     };
 
@@ -920,7 +976,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                     <option value={ASSET_TYPES.STOCK}>Stock</option>
                                                                     <option value={ASSET_TYPES.OPTION}>Option</option>
                                                                     <option value={ASSET_TYPES.CRYPTO}>Crypto</option>
-                                                                    <option value={ASSET_TYPES.FOREX}>Forex</option>
+                                                                    {/* <option value={ASSET_TYPES.FOREX}>Forex</option> */}
                                                                 </select>
                                                             </div>
                                                             <div>
@@ -1136,7 +1192,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                                     <td className="relative" style={{ minWidth: '280px' }}>
                                                                                         <DateTimePicker
                                                                                             value={action.date}
-                                                                                            onChange={(date) => handleActionChange(index, 'date', date)}
+                                                                                            onChange={(date) => handleDateTimeChange('date', date)}
                                                                                         />
                                                                                     </td>
                                                                                     <td>
@@ -1375,6 +1431,14 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                     <button className="btn btn-primary" onClick={handleSubmit}>Save</button>
                                 </div>
                             </div>
+
+                            {isSubmitting && (
+                                <LoadingOverlay 
+                                    loading={isSubmitting}
+                                    children={null}
+                                    message="Calculating advanced MAE and MFE metrics..."
+                                />
+                            )}
 
                             <ConfirmationModal
                                 isOpen={isDeleteModalOpen}

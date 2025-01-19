@@ -31,10 +31,12 @@ export const useTagsState = (existingTrade?: any) => {
         'Ignored Stoploss', 'Position Too Large', 'Average Down',
         'FOMO', 'Revenge Trade', 'Overconfident', 'Rushed Entry',
         'Missed Market Context', 'Ignored Weakness', 'Poor Planning',
-        '>2% Portfolio Risk', 'Over-trading', 'Random adding',
+        'Over-extended', 'Over-trading', 'Random adding',
         'Impulsive Trading', 'Fear of Losing Profit', 'Fear of Stoploss',
-        'No Trailing Stop', 'Drawdown too large'
-    ]);
+        'No Trailing Stop', 'Drawdown too large', 'Not Taking Profit',
+        'Exit Too Late', 'Exit Too Early', 'Not Following Sell Rule',
+        'Stoploss Too Wide', 'Not Following Strategy', 'No Consolidation'
+        ]);
 
     const [strengthTags, setStrengthTags] = useState<string[]>([
         'Patient Entry', 'Followed Stoploss', 'Great Scale In', 

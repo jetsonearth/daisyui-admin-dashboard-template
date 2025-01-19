@@ -34,9 +34,33 @@ export const tradeMetricsService = {
         let realizedGain = 0;
         let realizedPercentage = 0;
 
+        // Find first entry price
+        const firstBuyAction = actions.find(a => a.type === 'BUY');
+        if (firstBuyAction) {
+            entryPrice = parseFloat(firstBuyAction.price);
+        }
+
+        console.log("🎯 FIRST ENTRY CALCULATION:", {
+            firstBuyAction: firstBuyAction ? {
+                type: firstBuyAction.type,
+                price: firstBuyAction.price,
+                shares: firstBuyAction.shares,
+                date: firstBuyAction.date
+            } : null,
+            entryPrice
+        });
+
         for (const action of actions) {
             const shares = parseFloat(action.shares);
             const price = parseFloat(action.price);
+
+            console.log("🎯 PROCESSING ACTION:", {
+                type: action.type,
+                shares,
+                price,
+                currentTotalShares: totalShares,
+                currentAvgCost: avgCost
+            });
 
             if (action.type === 'BUY') {
                 totalShares += shares;
@@ -60,6 +84,17 @@ export const tradeMetricsService = {
                 }
             }
         }
+
+        console.log("🎯 FINAL TRADE VALUES:", {
+            totalShares,
+            remainingShares,
+            entryPrice,
+            avgCost,
+            exitPrice,
+            realizedGain,
+            realizedPercentage,
+            totalCost
+        });
 
         return {
             totalShares,
@@ -306,7 +341,15 @@ export const tradeMetricsService = {
                         }
 
                         setCalculationStage('calculating');
-                        const riskPerShare = Math.abs(entryPrice - parseFloat(tradeDetails.stopLossPrice));
+
+                        // Get the first entry price for risk calculation
+                        const firstAction = tradeDetails.actions.find(action => 
+                            isLongTrade ? action.type === 'BUY' : action.type === 'SELL'
+                        );
+                        const firstEntryPrice = firstAction ? parseFloat(firstAction.price) : entryPrice;
+                        
+                        // Calculate risk per share based on first entry price, not average cost
+                        const riskPerShare = Math.abs(firstEntryPrice - parseFloat(tradeDetails.stopLossPrice));
 
                         // Set prices
                         newMetrics.price = {
@@ -324,7 +367,7 @@ export const tradeMetricsService = {
 
                         const params = {
                             avgCost,
-                            entryPrice,
+                            entryPrice: firstEntryPrice, // Use first entry price for calculations
                             exitPrice,
                             minPrice,
                             maxPrice,
