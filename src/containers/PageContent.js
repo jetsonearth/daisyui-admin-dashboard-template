@@ -14,9 +14,9 @@ function PageContent(){
     const {pageTitle} = useSelector(state => state.header)
 
     // Set zoom level on component mount
-    useEffect(() => {
-        document.body.style.zoom = "90%";
-    }, []);
+    // useEffect(() => {
+    //     document.body.style.zoom = "90%";
+    // }, []);
 
     // Scroll back to top on new page load
     useEffect(() => {

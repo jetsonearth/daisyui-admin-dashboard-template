@@ -13,6 +13,7 @@ interface MetricsCalculationProgressProps {
     entryDate?: Date;
     exitDate?: Date;
     entryPrice?: number;
+    firstEntryPrice?: number;
     exitPrice?: number;
     isLongTrade?: boolean;
     onPricesSubmit?: (minPrice: number, maxPrice: number) => void;
@@ -27,6 +28,7 @@ const MetricsCalculationProgress = ({
     entryDate,
     exitDate,
     entryPrice,
+    firstEntryPrice,
     exitPrice,
     isLongTrade,
     onPricesSubmit
@@ -37,6 +39,7 @@ const MetricsCalculationProgress = ({
     const [scriptLoaded, setScriptLoaded] = useState(false);
     const [chartReady, setChartReady] = useState(false);
     const [isCalculating, setIsCalculating] = useState(false);
+    const [chartError, setChartError] = useState(false);
 
     // Auto-fill MAE for losing trades
     useEffect(() => {
@@ -191,6 +194,7 @@ const MetricsCalculationProgress = ({
             }
         } catch (error) {
             console.log('Error handling TradingView widget:', error);
+            setChartError(true);
             // Clean up cache if there was an error
             chartCache.current.delete(ticker);
         }
@@ -249,7 +253,7 @@ const MetricsCalculationProgress = ({
                             <div className="bg-base-200 p-4 rounded-lg">
                                 <span className="text-sm font-medium text-base-content/70">Entry Price</span>
                                 <div className="text-lg font-semibold mt-1 text-primary">
-                                    ${typeof entryPrice === 'number' ? entryPrice.toFixed(2) : '-'}
+                                    ${typeof firstEntryPrice === 'number' ? firstEntryPrice.toFixed(2) : '-'}
                                 </div>
                             </div>
                             <div className="bg-base-200 p-4 rounded-lg">
@@ -280,11 +284,22 @@ const MetricsCalculationProgress = ({
                             </div>
                         )}
 
-                        <div 
-                            id="tradingview_chart" 
-                            ref={containerRef}
-                            className="w-full h-[400px] mb-8 rounded-lg overflow-hidden border border-base-300" // Reduced height
-                        />
+                        {/* Chart Container */}
+                        {!chartError ? (
+                            <div 
+                                id="tradingview_chart" 
+                                ref={containerRef}
+                                className="w-full h-[400px] mb-8 rounded-lg overflow-hidden border border-base-300"
+                            />
+                        ) : (
+                            <div className="w-full h-[400px] mb-8 rounded-lg border border-base-300 bg-base-200 flex flex-col items-center justify-center">
+                                <div className="text-2xl mb-4">📊</div>
+                                <div className="text-lg font-semibold text-base-content/70 mb-2">Chart Unavailable</div>
+                                <div className="text-sm text-base-content/50 text-center max-w-md">
+                                    We couldn't load the chart data at this time. Please try again later or proceed with manual input.
+                                </div>
+                            </div>
+                        )}
                         
                         {/* Input Fields */}
                         <div className="grid grid-cols-2 gap-8 mb-8">

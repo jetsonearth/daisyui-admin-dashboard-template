@@ -53,7 +53,7 @@ class MarketDataService {
         this.cache = new Map();
         this.cacheTimeout = 300000; // 5 minutes cache
         // this.appScriptUrl = 'https://script.google.com/macros/s/AKfycbzI8SqpzF8YVYnAMSj5v0v0RKVUGS5we6omprT00IMxz2A_B-_8q65IWhq1pEl5MUgU/exec';
-        this.appScriptUrl = 'https://script.google.com/macros/s/AKfycbz8ZJ2OFoBF92ZyOQL7YKoEY90C_CKOd_FWpUe7oErBmSldpTy2vv_RbbWD96yBRj__/exec';
+        this.appScriptUrl = 'https://script.google.com/macros/s/AKfycbyvzTJlFkpKLn4WLXF9pAKkRr-6Umd_akbOlosldsBnh3pJFrWNzYoVMk3re6Qx5zvY/exec';
     }
 
     private async getUserId(): Promise<string> {
@@ -247,8 +247,17 @@ class MarketDataService {
                 })
             });
 
+            if (!response.ok) {
+                throw new Error(`HTTP error! status: ${response.status}`);
+            }
+
             const textResponse = await response.text();
             
+            // Check if response starts with <!DOCTYPE> which indicates an HTML error page
+            if (textResponse.trim().toLowerCase().startsWith('<!doctype')) {
+                throw new Error('Chart data unavailable. Please try again later.');
+            }
+
             try {
                 const data = JSON.parse(textResponse) as (OHLCVResponse | { error: string; message: string });
                 

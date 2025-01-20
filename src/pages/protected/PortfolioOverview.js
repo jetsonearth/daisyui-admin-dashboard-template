@@ -100,7 +100,6 @@ const LoadingBar = ({ tradeId }) => {
 };
 
 
-
 // Time filter buttons configuration
 const timeFilters = [
     { label: "Today", days: 0 },
@@ -317,34 +316,36 @@ function PortfolioOverview() {
             const { data: trade, error } = await supabase
                 .from('trades')
                 .select(`
-                    *,
-                    trailing_stoploss,
-                    action_types,
-                    action_datetimes,
-                    action_prices,
-                    action_shares,
-                    mae_price,
-                    mae_r,
-                    mae_dollars,
-                    mfe_price,
-                    mfe_r,
-                    mfe_dollars,
-                    entry_efficiency,
-                    exit_efficiency,
-                    total_efficiency,
-                    etd_dollars,
-                    etd_r,
-                    rdt_dollars,
-                    rdt_r,
-                    rds_dollars,
-                    rds_r,
-                    realized_pnl,
-                    realized_pnl_percentage,
-                    risk_reward_ratio,
-                    r_target_5
+                    *
                 `)
                 .eq('id', tradeId.toString())
                 .single();
+
+
+                                    // trailing_stoploss,
+                    // action_types,
+                    // action_datetimes,
+                    // action_prices,
+                    // action_shares,
+                    // mae_price,
+                    // mae_r,
+                    // mae_dollars,
+                    // mfe_price,
+                    // mfe_r,
+                    // mfe_dollars,
+                    // entry_efficiency,
+                    // exit_efficiency,
+                    // total_efficiency,
+                    // etd_dollars,
+                    // etd_r,
+                    // rdt_dollars,
+                    // rdt_r,
+                    // rds_dollars,
+                    // rds_r,
+                    // realized_pnl,
+                    // realized_pnl_percentage,
+                    // risk_reward_ratio,
+                    // r_target_5
 
             if (error) {
                 console.error('Error fetching trade details:', error);
@@ -1408,6 +1409,7 @@ function PortfolioOverview() {
     }, [cachedUser]);
 
     return (
+        
         <LoadingOverlay
             loading={loading || metricsLoading}
             message={loading ? "Loading portfolio data..." : "Updating metrics..."}

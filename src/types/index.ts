@@ -30,11 +30,11 @@ export enum STRATEGIES {
 export const SETUPS = [
     'EP', 'VCP', 'Inside Day', 'Inside Week', 'High Tight Flag', 
     'Flat Base', 'Bull Flag', 'Pullback', 'IPO Base', 
-    'Ascending Triangle', 'Symmetric Triangle', 'Falling Wedge', 
-    'Double Inside Week', 'Double Inside Day', 'HVE', 'HVY', 
+    'Ascending Triangle', 'Falling Wedge', 
+    'Double Inside Week', 'Double Inside Day', 'HVE', 'HVIPO', 'HVY',
     'Upside Reversal', 'PEG', "Three Weeks Tight", "No Setups ❌",
-    'Trendline Breakout', '21 EMA PB', 'Pennant', 'Cup and Handle',
-    'Wick Play', 'Oops Reversal'
+    'Trendline Breakout', '5DEMA PB', '8DEMA PB', '21DEMA PB', 'Pennant', 
+    'Cup and Handle', 'Wick Play', 'Oops Reversal'
 ] as const;
 
 // Utility function

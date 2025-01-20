@@ -117,13 +117,13 @@ export const tradeMetricsService = {
         const { avgCost, entryPrice, exitPrice, minPrice, maxPrice, totalShares, riskPerShare } = params;
 
         // MAE calculations - use stop loss if price went below it
-        const effectiveMinPrice = stopLossPrice && minPrice < stopLossPrice
-            ? stopLossPrice  // If price went below stop loss, use stop loss as MAE
-            : minPrice;     // Otherwise use actual lowest price
+        // const effectiveMinPrice = stopLossPrice && minPrice < stopLossPrice
+        //     ? stopLossPrice  // If price went below stop loss, use stop loss as MAE
+        //     : minPrice;     // Otherwise use actual lowest price
 
-        const maeDiff = Math.max(0, entryPrice - effectiveMinPrice);
+        const maeDiff = Math.max(0, entryPrice - minPrice);
         metrics.mae = {
-            price: effectiveMinPrice,
+            price: minPrice,
             r: maeDiff / riskPerShare,
             dollars: maeDiff * totalShares,
         };
@@ -152,7 +152,7 @@ export const tradeMetricsService = {
         };
 
         // RDS calculations - use effective min price since it's risk-related
-        const rdsDiff = Math.max(0, effectiveMinPrice - stopLossPrice);
+        const rdsDiff = Math.max(0, minPrice - stopLossPrice);
         metrics.rds = {
             dollars: rdsDiff * totalShares,
             r: rdsDiff / riskPerShare,
@@ -160,9 +160,9 @@ export const tradeMetricsService = {
 
         // Efficiency calculations
         metrics.efficiency = {
-            entry: (maxPrice - entryPrice) / (maxPrice - effectiveMinPrice),
-            exit: 1 - (maxPrice - exitPrice) / (maxPrice - effectiveMinPrice),
-            total: (exitPrice - entryPrice) / (maxPrice - effectiveMinPrice)
+            entry: (maxPrice - entryPrice) / (maxPrice - minPrice),
+            exit: 1 - (maxPrice - exitPrice) / (maxPrice - minPrice),
+            total: (exitPrice - entryPrice) / (maxPrice - minPrice)
         };
 
         // Realized gain calculations
@@ -173,6 +173,9 @@ export const tradeMetricsService = {
             percentage: (realizedDiff / avgCost) * 100,
             rrr: realizedDiff / riskPerShare
         };
+
+        console.log("REALIZED: ", metrics.realized);
+
     },
 
     calculateShortTradeMetrics(
@@ -183,14 +186,14 @@ export const tradeMetricsService = {
         const { avgCost,entryPrice, exitPrice, minPrice, maxPrice, totalShares, riskPerShare } = params;
 
         // For short trades, stop loss is our ceiling
-        const effectiveMaxPrice = stopLossPrice && maxPrice > stopLossPrice
-            ? stopLossPrice  // If price went above stop loss, use stop loss as MAE
-            : maxPrice;     // Otherwise use actual highest price
+        // const effectiveMaxPrice = stopLossPrice && maxPrice > stopLossPrice
+        //     ? stopLossPrice  // If price went above stop loss, use stop loss as MAE
+        //     : maxPrice;     // Otherwise use actual highest price
 
         // MAE calculations - use stop loss if price went above it
-        const maeDiff = Math.max(0, effectiveMaxPrice - entryPrice);
+        const maeDiff = Math.max(0, maxPrice - entryPrice);
         metrics.mae = {
-            price: effectiveMaxPrice,
+            price: maxPrice,
             r: maeDiff / riskPerShare,
             dollars: maeDiff * totalShares,
         };
@@ -219,7 +222,7 @@ export const tradeMetricsService = {
         };
 
         // RDS calculations for shorts
-        const rdsDiff = Math.max(0, stopLossPrice - effectiveMaxPrice);
+        const rdsDiff = Math.max(0, stopLossPrice - maxPrice);
         metrics.rds = {
             dollars: rdsDiff * totalShares,
             r: rdsDiff / riskPerShare,
@@ -227,9 +230,9 @@ export const tradeMetricsService = {
 
         // Efficiency calculations for short trades
         metrics.efficiency = {
-            entry: 1 - (entryPrice - minPrice) / (effectiveMaxPrice - minPrice),  // How much of the move we captured from entry
-            exit: (exitPrice - minPrice) / (effectiveMaxPrice - minPrice),  // How much we captured to exit
-            total: (entryPrice - exitPrice) / (effectiveMaxPrice - minPrice)  // Total efficiency of the trade
+            entry: 1 - (entryPrice - minPrice) / (maxPrice - minPrice),  // How much of the move we captured from entry
+            exit: (exitPrice - minPrice) / (maxPrice - minPrice),  // How much we captured to exit
+            total: (entryPrice - exitPrice) / (maxPrice - minPrice)  // Total efficiency of the trade
         };
 
         // Realized gain calculations for shorts

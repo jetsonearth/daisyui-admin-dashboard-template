@@ -12,7 +12,6 @@ import {
   BarElement,
 } from 'chart.js';
 import { Bar, Scatter } from 'react-chartjs-2';
-import { format } from 'date-fns';
 
 ChartJS.register(
   LinearScale,

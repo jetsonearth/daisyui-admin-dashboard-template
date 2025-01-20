@@ -629,7 +629,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         const lastAction = tradeDetails.actions[tradeDetails.actions.length - 1];
         const newAction = {
             type,
-            date: lastAction ? new Date(lastAction.date) : new Date(),
+            date: lastAction ? new Date(lastAction.date) : new Date(), // Copy last action's time or use current
             shares: '',
             price: '',
         };
@@ -647,24 +647,43 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         setCurrentAction(null);
     };
 
-    const handleActionChange = (index: number, field: keyof Action, value: any) => {
-        // Update the actions array
-        const updatedActions = [...tradeDetails.actions];
-        const action = { ...updatedActions[index] };
+    const handleActionChange = (index: number, field: string, value: any) => {
+        try {
+            const updatedActions = [...tradeDetails.actions];
+            const action = { ...updatedActions[index] };
 
-        if (field === 'date') {
-            action[field] = new Date(value);
-            setReferenceDateTime(action.date);  // Always update reference time when any date changes
-        } else {
-            action[field] = value;
-        }
+            if (field === 'date') {
+                // Validate date before setting
+                const newDate = new Date(value);
+                if (isNaN(newDate.getTime())) {
+                    toast.error('Invalid date format', {
+                        position: "top-right",
+                        autoClose: 3000
+                    });
+                    return;
+                }
+                action[field] = newDate;
+                setReferenceDateTime(action.date);  // Keep reference time update
+            } else {
+                action[field] = value;
+            }
 
-        updatedActions[index] = action;
-        setTradeDetails({ ...tradeDetails, actions: updatedActions });
+            updatedActions[index] = action;
+            
+            setTradeDetails(prev => ({
+                ...prev,
+                actions: updatedActions
+            }));
 
-        // Also update currentAction if this is the last action
-        if (index === tradeDetails.actions.length - 1) {
-            setCurrentAction(action);
+            // Keep tracking current action
+            if (index === tradeDetails.actions.length - 1) {
+                setCurrentAction(action);
+            }
+        } catch (error) {
+            toast.error('Invalid input format', {
+                position: "top-right",
+                autoClose: 3000
+            });
         }
     };
 
@@ -828,10 +847,10 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             const needsMetricsCalculation = remainingShares === 0 && 
                 (!metrics.mae.price || !metrics.mfe.price);
             
-            // console.log("Needs metrics calculation?", needsMetricsCalculation, remainingShares, metrics.mae, metrics.mfe);
+            console.log("Needs metrics calculation?", needsMetricsCalculation, remainingShares, metrics.mae, metrics.mfe);
                 
             if (needsMetricsCalculation) {
-                // console.log("Entering calculation stage since no MAE and MFE price logged");
+                console.log("Entering calculation stage since no MAE and MFE price logged");
                 setCalculationStage('calculating');
             }
 
@@ -881,26 +900,6 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
             // Log additional error details if available
             if (error.details) console.error('Error details:', error.details);
             if (error.hint) console.error('Error hint:', error.hint);
-        } finally {
-            setIsSubmitting(false);
-        }
-    };
-
-    const handleMetricsCalculationComplete = async (maePrice: number, mfePrice: number) => {
-        setIsSubmitting(true);
-        try {
-            await handleSubmit({
-                ...tradeDetails,
-                metrics: {
-                    ...tradeDetails.metrics,
-                    mae: { price: maePrice },
-                    mfe: { price: mfePrice }
-                }
-            });
-            toast.success("Trade added successfully!");
-        } catch (error) {
-            console.error('Error submitting trade:', error);
-            toast.error('Failed to submit trade');
         } finally {
             setIsSubmitting(false);
         }
@@ -1192,7 +1191,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                                     <td className="relative" style={{ minWidth: '280px' }}>
                                                                                         <DateTimePicker
                                                                                             value={action.date}
-                                                                                            onChange={(date) => handleDateTimeChange('date', date)}
+                                                                                            onChange={(date) => handleActionChange(index, 'date', date)}
                                                                                         />
                                                                                     </td>
                                                                                     <td>
@@ -1282,13 +1281,13 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                         }}>
                                                             {tradeDetails.direction}
                                                         </div>
-                                                        {metrics?.realized?.rrr && (
+                                                        {/* {metrics?.realized?.rrr && (
                                                             <div className={`badge badge-lg ${metrics?.realized?.rrr >= 1 ? 'badge-success' : 'badge-error'}`}>
                                                                 {metrics?.realized?.rrr.toFixed(2)}R
                                                             </div>
-                                                        )}
+                                                        )} */}
                                                         {tradeDetails.strategy && (
-                                                            <div className="badge badge-lg badge-primary">{tradeDetails.strategy}</div>
+                                                            <div className="badge badge-lg badge-info">{tradeDetails.strategy}</div>
                                                         )}
                                                         {tradeDetails.setups && tradeDetails.setups.map((setup, idx) => (
                                                             <div key={idx} className="badge badge-lg badge-ghost">{setup}</div>
@@ -1305,7 +1304,12 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                             <div className={`stat-value text-lg ${metrics?.realized?.gain >= 0 ? 'text-success' : 'text-error'}`}>
                                                                 ${metrics?.realized?.gain.toFixed(2)}
                                                             </div>
-                                                            <div className="stat-desc text-xs">
+                                                        </div>
+                                                    </div>
+                                                    <div className="stats shadow bg-base-300/30">
+                                                        <div className="stat p-2">
+                                                            <div className="stat-title text-xs">P&L %</div>
+                                                            <div className={`stat-value text-lg ${metrics?.realized?.percentage >= 0 ? 'text-success' : 'text-error'}`}>
                                                                 {metrics?.realized?.percentage.toFixed(2)}%
                                                             </div>
                                                         </div>
@@ -1341,13 +1345,12 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                     </div>
 
                                                     {/* Duration */}
-                                                    <div className="stats shadow bg-base-300/30 col-span-2">
+                                                    <div className="stats shadow bg-base-300/30">
                                                         <div className="stat p-2">
-                                                            <div className="stat-title text-xs">Hold Time</div>
+                                                            <div className="stat-title text-xs">Holding Period</div>
                                                             <div className="stat-value text-lg">
                                                                 {dayjs(tradeDetails.actions[tradeDetails.actions.length - 1]?.date).diff(dayjs(tradeDetails.actions[0]?.date), 'minute')}m
                                                             </div>
-                                                            <div className="stat-desc text-xs">Duration</div>
                                                         </div>
                                                     </div>
                                                 </div>
@@ -1436,7 +1439,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                 <LoadingOverlay 
                                     loading={isSubmitting}
                                     children={null}
-                                    message="Calculating advanced MAE and MFE metrics..."
+                                    message="Saving trade to database..."
                                 />
                             )}
 
@@ -1461,6 +1464,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                             entryDate={tradeDetails.actions[0]?.date}
                             exitDate={tradeDetails.actions[tradeDetails.actions.length - 1]?.date}
                             entryPrice={calculateEntryPrice(tradeDetails.actions)}
+                            firstEntryPrice={tradeDetails.actions[0]?.price ? parseFloat(tradeDetails.actions[0].price) : null}
                             exitPrice={tradeDetails.actions[tradeDetails.actions.length - 1]?.price ? parseFloat(tradeDetails.actions[tradeDetails.actions.length - 1].price) : null}
                             isLongTrade={tradeDetails.direction === DIRECTIONS.LONG}
                             {...metricsModalProps}

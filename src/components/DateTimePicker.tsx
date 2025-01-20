@@ -1,7 +1,5 @@
 import React from 'react';
 import { format } from 'date-fns';
-import dayjs from 'dayjs';
-import toast from 'react-hot-toast';
 
 interface DateTimePickerProps {
     value: Date;
@@ -9,30 +7,29 @@ interface DateTimePickerProps {
 }
 
 const DateTimePicker: React.FC<DateTimePickerProps> = ({ value, onChange }) => {
-    const handleChange = (e: React.ChangeEvent<HTMLInputElement>) => {
-        try {
-            const newValue = e.target.value;
-            const parsedDate = dayjs(newValue);
-            
-            if (!parsedDate.isValid()) {
-                toast.error('Invalid date/time format');
-                return;
-            }
-            
-            const newDate = new Date(newValue);
-            onChange(newDate);
-        } catch (error) {
-            toast.error('Invalid date/time format');
-        }
+    const handleDateChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const newDate = new Date(e.target.value + 'T' + format(value, 'HH:mm'));
+        onChange(newDate);
+    };
+
+    const handleTimeChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+        const newDate = new Date(format(value, 'yyyy-MM-dd') + 'T' + e.target.value);
+        onChange(newDate);
     };
 
     return (
         <div className="flex gap-2">
             <input
-                type="datetime-local"
-                value={format(value, 'yyyy-MM-ddTHH:mm')}
-                onChange={handleChange}
+                type="date"
+                value={format(value, 'yyyy-MM-dd')}
+                onChange={handleDateChange}
                 className="input input-bordered input-sm bg-base-200 w-40"
+            />
+            <input
+                type="time"
+                value={format(value, 'HH:mm')}
+                onChange={handleTimeChange}
+                className="input input-bordered input-sm bg-base-200 w-32"
             />
         </div>
     );

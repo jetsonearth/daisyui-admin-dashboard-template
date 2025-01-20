@@ -20,26 +20,52 @@ export const useTagsState = (existingTrade?: any) => {
     ]);
 
     const [managementTags, setManagementTags] = useState<string[]>([
-        'Starter Position', 'Trimmed 3R', 'Trimmed 5R', 
+        'Starter Position', 'Trimmed 3R', 'Trimmed 5R',
         'Moved Stop to Entry', 'Trailed with EMA8', 'Trailed with EMA21',
         'Stopped Out', 'Mental Stop Hit',
         'Added on Strength', 'Added on Pullback'
     ]);
 
     const [mistakeTags, setMistakeTags] = useState<string[]>([
-        'Chased Entry', 'No Setup', 'No Strategy', 
-        'Ignored Stoploss', 'Position Too Large', 'Average Down',
-        'FOMO', 'Revenge Trade', 'Overconfident', 'Rushed Entry',
-        'Missed Market Context', 'Ignored Weakness', 'Poor Planning',
-        'Over-extended', 'Over-trading', 'Random adding',
-        'Impulsive Trading', 'Fear of Losing Profit', 'Fear of Stoploss',
-        'No Trailing Stop', 'Drawdown too large', 'Not Taking Profit',
-        'Exit Too Late', 'Exit Too Early', 'Not Following Sell Rule',
-        'Stoploss Too Wide', 'Not Following Strategy', 'No Consolidation'
-        ]);
+        'No Strategy',
+        'Not Following Strategy',
+        'Poor Planning',
+        'No Setup',
+        'Chased Entry',
+        'Rushed Entry',
+        'No Tight Entry Spot',
+        'Choppy & Whipsaw Price Action',
+        'Over-extended from MA',
+        'Inadequate Consolidation',
+        'Exit Too Late',
+        'Exit Too Early',
+        'Not Following Entry Rule',
+        'Not Taking Profit',
+        'Not Following Sell Rule',
+        'No Trailing Stop',
+        'Position Too Large',
+        'Average Down',
+        'Stoploss Too Wide',
+        'Moved up Stoploss Too Early',
+        'Ignored Stoploss',
+        'Drawdown too large',
+        'Random adding',
+        'Adding when over-extended',
+        'Revenge Trade',
+        'Overconfident',
+        'Fear of missing opportunity',
+        'Fear of Losing Profit',
+        'Fear of Stoploss',
+        'Impulsive Trading',
+        'Over-trading',
+        'Missed Market Context',
+        'Ignored Stock Weakness',
+        'Letting Winner Turn into Loser',
+        'Unforseen Event 🤷'
+    ]);
 
     const [strengthTags, setStrengthTags] = useState<string[]>([
-        'Patient Entry', 'Followed Stoploss', 'Great Scale In', 
+        'Patient Entry', 'Followed Stoploss', 'Great Scale In',
         'Appropriate Sizing', 'Stayed Calm', 'Followed Plan', 'Good Patience',
         'Followed Profit-Taking Rule'
     ]);
@@ -117,7 +143,7 @@ export const useTagsState = (existingTrade?: any) => {
 
     const addCustomTag = async (tag: string, category: TagCategory) => {
         if (!tag.trim()) return;
-        
+
         try {
             const { data: { user } } = await supabase.auth.getUser();
             if (!user) return;
@@ -267,28 +293,28 @@ export const useTagsState = (existingTrade?: any) => {
         managementTags,
         mistakeTags,
         strengthTags,
-        
+
         // Selected tags
         selectedEntryTags,
         selectedMarketTags,
         selectedManagementTags,
         selectedMistakeTags,
         selectedStrengthTags,
-        
+
         // New tag inputs
         newEntryTag,
         newMarketTag,
         newManagementTag,
         newMistakeTag,
         newStrengthTag,
-        
+
         // Setters for new tags
         setNewEntryTag,
         setNewMarketTag,
         setNewManagementTag,
         setNewMistakeTag,
         setNewStrengthTag,
-        
+
         // Tag operations
         toggleTag,
         addCustomTag,

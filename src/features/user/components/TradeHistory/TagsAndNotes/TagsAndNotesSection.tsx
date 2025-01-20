@@ -133,32 +133,32 @@ export const TagsAndNotesSection: React.FC<TagsAndNotesSectionProps> = ({
             notesTitle: 'Entry Analysis & Reasoning',
             notesPlaceholder: 'What was your thought process behind entering this trade?'
         },
-        {
-            id: 'market',
-            title: 'Market Context',
-            icon: categoryIcons.market,
-            tags: marketContextTags,
-            selectedTags: selectedMarketTags,
-            newTag: newMarketTag,
-            setNewTag: setNewMarketTag,
-            notes: contextNotes,
-            setNotes: setContextNotes,
-            notesTitle: 'Market Environment Analysis',
-            notesPlaceholder: 'What was the market environment like during this trade?'
-        },
-        {
-            id: 'management',
-            title: 'Management',
-            icon: categoryIcons.management,
-            tags: managementTags,
-            selectedTags: selectedManagementTags,
-            newTag: newManagementTag,
-            setNewTag: setNewManagementTag,
-            notes: managementNotes,
-            setNotes: setManagementNotes,
-            notesTitle: 'Trade Management Decision-Making',
-            notesPlaceholder: 'How did you manage this trade? What adjustments did you make?'
-        },
+        // {
+        //     id: 'market',
+        //     title: 'Market Context',
+        //     icon: categoryIcons.market,
+        //     tags: marketContextTags,
+        //     selectedTags: selectedMarketTags,
+        //     newTag: newMarketTag,
+        //     setNewTag: setNewMarketTag,
+        //     notes: contextNotes,
+        //     setNotes: setContextNotes,
+        //     notesTitle: 'Market Environment Analysis',
+        //     notesPlaceholder: 'What was the market environment like during this trade?'
+        // },
+        // {
+        //     id: 'management',
+        //     title: 'Management',
+        //     icon: categoryIcons.management,
+        //     tags: managementTags,
+        //     selectedTags: selectedManagementTags,
+        //     newTag: newManagementTag,
+        //     setNewTag: setNewManagementTag,
+        //     notes: managementNotes,
+        //     setNotes: setManagementNotes,
+        //     notesTitle: 'Trade Management Notes',
+        //     notesPlaceholder: 'How did you manage this trade?'
+        // },
         {
             id: 'mistake',
             title: 'Mistakes',
@@ -169,8 +169,8 @@ export const TagsAndNotesSection: React.FC<TagsAndNotesSectionProps> = ({
             setNewTag: setNewMistakeTag,
             notes: mistakeNotes,
             setNotes: setMistakeNotes,
-            notesTitle: 'Areas for Improvement',
-            notesPlaceholder: 'What mistakes did you make in this trade?'
+            notesTitle: 'Mistakes & Lessons',
+            notesPlaceholder: 'What mistakes did you make? What did you learn?'
         },
         {
             id: 'strength',
@@ -229,7 +229,7 @@ export const TagsAndNotesSection: React.FC<TagsAndNotesSectionProps> = ({
                         <div 
                             className="collapse collapse-plus bg-base-200/50"
                         >
-                            <input type="checkbox" className="min-h-0" /> 
+                            <input type="checkbox" className="min-h-0" defaultChecked /> 
                             <div className="collapse-title min-h-0 flex items-center gap-2 py-3">
                                 <span className="text-lg font-semibold text-base-content/80">{`${category.title} Tags`}</span>
                                 <span className="badge badge-sm">

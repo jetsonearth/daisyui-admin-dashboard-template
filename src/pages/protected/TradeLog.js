@@ -11,6 +11,7 @@ import TradeHistoryModal from '../../features/user/components/TradeHistory/Trade
 import { Combobox, Transition } from '@headlessui/react';
 import { ChevronUpDownIcon, CheckIcon } from '@heroicons/react/20/solid';
 import { motion, AnimatePresence } from 'framer-motion';
+import LoadingOverlay from '../../components/Loading/LoadingOverlay'
 import Papa from 'papaparse';
 import './TradeLog.css';
 
@@ -18,34 +19,34 @@ const TRADE_CACHE_KEY = 'edge_app_trade_cache';
 const CACHE_EXPIRY_DAYS = 7;
 
 // Loading bar animation component
-const LoadingBar = ({ tradeId }) => {
-    return (
-        <motion.div
-            className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm"
-            initial={{ opacity: 0 }}
-            animate={{ opacity: 1 }}
-            exit={{ opacity: 0 }}
-        >
-            <motion.div
-                className="bg-base-100 rounded-lg shadow-xl p-6 w-96"
-                initial={{ scale: 0.9, opacity: 0 }}
-                animate={{ scale: 1, opacity: 1 }}
-            >
-                <h3 className="text-lg font-semibold mb-4 text-center">Loading Trade</h3>
-                <div className="w-full h-2 bg-base-200 rounded-full overflow-hidden">
-                    <motion.div
-                        className="h-full bg-primary"
-                        initial={{ width: "0%" }}
-                        animate={{ 
-                            width: "100%",
-                            transition: { duration: 1, ease: "easeInOut" }
-                        }}
-                    />
-                </div>
-            </motion.div>
-        </motion.div>
-    );
-};
+// const LoadingBar = ({ tradeId }) => {
+//     return (
+//         <motion.div
+//             className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm"
+//             initial={{ opacity: 0 }}
+//             animate={{ opacity: 1 }}
+//             exit={{ opacity: 0 }}
+//         >
+//             <motion.div
+//                 className="bg-base-100 rounded-lg shadow-xl p-6 w-96"
+//                 initial={{ scale: 0.9, opacity: 0 }}
+//                 animate={{ scale: 1, opacity: 1 }}
+//             >
+//                 <h3 className="text-lg font-semibold mb-4 text-center">Loading Trade</h3>
+//                 <div className="w-full h-2 bg-base-200 rounded-full overflow-hidden">
+//                     <motion.div
+//                         className="h-full bg-primary"
+//                         initial={{ width: "0%" }}
+//                         animate={{ 
+//                             width: "100%",
+//                             transition: { duration: 1, ease: "easeInOut" }
+//                         }}
+//                     />
+//                 </div>
+//             </motion.div>
+//         </motion.div>
+//     );
+// };
 
 // Cache management
 const getTradeCache = async (tradeId) => {
@@ -754,7 +755,7 @@ function TradeLog() {
     return (
         <div className="p-4">
             <AnimatePresence>
-                {loadingTradeId && <LoadingBar tradeId={loadingTradeId} />}
+                {loadingTradeId && <LoadingOverlay loading={true} message="Loading trade details..." />}
             </AnimatePresence>
             <TitleCard title="Trade Log" topMargin="mt-2">
                 <div className="flex flex-col">
@@ -1239,7 +1240,7 @@ function TradeLog() {
                                     onClick={() => nextPage()}
                                     disabled={currentPage === totalPages}
                                 >
-                                    »
+                                    
                                 </button>
                             </div>
                         </div>
