@@ -70,23 +70,29 @@ function Profile(){
                 return;
             }
 
-            let newStartingCash;
-            if (transferType === 'deposit') {
-                newStartingCash = startingCash + amount;
-            } else {
-                if (amount > startingCash) {
-                    toast.error('Insufficient funds');
-                    return;
-                }
-                newStartingCash = startingCash - amount;
+            if (transferType === 'withdraw' && amount > currentBalance) {
+                toast.error('Insufficient funds');
+                return;
             }
 
-            // Update settings with new balance
+            setIsLoading(true);
+            setLoadingText(`Processing ${transferType}...`);
+
+            // Update starting cash in user settings
+            const newStartingCash = transferType === 'deposit' ? 
+                startingCash + amount : 
+                startingCash - amount;
             await userSettingsService.updateStartingCash(newStartingCash);
 
+            // Handle capital change and recalculate history
+            await capitalService.handleCapitalChange(amount, transferType);
+
+            // Fetch updated capital info
+            const { data: capitalData } = await capitalService.getCurrentCapital();
+            
             // Update local state
             setStartingCash(newStartingCash);
-            setCurrentBalance(prev => prev + (transferType === 'deposit' ? amount : -amount));
+            setCurrentBalance(capitalData?.[0]?.capital_amount || newStartingCash);
             setLastTransfer({
                 amount,
                 type: transferType,
@@ -99,7 +105,10 @@ function Profile(){
             toast.success(`Successfully ${transferType}ed $${amount}`);
         } catch (error) {
             console.error('Failed to transfer funds:', error);
-            toast.error('Failed to transfer funds');
+            toast.error('Failed to process transfer');
+        } finally {
+            setIsLoading(false);
+            setLoadingText('');
         }
     };
 

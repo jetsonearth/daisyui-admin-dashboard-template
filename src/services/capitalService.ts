@@ -345,4 +345,103 @@ export const capitalService = {
             throw error;
         }
     },
+
+    // Handle capital transfers and withdrawals
+    async handleCapitalChange(amount: number, type: 'deposit' | 'withdraw'): Promise<void> {
+        try {
+            if (!cachedUser) {
+                const { data: { user } } = await supabase.auth.getUser();
+                cachedUser = user;
+            }
+
+            const finalAmount = type === 'deposit' ? amount : -amount;
+            const metadata: CapitalChangeMetadata = {
+                type: type,
+                amount: amount
+            };
+
+            // Insert the capital change record
+            const { error } = await supabase
+                .from('capital_changes')
+                .insert([{
+                    user_id: cachedUser!.id,
+                    date: dayjs().startOf('day').toISOString(),
+                    type: 'transfer',
+                    metadata: metadata,
+                    capital_amount: finalAmount
+                }]);
+
+            if (error) throw error;
+
+            // Invalidate cache
+            capitalCache = null;
+
+            // Recalculate all capital changes
+            await this.recalculateCapitalHistory();
+        } catch (error) {
+            console.error('Error handling capital change:', error);
+            throw error;
+        }
+    },
+
+    // Recalculate entire capital history based on starting cash and trades
+    async recalculateCapitalHistory(): Promise<void> {
+        try {
+            if (!cachedUser) {
+                const { data: { user } } = await supabase.auth.getUser();
+                cachedUser = user;
+            }
+
+            // Get starting cash
+            const startingCash = await userSettingsService.getStartingCash();
+
+            // Get all trades ordered by date
+            const { data: trades } = await supabase
+                .from('trades')
+                .select('*')
+                .eq('user_id', cachedUser!.id)
+                .eq('status', TRADE_STATUS.CLOSED)
+                .order('exit_datetime', { ascending: true });
+
+            // Delete all existing capital changes
+            await supabase
+                .from('capital_changes')
+                .delete()
+                .eq('user_id', cachedUser!.id);
+
+            // Insert initial capital
+            await supabase
+                .from('capital_changes')
+                .insert([{
+                    user_id: cachedUser!.id,
+                    date: dayjs().startOf('day').toISOString(),
+                    type: 'initial',
+                    capital_amount: startingCash,
+                    metadata: { type: 'initial_capital' }
+                }]);
+
+            // Recalculate capital changes for each trade
+            let currentCapital = startingCash;
+            for (const trade of trades || []) {
+                if (trade.realized_pnl) {
+                    currentCapital += trade.realized_pnl;
+                    await supabase
+                        .from('capital_changes')
+                        .insert([{
+                            user_id: cachedUser!.id,
+                            date: trade.exit_datetime,
+                            type: 'trade',
+                            capital_amount: currentCapital,
+                            metadata: { trade_id: trade.id }
+                        }]);
+                }
+            }
+
+            // Invalidate cache
+            capitalCache = null;
+        } catch (error) {
+            console.error('Error recalculating capital history:', error);
+            throw error;
+        }
+    },
 };

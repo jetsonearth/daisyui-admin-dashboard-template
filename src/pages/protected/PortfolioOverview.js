@@ -806,7 +806,8 @@ function PortfolioOverview() {
                         action_prices,
                         last_price,
                         total_cost,
-                        current_var
+                        current_var,
+                        risk_per_share
                     `)
                     .eq('user_id', user.id)
                     .eq('status', 'Open')
@@ -832,7 +833,8 @@ function PortfolioOverview() {
                         action_prices,
                         last_price,
                         total_cost,
-                        current_var
+                        current_var,
+                        risk_per_share
                     `)
                     .eq('user_id', user.id)
                     .gte('entry_datetime', dayjs().subtract(15, 'days').toISOString())
@@ -935,6 +937,7 @@ function PortfolioOverview() {
 
                 // Use metricsService to calculate RRR
                 updatedTrade.risk_reward_ratio = metricsService.calculateRiskRewardRatio(updatedTrade);
+                console.log("RRR", updatedTrade.risk_reward_ratio);
 
                 return updatedTrade;
             });
