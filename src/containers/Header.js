@@ -1,16 +1,18 @@
 import { themeChange } from 'theme-change'
 import React, { useEffect, useState } from 'react'
 import { useSelector, useDispatch } from 'react-redux'
+import { openRightDrawer } from '../features/common/rightDrawerSlice'
+import { NavLink, Routes, Link, useLocation, useNavigate } from 'react-router-dom'
+import { useTranslation } from 'react-i18next'
 import BellIcon from '@heroicons/react/24/outline/BellIcon'
 import Bars3Icon from '@heroicons/react/24/outline/Bars3Icon'
 import MoonIcon from '@heroicons/react/24/outline/MoonIcon'
 import SunIcon from '@heroicons/react/24/outline/SunIcon'
-import { openRightDrawer } from '../features/common/rightDrawerSlice';
 import { RIGHT_DRAWER_TYPES } from '../utils/globalConstantUtil'
-import { NavLink, Routes, Link, useLocation, useNavigate } from 'react-router-dom'
 import TradePlansDrawer from '../components/TradePlans/TradePlansDrawer'
 import { fetchTradePlans } from '../features/tradePlans/tradePlansSlice'
 import { supabase } from '../config/supabaseClient';
+import LanguageSwitcher from '../components/LanguageSwitcher'
 
 
 const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
@@ -22,6 +24,7 @@ function Header() {
     const [showWatchlist, setShowWatchlist] = useState(false)
     const [plannedTrades, setPlannedTrades] = useState([])
     const navigate = useNavigate()
+    const { t } = useTranslation()
 
     useEffect(() => {
         themeChange(false)
@@ -127,42 +130,44 @@ function Header() {
 
                     <select className="select select-sm mr-4" data-choose-theme defaultValue="">
                         <option value="" disabled>Theme</option>
-                        <option value="light">Light</option>
+                        {/* <option value="light">Light</option> */}
                         <option value="dark">Dark</option>
                         <option value="cupcake">Cupcake</option>
                         <option value="bumblebee">Bumblebee</option>
                         <option value="emerald">Emerald</option>
                         <option value="corporate">Corporate</option>
                         {/* <option value="synthwave">Synthwave</option> */}
-                        <option value="retro">Retro</option>
+                        {/* <option value="retro">Retro</option> */}
                         {/* <option value="valentine">Valentine</option> */}
-                        <option value="halloween">Halloween</option>
+                        {/* <option value="halloween">Halloween</option> */}
                         <option value="garden">Garden</option>
                         <option value="forest">Forest</option>
                         <option value="lofi">Lofi</option>
                         <option value="pastel">Pastel</option>
                         <option value="fantasy">Fantasy</option>
                         <option value="wireframe">Wireframe</option>
-                        <option value="black">Black</option>
-                        <option value="luxury">Luxury</option>
+                        {/* <option value="black">Black</option> */}
+                        {/* <option value="luxury">Luxury</option> */}
                         <option value="dracula">Dracula</option>
                         <option value="cmyk">CMYK</option>
-                        <option value="autumn">Autumn</option>
+                        {/* <option value="autumn">Autumn</option> */}
                         <option value="business">Business</option>
                         <option value="acid">Acid</option>
                         <option value="lemonade">Lemonade</option>
                         <option value="night">Night</option>
-                        <option value="coffee">Coffee</option>
-                        <option value="winter">Winter</option>
+                        {/* <option value="coffee">Coffee</option>
+                        <option value="winter">Winter</option> */}
                         <option value="dim">Dim</option>
                         <option value="nord">Nord</option>
                         <option value="sunset">Sunset</option>
                     </select>
 
+                    <LanguageSwitcher />
+
                     <label className="swap">
                         <input type="checkbox" />
-                        <SunIcon data-set-theme="light" data-act-class="ACTIVECLASS" className={"fill-current w-6 h-6 " + (currentTheme === "dark" ? "swap-on" : "swap-off")} />
-                        <MoonIcon data-set-theme="dark" data-act-class="ACTIVECLASS" className={"fill-current w-6 h-6 " + (currentTheme === "light" ? "swap-on" : "swap-off")} />
+                        <SunIcon data-set-theme="Lofi" data-act-class="ACTIVECLASS" className={"fill-current w-6 h-6 " + (currentTheme === "dark" ? "swap-on" : "swap-off")} />
+                        <MoonIcon data-set-theme="Sunset" data-act-class="ACTIVECLASS" className={"fill-current w-6 h-6 " + (currentTheme === "light" ? "swap-on" : "swap-off")} />
                     </label>
 
                     <button className="btn btn-ghost ml-4 btn-circle" onClick={() => openNotification()}>

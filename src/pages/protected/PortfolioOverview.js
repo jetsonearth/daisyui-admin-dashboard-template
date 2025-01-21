@@ -15,6 +15,7 @@ import TradeCalendar from '../../components/calendar/TradeCalendar';
 import { motion, AnimatePresence } from 'framer-motion';
 import { RecentTradesPerformance } from '../../features/metrics/components/RecentTradesPerformance';
 import LoadingOverlay from '../../components/Loading/LoadingOverlay';
+import { useTranslation } from 'react-i18next';
 
 const CACHE_KEYS = {
     PORTFOLIO: 'portfolio_complete_cache',
@@ -132,6 +133,7 @@ function PortfolioOverview() {
     const [historicalMetrics, setHistoricalMetrics] = useState([])
     const [capitalHistory, setCapitalHistory] = useState([])
     const [allTradesForCalendar, setAllTradesForCalendar] = useState([]);
+    const [cachedUser, setCachedUser] = useState(null);
     const capitalChartRef = useRef(null);
     const capitalChartInstance = useRef(null);
     const compositionChartRef = useRef(null);
@@ -211,9 +213,6 @@ function PortfolioOverview() {
             }
         }
     });
-
-    // Add cached user state
-    const [cachedUser, setCachedUser] = useState(null);
 
     // Initialize metrics with default values
     const [metrics, setMetrics] = useState({
@@ -766,80 +765,27 @@ function PortfolioOverview() {
     const updateMarketData = async () => {
         console.time(TIMERS.UPDATE_MARKET_DATA);
         setUpdateButtonLoading(true);
-
-        if (!activeTrades || activeTrades.length === 0) {
-            setUpdateButtonLoading(false);
-            setMetricsLoading(false);
-            return;
-        }
+        setMetricsLoading(true);
 
         try {
+            // Get current user
+            const { data: { user }, error: userError } = await supabase.auth.getUser();
+            if (userError || !user) {
+                toast.error('Please log in to update market data');
+                return;
+            }
+
+            if (!activeTrades || activeTrades.length === 0) {
+                setUpdateButtonLoading(false);
+                setMetricsLoading(false);
+                return;
+            }
+
             // Only set metricsLoading, not the main loading state
             setMetricsLoading(true);
 
             // Get open trades with minimal columns for PnL and exposure
-            // const [{ data: openTrades }, { data: recentTrades }, { data: allTrades }] = await Promise.all([
-            //     supabase
-            //         .from('trades')
-            //         .select(`*`)
-            //         .eq('user_id', cachedUser.id)
-            //         .eq('status', 'Open')
-            //         .order('entry_datetime', { ascending: false }),
-
-            //     supabase
-            //         .from('trades')
-            //         .select(`
-            //             id,
-            //             ticker,
-            //             entry_price,
-            //             remaining_shares,
-            //             status,
-            //             direction,
-            //             stop_loss_price,
-            //             trailing_stoploss,
-            //             unrealized_pnl,
-            //             realized_pnl,
-            //             entry_datetime,
-            //             total_shares,
-            //             strategy,
-            //             trimmed_percentage,
-            //             action_prices
-            //         `)
-            //         .eq('user_id', cachedUser.id)
-            //         .gte('entry_datetime', dayjs().subtract(15, 'days').toISOString())
-            //         .order('entry_datetime', { ascending: false }),
-
-            //     // Add this to fetch ALL trades
-            //     supabase
-            //         .from('trades')
-            //         .select(`
-            //             id,
-            //             ticker,
-            //             entry_price,
-            //             remaining_shares,
-            //             status,
-            //             direction,
-            //             stop_loss_price,
-            //             unrealized_pnl_percentage,
-            //             realized_pnl_percentage,
-            //             unrealized_pnl,
-            //             realized_pnl,
-            //             entry_datetime,    
-            //             exit_datetime,
-            //             risk_reward_ratio,     
-            //             last_price,                   
-            //             total_shares,
-            //             total_cost,
-            //             strategy,
-            //             current_var,
-            //             trimmed_percentage,
-            //             action_prices
-            //         `)
-            //         .eq('user_id', cachedUser.id)
-            //         .order('entry_datetime', { ascending: false })
-            // ]);
-
-            const [{ data: openTrades }, { data: recentTrades }, { data: tradeCounts }] = await Promise.all([
+            const [{ data: openTrades, error: openTradesError }, { data: recentTrades, error: recentTradesError }, { data: tradeCounts, error: tradeCountsError }] = await Promise.all([
                 supabase
                     .from('trades')
                     .select(`
@@ -862,7 +808,7 @@ function PortfolioOverview() {
                         total_cost,
                         current_var
                     `)
-                    .eq('user_id', cachedUser.id)
+                    .eq('user_id', user.id)
                     .eq('status', 'Open')
                     .order('entry_datetime', { ascending: false }),
 
@@ -888,7 +834,7 @@ function PortfolioOverview() {
                         total_cost,
                         current_var
                     `)
-                    .eq('user_id', cachedUser.id)
+                    .eq('user_id', user.id)
                     .gte('entry_datetime', dayjs().subtract(15, 'days').toISOString())
                     .order('entry_datetime', { ascending: false }),
 
@@ -898,9 +844,14 @@ function PortfolioOverview() {
                         status,
                         realized_pnl
                     `)
-                    .eq('user_id', cachedUser.id)
+                    .eq('user_id', user.id)
                     .neq('status', 'Planned')
             ]);
+
+            // Check for database errors
+            if (openTradesError) throw openTradesError;
+            if (recentTradesError) throw recentTradesError;
+            if (tradeCountsError) throw tradeCountsError;
             
             if (!openTrades || openTrades.length === 0) {
                 setMetricsLoading(false);
@@ -923,7 +874,7 @@ function PortfolioOverview() {
 
             // Calculate exposure metrics with both open and recent trades
             const exposureMetrics = await metricsService.calculateExposureMetrics([...openTrades, ...recentTrades], currentCapital);
-            await metricsService.upsertExposureMetrics(cachedUser.id, exposureMetrics);
+            await metricsService.upsertExposureMetrics(user.id, exposureMetrics);
 
             // Update metrics state with new exposure metrics and trade counts
             const closedTrades = tradeCounts.filter(t => t.status === 'Closed');
@@ -931,8 +882,6 @@ function PortfolioOverview() {
             const totalLosses = closedTrades.reduce((sum, t) => sum + (t.realized_pnl < 0 ? t.realized_pnl : 0), 0);
             const winCount = closedTrades.filter(t => t.realized_pnl > 0).length;
             const winRate = closedTrades.length > 0 ? (winCount / closedTrades.length) * 100 : 0;
-
-            console.log('Setting metrics with exposureMetrics:', exposureMetrics);
 
             // Calculate portfolio allocation
             const portfolioAllocation = openTrades.reduce((sum, trade) => {
@@ -991,33 +940,29 @@ function PortfolioOverview() {
             });
 
             setActiveTrades(updatedTrades);
+            setCachedUser(user);
 
             // Get historical metrics and capital data
-            const historicalMetrics = await metricsService.fetchHistoricalExposureMetrics(cachedUser.id);
+            const historicalMetrics = await metricsService.fetchHistoricalExposureMetrics(user.id);
             const { data: capitalHistory } = await supabase
                 .from('capital_changes')
                 .select('date, capital_amount, realized_pnl, unrealized_pnl')
-                .eq('user_id', cachedUser.id)
+                .eq('user_id', user.id)
                 .order('date', { ascending: true });
 
             // Use the latest capital from history
-            console.log(capitalHistory);
             const latestCapital = capitalHistory[capitalHistory.length - 1].capital_amount;
 
             await new Promise(resolve => setTimeout(resolve, 0)); // Allow state updates to complete
 
             // Get the existing cached data to preserve allTrades
             const existingCache = getCachedData(CACHE_KEYS.PORTFOLIO) || {};
-            console.log("🎯 Existing Cache:", {
-                allTradesCount: existingCache.allTrades?.length,
-                newActiveTradesCount: updatedTrades?.length
-            });
 
             const completeData = {
                 currentCapital,
                 activeTrades: updatedTrades,
                 metrics: {
-                    ...metrics, // This will now have the updated values
+                    ...metrics,
                     exposureMetrics,
                     portfolioAllocation,
                     tradeMetrics: {
@@ -1027,7 +972,7 @@ function PortfolioOverview() {
                     }
                 },
                 startingCapital,
-                allTrades: existingCache.allTrades || [], // Preserve allTrades from existing cache
+                allTrades: existingCache.allTrades || [],
                 capitalHistory,
                 lastUpdate: new Date().toISOString()
             };
@@ -1045,12 +990,14 @@ function PortfolioOverview() {
             setLastUpdate(dayjs().format('HH:mm:ss'));
 
             console.timeEnd('processQuotesTimer');
+            toast.success('Market data updated successfully');
+
         } catch (error) {
             console.error('Error updating market data:', error);
             toast.error('Failed to update market data');
         } finally {
+            setMetricsLoading(false);
             setUpdateButtonLoading(false);
-            setMetricsLoading(false);  // Always clear metrics loading state
             console.timeEnd(TIMERS.UPDATE_MARKET_DATA);
         }
     };
@@ -1408,12 +1355,18 @@ function PortfolioOverview() {
         };
     }, [cachedUser]);
 
+    const { t } = useTranslation();
+
     return (
         
         <LoadingOverlay
             loading={loading || metricsLoading}
             message={loading ? "Loading portfolio data..." : "Updating metrics..."}
         >
+
+            <AnimatePresence>
+                {loadingTradeId && <LoadingOverlay loading={true} message="Loading trade details..." />}
+            </AnimatePresence>
             <div className="flex flex-col gap-6">
                 {/* Top Header with Date and Time Filters */}
                 <div className="flex justify-between items-center mb-6">
@@ -1439,7 +1392,7 @@ function PortfolioOverview() {
                     <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 shadow overflow-x-auto">
                         <div className="stat">
                             <div className="flex flex-col p-2"> {/* Added wrapper div with padding */}
-                                <div className="stat-title text-base text-gray-400 mb-1">Current Capital</div>
+                                <div className="stat-title text-base text-gray-400 mb-1">{t('portfolio.totalBalance')}</div>
                                 <div className="stat-value text-3xl font-bold text-gray-300">
                                     ${(currentCapital || 0).toLocaleString(undefined, {
                                         minimumFractionDigits: 0,
@@ -1448,13 +1401,13 @@ function PortfolioOverview() {
                                 </div>
                                 <div className="stat-desc flex justify-between mt-3">
                                     <div className="flex items-center gap-1">
-                                        <span className="text-gray-400">Realized PnL:</span>
+                                        <span className="text-gray-400">{t('portfolio.realizedPnL')}:</span>
                                         <span className={`font-medium ${(metrics.total_profits - metrics.total_losses) >= 0 ? 'text-emerald-400' : 'text-rose-400'}`}>
                                             ${(metrics.total_profits + metrics.total_losses)?.toLocaleString() || '0'}
                                         </span>
                                     </div>
                                     <span className="text-gray-400 font-medium">
-                                        {metrics.total_trades || 0} trades
+                                        {metrics.total_trades || 0} {t('portfolio.trades')}
                                     </span>
                                 </div>
                             </div>
@@ -1465,7 +1418,7 @@ function PortfolioOverview() {
                     <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 shadow">
                         <div className="stat">
                             <div className="flex flex-col p-2"> {/* Added wrapper div with padding */}
-                                <div className="stat-title text-base text-gray-400">Average RRR</div>
+                                <div className="stat-title text-base text-gray-400">{t('portfolio.averageRRR')}</div>
                                 <div className="stat-value text-3xl font-bold text-gray-300 mb-2">
                                     {typeof metrics?.avg_rrr === 'number'
                                         ? metrics?.avg_rrr.toFixed(2)
@@ -1474,10 +1427,10 @@ function PortfolioOverview() {
                                 </div>
                                 <div className="stat-desc flex gap-14 items-center justify-center mt-2">
                                     <span className="text-emerald-500 text-sm font-medium">
-                                        Win: {(metrics?.avg_r_win || 0).toFixed(2)}R
+                                        {t('portfolio.win')}: {(metrics?.avg_r_win || 0).toFixed(2)}R
                                     </span>
                                     <span className="text-rose-500 text-sm font-medium">
-                                        Loss: {(Math.abs(metrics?.avg_r_loss || 0).toFixed(2))}R
+                                        {t('portfolio.loss')}: {(Math.abs(metrics?.avg_r_loss || 0).toFixed(2))}R
                                     </span>
                                 </div>
                             </div>
@@ -1488,7 +1441,7 @@ function PortfolioOverview() {
                     <div className="stats bg-base-100 shadow-lg hover:shadow-lg hover:shadow-primary/10 shadow">
                         <div className="stat">
                             <div className="flex flex-col p-2"> {/* Made consistent with other cards */}
-                                <div className="stat-title text-base text-gray-400">Win Rate</div>
+                                <div className="stat-title text-base text-gray-400">{t('portfolio.winRate')}</div>
                                 <div className="flex justify-between">
                                     <div className="flex flex-col">
                                         <div className="stat-value text-3xl text-gray-300 font-semibold mb-2">
@@ -1499,13 +1452,13 @@ function PortfolioOverview() {
                                                 <span className="text-sm text-emerald-500 font-medium">
                                                     {Math.round((metrics.total_trades || 0) * ((metrics.win_rate || 0) / 100))}
                                                 </span>
-                                                <span className="text-sm text-white">W</span>
+                                                <span className="text-sm text-white">{t('portfolio.wins')}</span>
                                             </div>
                                             <div className="flex items-center gap-1 mt-1">
                                                 <span className="text-sm text-red-500 font-medium">
                                                     {(metrics.total_trades || 0) - Math.round((metrics.total_trades || 0) * ((metrics.win_rate || 0) / 100))}
                                                 </span>
-                                                <span className="text-sm text-white">L</span>
+                                                <span className="text-sm text-white">{t('portfolio.losses')}</span>
                                             </div>
                                         </div>
                                     </div>
@@ -1531,15 +1484,15 @@ function PortfolioOverview() {
                         title={
                             <div className="w-full flex justify-between items-center">
                                 <div className="flex items-center gap-4">
-                                    <h2 className="text-2xl top-2 font-semibold mb-1">Active Trades</h2>
+                                    <h2 className="text-2xl top-2 font-semibold mb-1">{t('portfolio.activeTrades')}</h2>
                                     <div className="badge badge-info badge-lg">
-                                        {(metrics?.portfolioAllocation || 0).toFixed(1)}% Allocated
+                                        {(metrics?.portfolioAllocation || 0).toFixed(1)}% {t('portfolio.allocated')}
                                     </div>
                                     <div className={`badge badge-error badge-lg ${metricsLoading ? 'opacity-100' : ''}`}>
-                                        Open Risk {Number(metrics?.oer || 0).toFixed(1)}%
+                                        {t('portfolio.openRisk')} {Number(metrics?.oer || 0).toFixed(1)}%
                                     </div>
                                     <div className={`badge badge-success badge-lg ${metricsLoading ? 'opacity-100' : ''}`}>
-                                        Open Profit {Number(metrics?.oep || 0).toFixed(1)}%
+                                        {t('portfolio.openProfit')} {Number(metrics?.oep || 0).toFixed(1)}%
                                     </div>
                                 </div>
                                 <div className="absolute top-6 right-5 flex items-center gap-4">
@@ -1547,16 +1500,16 @@ function PortfolioOverview() {
                                         onClick={() => setIsAutoRefresh(!isAutoRefresh)}
                                         className={`btn btn-sm ${isAutoRefresh ? 'btn-primary' : 'btn-success'}`}
                                     >
-                                        {isAutoRefresh ? 'Stop Auto Update' : 'Start Auto Update'}
+                                        {isAutoRefresh ? t('portfolio.stopAutoUpdate') : t('portfolio.startAutoUpdate')}
                                     </button>
                                     <button
                                         onClick={() => updateMarketData()}
                                         className={`btn btn-sm btn-info ${updateButtonLoading ? 'loading loading-spinner' : ''}`}
                                         disabled={updateButtonLoading}
                                     >
-                                        <span className={updateButtonLoading ? 'opacity-100' : ''}>Update Prices</span>
+                                        <span className={updateButtonLoading ? 'opacity-100' : ''}>{t('portfolio.updatePrices')}</span>
                                     </button>
-                                    {lastUpdate && <span className="text-sm text-gray-500">Last update: {dayjs(lastUpdate).format('MMM D, YYYY h:mm A')}</span>}
+                                    {lastUpdate && <span className="text-sm text-gray-500">{t('portfolio.lastUpdate')}: {dayjs(lastUpdate).format('MMM D, YYYY h:mm A')}</span>}
                                 </div>
                             </div>
                         }
@@ -1569,34 +1522,34 @@ function PortfolioOverview() {
                                 <table className="table w-full ">
                                     <thead>
                                         <tr>
-                                            <th className="text-center whitespace-nowrap">Ticker</th>
-                                            <th className="text-center whitespace-nowrap">Direction</th>
-                                            <th className="text-center whitespace-nowrap">Entry Date</th>
-                                            <th className="text-center whitespace-nowrap">Avg Cost</th>
-                                            <th className="text-center whitespace-nowrap">Current Price</th>
-                                            <th className="text-center whitespace-nowrap">Weight %</th>
-                                            <th className="text-center whitespace-nowrap">Trimmed %</th>
-                                            <th className="text-center whitespace-nowrap">Unrealized PnL%</th>
-                                            <th className="text-center whitespace-nowrap">Realized PnL%</th>
-                                            <th className="text-center whitespace-nowrap">RRR</th>
-                                            {/* <th className="text-center whitespace-nowrap">SL Distance</th> */}
-                                            <th className="text-center whitespace-nowrap">Committed Risk</th>
-                                            <th className="text-center whitespace-nowrap">OER</th>
-                                            <th className="text-center whitespace-nowrap">Portfolio Impact</th>
-                                            {/* <th className="text-center whitespace-nowrap">MAE</th>
-                                        <th className="text-center whitespace-nowrap">MFE</th> */}
-                                            <th className="text-center whitespace-nowrap">Strategy</th>
-                                            {/* <th className="text-center whitespace-nowrap">33% SL</th>
-                                        <th className="text-center whitespace-nowrap">66% SL</th> */}
-                                            <th className="text-center whitespace-nowrap">Trailing SL</th>
-                                            <th className="text-center whitespace-nowrap">Final SL</th>
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.ticker')}</th>
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.direction')}</th>
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.entryDate')}</th>
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.avgCost')}</th>
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.currentPrice')}</th>
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.weight')}</th>
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.trimmedPercentage')}</th>
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.unrealizedPnL')}</th>
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.realizedPnL')}</th>
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.rrr')}</th>
+                                            {/* <th className="text-center whitespace-nowrap">{t('portfolio.slDistance')}</th> */}
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.committedRisk')}</th>
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.oer')}</th>
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.portfolioImpact')}</th>
+                                            {/* <th className="text-center whitespace-nowrap">{t('portfolio.mae')}</th>
+                                        <th className="text-center whitespace-nowrap">{t('portfolio.mfe')}</th> */}
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.strategy')}</th>
+                                            {/* <th className="text-center whitespace-nowrap">{t('portfolio.sl33')}</th>
+                                        <th className="text-center whitespace-nowrap">{t('portfolio.sl66')}</th> */}
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.trailingSL')}</th>
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.finalSL')}</th>
                                         </tr>
                                     </thead>
                                     <tbody>
                                         {loading ? (
-                                            <tr><td colSpan="14" className="text-center">Loading...</td></tr>
+                                            <tr><td colSpan="14" className="text-center">{t('portfolio.loading')}</td></tr>
                                         ) : activeTrades.length === 0 ? (
-                                            <tr><td colSpan="14" className="text-center">No active trades</td></tr>
+                                            <tr><td colSpan="14" className="text-center">{t('portfolio.noActiveTrades')}</td></tr>
                                         ) : (
                                             activeTrades.map((trade, index) => {
                                                 const totalCost = trade.total_cost;
@@ -1791,9 +1744,9 @@ function PortfolioOverview() {
                     {/* Trade Calendar - Now below the equity curve */}
                     <div className="col-span-8 bg-base-100 p-6 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow">
                         <div className="flex justify-between items-center mb-4">
-                            <h2 className="text-lg font-bold">Trade Calendar</h2>
+                            <h2 className="text-lg font-bold">{t('portfolio.tradeCalendar')}</h2>
                             <div className="text-sm text-gray-500 bg-base-200 px-3 py-1 rounded-full">
-                                Starting Capital: <span className="font-semibold text-gray-400">${startingCapital.toLocaleString()}</span>
+                                {t('portfolio.startingCapital')}: <span className="font-semibold text-gray-400">${startingCapital.toLocaleString()}</span>
                             </div>
                         </div>
                         <TradeCalendar
@@ -1812,7 +1765,7 @@ function PortfolioOverview() {
                         <div className="grid grid-cols-2 gap-4">
                             {/* New Exposure */}
                             <div className="h-48 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
-                                <div className="text-primary text-sm font-semibold">New Exposure</div>
+                                <div className="text-primary text-sm font-semibold">{t('portfolio.newExposure')}</div>
                                 {/* Added justify-center to center the content vertically */}
                                 <div className="flex-1 flex flex-col justify-center">
                                     <div className="flex flex-col items-center mb-1 mt-auto">
@@ -1824,13 +1777,13 @@ function PortfolioOverview() {
                                     </div>
                                     <div className="space-y-1 mt-auto">
                                         <div className="flex justify-between items-center">
-                                            <div className="text-xs">New Risk</div>
+                                            <div className="text-xs">{t('portfolio.newRisk')}</div>
                                             <div className={`text-sm font-bold text-rose-400 ${metricsLoading ? 'opacity-50' : ''}`}>
                                                 {Number(metrics?.ner || 0).toFixed(2)}%
                                             </div>
                                         </div>
                                         <div className="flex justify-between items-center">
-                                            <div className="text-xs">New Profit</div>
+                                            <div className="text-xs">{t('portfolio.newProfit')}</div>
                                             <div className={`text-sm font-bold text-emerald-400 ${metricsLoading ? 'opacity-50' : ''}`}>
                                                 {Number(metrics?.nep || 0).toFixed(2)}%
                                             </div>
@@ -1840,7 +1793,7 @@ function PortfolioOverview() {
                             </div>
 
                             <div className="h-48 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
-                                <div className="text-primary text-sm font-semibold">Open Exposure</div>
+                                <div className="text-primary text-sm font-semibold">{t('portfolio.openExposure')}</div>
                                 {/* Added justify-center to center the content vertically */}
                                 <div className="flex-1 flex flex-col justify-center">
                                     <div className="flex flex-col items-center mb-1 mt-auto">
@@ -1853,13 +1806,13 @@ function PortfolioOverview() {
                                     </div>
                                     <div className="space-y-1 mt-auto">
                                         <div className="flex justify-between items-center">
-                                            <div className="text-xs">Open Risk</div>
+                                            <div className="text-xs">{t('portfolio.openRisk')}</div>
                                             <div className={`text-sm font-bold text-rose-500 ${metricsLoading ? 'opacity-50' : ''}`}>
                                                 {Number(metrics?.oer || 0).toFixed(2)}%
                                             </div>
                                         </div>
                                         <div className="flex justify-between items-center">
-                                            <div className="text-xs">Open Profit</div>
+                                            <div className="text-xs">{t('portfolio.openProfit')}</div>
                                             <div className={`text-sm font-bold text-emerald-500 ${metricsLoading ? 'opacity-50' : ''}`}>
                                                 {Number(metrics?.oep || 0).toFixed(2)}%
                                             </div>
@@ -1869,7 +1822,7 @@ function PortfolioOverview() {
                             </div>
 
                             <div className="h-48 bg-base-100 p-6 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
-                                <div className="text-primary text-sm font-semibold mb-2">Trade Expectancy</div>
+                                <div className="text-primary text-sm font-semibold mb-2">{t('portfolio.tradeExpectancy')}</div>
                                 <div className="flex-1 flex flex-col">
                                     <div className="flex items-center justify-center flex-1">
                                         <div className="text-4xl font-bold bg-gradient-to-r from-emerald-500 to-primary bg-clip-text text-transparent">
@@ -1881,27 +1834,27 @@ function PortfolioOverview() {
                                     </div>
                                     <div className="space-y-2 pt-4 border-base-200">
                                         <div className="text-xs text-base-content/70 text-center">
-                                            Expected Value per Trade
+                                            {t('portfolio.expectedValuePerTrade')}
                                         </div>
                                     </div>
                                 </div>
                             </div>
 
                             <div className="h-48 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
-                                <div className="text-primary text-sm font-semibold mb-4">Streaks</div>
+                                <div className="text-primary text-sm font-semibold mb-4">{t('portfolio.streaks')}</div>
                                 <div className="flex-1 flex flex-col justify-center items-center">
                                     <div className={`text-4xl font-bold mb-3 ${metrics.current_streak > 0 ? 'text-emerald-400' : metrics.current_streak < 0 ? 'text-rose-400' : 'text-gray-400'}`}>
-                                        {Math.abs(metrics.current_streak)} {metrics.current_streak > 0 ? 'Wins' : metrics.current_streak < 0 ? 'Losses' : '-'}
+                                        {Math.abs(metrics.current_streak)} {metrics.current_streak > 0 ? t('portfolio.wins') : metrics.current_streak < 0 ? t('portfolio.losses') : '-'}
                                     </div>
-                                    <div className="text-gray-400 text-sm">Current Streak</div>
+                                    <div className="text-gray-400 text-sm">{t('portfolio.currentStreak')}</div>
                                     <div className="mt-4 text-sm text-gray-500">
-                                        Best: {metrics.longest_win_streak}Win / {metrics.longest_loss_streak}Loss
+                                        {t('portfolio.best')}: {metrics.longest_win_streak}{t('portfolio.wins')} / {metrics.longest_loss_streak}{t('portfolio.losses')}
                                     </div>
                                 </div>
                             </div>
 
                             <div className="h-48 bg-base-100 p-6 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
-                                <div className="text-primary text-sm font-semibold mb-2">Profit Factor</div>
+                                <div className="text-primary text-sm font-semibold mb-2">{t('portfolio.profitFactor')}</div>
                                 <div className="flex-1 flex flex-col">
                                     <div className="flex items-center justify-center flex-1">
                                         <div className="text-4xl font-bold bg-gradient-to-r from-emerald-500 to-primary bg-clip-text text-transparent">
@@ -1910,13 +1863,13 @@ function PortfolioOverview() {
                                     </div>
                                     <div className="space-y-2 pt-4 border-base-200">
                                         <div className="flex justify-between items-center">
-                                            <div className="text-xs">Total Profits</div>
+                                            <div className="text-xs">{t('portfolio.totalProfits')}</div>
                                             <div className="text-sm font-semibold text-emerald-500">
                                                 ${metrics.total_profits?.toLocaleString() || '0'}
                                             </div>
                                         </div>
                                         <div className="flex justify-between items-center">
-                                            <div className="text-xs">Total Losses</div>
+                                            <div className="text-xs">{t('portfolio.totalLosses')}</div>
                                             <div className="text-sm font-semibold text-rose-500">
                                                 ${Math.abs(metrics.total_losses)?.toLocaleString() || '0'}
                                             </div>
@@ -1927,16 +1880,16 @@ function PortfolioOverview() {
 
                             {/* Average Trade Card - Updated to match */}
                             <div className="h-48 bg-base-100 p-6 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow flex flex-col">
-                                <div className="text-primary text-sm font-semibold mb-2">Average Trade Performance</div>
+                                <div className="text-primary text-sm font-semibold mb-2">{t('portfolio.averageTradePerformance')}</div>
                                 <div className="flex-1 flex flex-col justify-center"> {/* Added justify-center */}
                                     <div className="grid grid-cols-2 gap-x-12 gap-y-6"> {/* Increased gaps */}
                                         {/* Win Side */}
                                         <div className="flex flex-col items-center text-center"> {/* Centered content */}
-                                            <span className="text-gray-400 text-sm mb-1">Win ($)</span>
+                                            <span className="text-gray-400 text-sm mb-1">{t('portfolio.win')} ($)</span>
                                             <span className="text-emerald-500 text-sm font-bold mb-4"> {/* Made value larger */}
                                                 ${(metrics?.avg_win || 0).toLocaleString()}
                                             </span>
-                                            <span className="text-gray-400 text-sm mb-1">Win %</span>
+                                            <span className="text-gray-400 text-sm mb-1">{t('portfolio.winPercentage')}</span>
                                             <span className="text-emerald-500 text-sm font-bold"> {/* Made value larger */}
                                                 {(metrics?.avg_gain_percentage || 0).toFixed(2)}%
                                             </span>
@@ -1944,11 +1897,11 @@ function PortfolioOverview() {
 
                                         {/* Loss Side */}
                                         <div className="flex flex-col items-center text-center"> {/* Centered content */}
-                                            <span className="text-gray-400 text-sm mb-1">Loss ($)</span>
+                                            <span className="text-gray-400 text-sm mb-1">{t('portfolio.loss')} ($)</span>
                                             <span className="text-rose-500 text-sm font-bold mb-4"> {/* Made value larger */}
                                                 ${Math.abs(metrics?.avg_loss || 0).toLocaleString()}
                                             </span>
-                                            <span className="text-gray-400 text-sm mb-1">Loss %</span>
+                                            <span className="text-gray-400 text-sm mb-1">{t('portfolio.lossPercentage')}</span>
                                             <span className="text-rose-500 text-sm font-bold"> {/* Made value larger */}
                                                 {(metrics?.avg_loss_percentage || 0).toFixed(2)}%
                                             </span>

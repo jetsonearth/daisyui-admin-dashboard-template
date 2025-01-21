@@ -1,10 +1,11 @@
 // src/App.tsx
-import React, { lazy, useEffect, useState } from 'react';
+import React, { lazy, useEffect, useState, Suspense } from 'react';
 import './App.css';
 import { BrowserRouter as Router, Route, Routes, Navigate } from 'react-router-dom';
 import { themeChange } from 'theme-change';
 import checkAuth from './app/auth';
 import initializeApp from './app/init';
+import './i18n';
 
 // Initialize the app
 initializeApp();

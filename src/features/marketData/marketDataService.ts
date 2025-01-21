@@ -66,7 +66,7 @@ class MarketDataService {
     constructor() {
         this.cache = new Map();
         this.cacheTimeout = 300000; // 5 minutes cache
-        this.appScriptUrl = 'https://script.google.com/macros/s/AKfycbwV9bv-8pfFvaHHAj-YV0c5mUYPxFxhG0WzxtBYczhLcD3YSVUgxdup97cJn0LqDkOm/exec';
+        this.appScriptUrl = 'https://script.google.com/a/*/macros/s/AKfycbwV9bv-8pfFvaHHAj-YV0c5mUYPxFxhG0WzxtBYczhLcD3YSVUgxdup97cJn0LqDkOm/exec';
     }
 
     private async getUserId(): Promise<string> {
@@ -129,7 +129,7 @@ class MarketDataService {
         }
 
         try {
-            console.log('🔍 getBatchQuotes called from:', new Error().stack);
+            console.log('🔍 getBatchQuotes called with symbols:', symbols);
             
             const now = Date.now();
             const result: Record<string, Quote> = {};
@@ -153,7 +153,6 @@ class MarketDataService {
 
             const userId = await this.getUserId();
             console.log(`🔄 Fetching fresh data for: ${symbolsToFetch.join(', ')}`);
-            console.log('👤 User ID:', userId);
 
             const requestBody = {
                 type: 'market_data',
@@ -185,40 +184,61 @@ class MarketDataService {
                 const data = JSON.parse(textResponse);
                 console.log('🎯 Parsed data:', data);
                 
-                if (!data || data.error) {
-                    throw new Error(data?.error || 'Invalid response from server');
+                if (!data) {
+                    throw new Error('Empty response from server');
+                }
+
+                if (data.error) {
+                    throw new Error(data.error);
+                }
+
+                if (!data.prices || typeof data.prices !== 'object') {
+                    throw new Error('Invalid response format: missing or invalid prices data');
                 }
 
                 // Update cache and result with new data
-                if (data.prices) {
-                    Object.entries(data.prices).forEach(([symbol, price]) => {
-                        const quote: Quote = {
-                            price: price as number,
-                            timestamp: now,
-                            lastUpdate: data.timestamp
-                        };
-                        this.cache.set(symbol, { data: quote, timestamp: now });
-                        result[symbol] = quote;
-                        console.log(`✅ Cached quote for ${symbol}:`, quote);
-                    });
-
-                    // Check for any missing tickers
-                    const missingTickers = symbolsToFetch.filter(symbol => !data.prices[symbol]);
-                    if (missingTickers.length > 0) {
-                        console.warn('⚠️ Missing data for tickers:', missingTickers);
+                Object.entries(data.prices).forEach(([symbol, price]) => {
+                    if (typeof price !== 'number') {
+                        console.warn(`Invalid price data for ${symbol}:`, price);
+                        return;
                     }
+
+                    const quote: Quote = {
+                        price: price,
+                        timestamp: now,
+                        lastUpdate: data.timestamp || new Date().toISOString()
+                    };
+                    this.cache.set(symbol, { data: quote, timestamp: now });
+                    result[symbol] = quote;
+                });
+
+                // Check for any missing tickers
+                const missingTickers = symbolsToFetch.filter(symbol => !data.prices[symbol]);
+                if (missingTickers.length > 0) {
+                    console.warn('⚠️ Missing data for tickers:', missingTickers);
                 }
 
-                console.log('✅ Batch quotes fetched successfully');
                 return result;
 
             } catch (error: any) {
-                console.error('❌ Error parsing response. Response type:', typeof textResponse);
-                console.error('❌ First 100 chars of response:', textResponse.substring(0, 100));
+                console.error('❌ Error parsing response:', error);
+                console.error('Raw response:', textResponse);
                 throw new Error(`Failed to parse market data: ${error.message}`);
             }
-        } catch (error) {
+        } catch (error: any) {
             console.error('❌ Error fetching quotes:', error);
+            // Return cached data if available, even if expired
+            const fallbackResult: Record<string, Quote> = {};
+            symbols.forEach(symbol => {
+                const cached = this.cache.get(symbol);
+                if (cached) {
+                    console.log(`⚠️ Using expired cache for ${symbol} due to error:`, cached.data);
+                    fallbackResult[symbol] = cached.data;
+                }
+            });
+            if (Object.keys(fallbackResult).length > 0) {
+                return fallbackResult;
+            }
             throw error;
         }
     }
