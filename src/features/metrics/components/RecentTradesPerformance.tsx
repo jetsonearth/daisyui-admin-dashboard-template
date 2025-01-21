@@ -22,7 +22,7 @@ export const RecentTradesPerformance: React.FC<RecentTradesPerformanceProps> = (
         const closedTrades = trades
             .filter(trade => trade.status === 'Closed' && trade.risk_reward_ratio !== null)
             .sort((a, b) => new Date(b.exit_datetime).getTime() - new Date(a.exit_datetime).getTime())
-            .slice(0, 50);
+            .slice(0, 100);
 
         closedTrades.reverse();
 

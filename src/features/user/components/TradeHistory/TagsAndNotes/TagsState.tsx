@@ -48,6 +48,7 @@ export const useTagsState = (existingTrade?: any) => {
         'Stoploss Too Wide',
         'Moved up Stoploss Too Early',
         'Ignored Stoploss',
+        'Unreasonable Stoploss Placement',
         'Drawdown too large',
         'Random adding',
         'Adding when over-extended',

@@ -39,6 +39,20 @@ export interface OHLCVResponse {
     message?: string; 
 }
 
+// export interface OHLCVResponse {
+//     stockData: {
+//         ohlcv: OHLCVData[];
+//         ticker: string;
+//     };
+//     qqqData: {
+//         ohlcv: OHLCVData[];
+//         ticker: string;
+//     };
+//     startDate: string;
+//     endDate: string;
+//     status: string;
+// }
+
 export interface CachedQuote {
     data: Quote;
     timestamp: number;
@@ -52,8 +66,7 @@ class MarketDataService {
     constructor() {
         this.cache = new Map();
         this.cacheTimeout = 300000; // 5 minutes cache
-        // this.appScriptUrl = 'https://script.google.com/macros/s/AKfycbzI8SqpzF8YVYnAMSj5v0v0RKVUGS5we6omprT00IMxz2A_B-_8q65IWhq1pEl5MUgU/exec';
-        this.appScriptUrl = 'https://script.google.com/macros/s/AKfycbyvzTJlFkpKLn4WLXF9pAKkRr-6Umd_akbOlosldsBnh3pJFrWNzYoVMk3re6Qx5zvY/exec';
+        this.appScriptUrl = 'https://script.google.com/macros/s/AKfycbwV9bv-8pfFvaHHAj-YV0c5mUYPxFxhG0WzxtBYczhLcD3YSVUgxdup97cJn0LqDkOm/exec';
     }
 
     private async getUserId(): Promise<string> {
@@ -67,47 +80,47 @@ class MarketDataService {
         return user.id;
     }
 
-    async getHighLowPrices(ticker: string, entryDate: Date, exitDate: Date): Promise<HistoricalPrices> {
-        try {
-            const userId = await this.getUserId();
-            console.log(`🔄 Fetching historical high/low prices for ${ticker} from ${entryDate} to ${exitDate}`);
+    // async getHighLowPrices(ticker: string, entryDate: Date, exitDate: Date): Promise<HistoricalPrices> {
+    //     try {
+    //         const userId = await this.getUserId();
+    //         console.log(`🔄 Fetching historical high/low prices for ${ticker} from ${entryDate} to ${exitDate}`);
 
-            const response = await fetch(this.appScriptUrl, {
-                redirect: "follow",
-                method: 'POST',
-                headers: {
-                    'Content-Type': "text/plain;charset=utf-8"
-                },
-                body: JSON.stringify({
-                    type: 'historical',
-                    userId,
-                    ticker,
-                    entryDate: entryDate.toISOString(),
-                    exitDate: exitDate.toISOString()
-                })
-            });
+    //         const response = await fetch(this.appScriptUrl, {
+    //             redirect: "follow",
+    //             method: 'POST',
+    //             headers: {
+    //                 'Content-Type': "text/plain;charset=utf-8"
+    //             },
+    //             body: JSON.stringify({
+    //                 type: 'historical',
+    //                 userId,
+    //                 ticker,
+    //                 entryDate: entryDate.toISOString(),
+    //                 exitDate: exitDate.toISOString()
+    //             })
+    //         });
 
-            const textResponse = await response.text();
+    //         const textResponse = await response.text();
             
-            try {
-                const data = JSON.parse(textResponse);
+    //         try {
+    //             const data = JSON.parse(textResponse);
                 
-                if (!data || data.error) {
-                    throw new Error(data?.error || 'Invalid response from server');
-                }
+    //             if (!data || data.error) {
+    //                 throw new Error(data?.error || 'Invalid response from server');
+    //             }
 
-                console.log('✅ Historical prices fetched successfully:', data);
-                return data as HistoricalPrices;
+    //             console.log('✅ Historical prices fetched successfully:', data);
+    //             return data as HistoricalPrices;
 
-            } catch (error: any) {
-                console.error('Error parsing historical data response:', textResponse);
-                throw new Error(`Failed to parse historical data: ${error.message}`);
-            }
-        } catch (error) {
-            console.error('❌ Error fetching historical prices:', error);
-            throw error;
-        }
-    }
+    //         } catch (error: any) {
+    //             console.error('Error parsing historical data response:', textResponse);
+    //             throw new Error(`Failed to parse historical data: ${error.message}`);
+    //         }
+    //     } catch (error) {
+    //         console.error('❌ Error fetching historical prices:', error);
+    //         throw error;
+    //     }
+    // }
 
     async getBatchQuotes(symbols: string[]): Promise<Record<string, Quote>> {
         if (!symbols || symbols.length === 0) {
@@ -118,42 +131,50 @@ class MarketDataService {
         try {
             console.log('🔍 getBatchQuotes called from:', new Error().stack);
             
-            const userId = await this.getUserId();
             const now = Date.now();
             const result: Record<string, Quote> = {};
-            const symbolsToFetch: string[] = [];
 
-            // Only check cache for requested symbols
-            for (const symbol of symbols) {
+            // Check cache first
+            const symbolsToFetch: string[] = [];
+            symbols.forEach(symbol => {
                 const cached = this.cache.get(symbol);
                 if (cached && (now - cached.timestamp) < this.cacheTimeout) {
-                    console.log(`🔵 Using cached data for ${symbol}`, cached.data);
+                    console.log(`✅ Using cached quote for ${symbol}:`, cached.data);
                     result[symbol] = cached.data;
                 } else {
                     symbolsToFetch.push(symbol);
                 }
-            }
+            });
 
             // If all data was cached, return immediately
             if (symbolsToFetch.length === 0) {
                 return result;
             }
 
+            const userId = await this.getUserId();
             console.log(`🔄 Fetching fresh data for: ${symbolsToFetch.join(', ')}`);
+            console.log('👤 User ID:', userId);
+
+            const requestBody = {
+                type: 'market_data',
+                userId,
+                tickers: symbolsToFetch
+            };
+            console.log('📤 Request body:', JSON.stringify(requestBody, null, 2));
 
             // Fetch fresh data for uncached symbols
+            console.log('🌐 Sending request to:', this.appScriptUrl);
             const response = await fetch(this.appScriptUrl, {
                 redirect: "follow",
                 method: 'POST',
                 headers: {
                     'Content-Type': "text/plain;charset=utf-8"
                 },
-                body: JSON.stringify({
-                    type: 'market_data',
-                    userId,
-                    tickers: symbolsToFetch
-                })
+                body: JSON.stringify(requestBody)
             });
+
+            console.log('📥 Response status:', response.status);
+            console.log('📥 Response headers:', Object.fromEntries(response.headers.entries()));
 
             // First get the text response
             const textResponse = await response.text();
@@ -192,7 +213,8 @@ class MarketDataService {
                 return result;
 
             } catch (error: any) {
-                console.error('Error parsing response:', textResponse);
+                console.error('❌ Error parsing response. Response type:', typeof textResponse);
+                console.error('❌ First 100 chars of response:', textResponse.substring(0, 100));
                 throw new Error(`Failed to parse market data: ${error.message}`);
             }
         } catch (error) {

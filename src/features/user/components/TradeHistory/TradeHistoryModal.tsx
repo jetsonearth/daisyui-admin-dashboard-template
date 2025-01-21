@@ -555,6 +555,29 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
         }
     }, [ohlcvState?.data, ohlcvState?.loading, isOpen]);
 
+    const [chartError, setChartError] = useState<boolean>(false);
+
+    const handleRetryChart = useCallback(() => {
+        if (!tradeDetails?.ticker) return;
+        setChartError(false);
+        setIsLoadingChart(true);
+        
+        // Dispatch the fetch action
+        dispatch(fetchOHLCVData({
+            ticker: tradeDetails.ticker,
+            startTime: new Date(tradeDetails.actions[0].date).toISOString(),
+            endTime: new Date(tradeDetails.actions[tradeDetails.actions.length - 1].date || new Date()).toISOString()
+        }))
+        .unwrap()
+        .catch(() => {
+            setChartError(true);
+            toast.error('Failed to load chart data. Please try again.');
+        })
+        .finally(() => {
+            setIsLoadingChart(false);
+        });
+    }, [dispatch, tradeDetails]);
+
     // Handlers
     const handleDeleteTrade = async () => {
         if (!existingTrade) return;

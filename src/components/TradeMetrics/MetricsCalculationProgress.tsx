@@ -42,17 +42,17 @@ const MetricsCalculationProgress = ({
     const [chartError, setChartError] = useState(false);
 
     // Auto-fill MAE for losing trades
-    useEffect(() => {
-        if (entryPrice && exitPrice && isLongTrade !== undefined) {
-            const isLosingTrade = isLongTrade 
-                ? exitPrice < entryPrice  // Long trade losing
-                : exitPrice > entryPrice; // Short trade losing
+    // useEffect(() => {
+    //     if (entryPrice && exitPrice && isLongTrade !== undefined) {
+    //         const isLosingTrade = isLongTrade 
+    //             ? exitPrice < entryPrice  // Long trade losing
+    //             : exitPrice > entryPrice; // Short trade losing
 
-            if (isLosingTrade) {
-                setMinPrice(exitPrice.toString());
-            }
-        }
-    }, [entryPrice, exitPrice, isLongTrade]);
+    //         if (isLosingTrade) {
+    //             setMinPrice(exitPrice.toString());
+    //         }
+    //     }
+    // }, [entryPrice, exitPrice, isLongTrade]);
 
     useEffect(() => {
         // Load TradingView script if not already loaded

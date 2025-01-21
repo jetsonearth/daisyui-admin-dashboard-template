@@ -112,7 +112,8 @@ export const tradeMetricsService = {
     calculateLongTradeMetrics(
         metrics: MetricsState,
         params: MetricsCalculationParams,
-        stopLossPrice: number
+        stopLossPrice: number,
+        realizedGain: number
     ) {
         const { avgCost, entryPrice, exitPrice, minPrice, maxPrice, totalShares, riskPerShare } = params;
 
@@ -165,15 +166,12 @@ export const tradeMetricsService = {
             total: (exitPrice - entryPrice) / (maxPrice - minPrice)
         };
 
-        // Realized gain calculations
-        const realizedDiff = exitPrice - avgCost;
         metrics.realized = {
             target: target,
-            gain: realizedDiff * totalShares,
-            percentage: (realizedDiff / avgCost) * 100,
-            rrr: realizedDiff / riskPerShare
+            gain: realizedGain,
+            percentage: (realizedGain / (avgCost * totalShares)) * 100,
+            rrr: realizedGain / (riskPerShare * totalShares)
         };
-
         console.log("REALIZED: ", metrics.realized);
 
     },
@@ -181,9 +179,10 @@ export const tradeMetricsService = {
     calculateShortTradeMetrics(
         metrics: MetricsState,
         params: MetricsCalculationParams,
-        stopLossPrice: number
+        stopLossPrice: number,
+        realizedGain: number
     ) {
-        const { avgCost,entryPrice, exitPrice, minPrice, maxPrice, totalShares, riskPerShare } = params;
+        const { avgCost, entryPrice, exitPrice, minPrice, maxPrice, totalShares, riskPerShare } = params;
 
         // For short trades, stop loss is our ceiling
         // const effectiveMaxPrice = stopLossPrice && maxPrice > stopLossPrice
@@ -235,13 +234,11 @@ export const tradeMetricsService = {
             total: (entryPrice - exitPrice) / (maxPrice - minPrice)  // Total efficiency of the trade
         };
 
-        // Realized gain calculations for shorts
-        const realizedDiff = avgCost - exitPrice;
         metrics.realized = {
             target: target,
-            gain: realizedDiff * totalShares,
-            percentage: (realizedDiff / avgCost) * 100,
-            rrr: realizedDiff / riskPerShare
+            gain: realizedGain,
+            percentage: (realizedGain / (avgCost * totalShares)) * 100,
+            rrr: realizedGain / (riskPerShare * totalShares)
         };
     },
 
@@ -378,10 +375,11 @@ export const tradeMetricsService = {
                             riskPerShare
                         };
 
+                        const baseValues = this.calculateTradeBaseValues(tradeDetails.actions);
                         if (isLongTrade) {
-                            this.calculateLongTradeMetrics(newMetrics, params, parseFloat(tradeDetails.stopLossPrice));
+                            this.calculateLongTradeMetrics(newMetrics, params, parseFloat(tradeDetails.stopLossPrice), baseValues.realizedGain);
                         } else {
-                            this.calculateShortTradeMetrics(newMetrics, params, parseFloat(tradeDetails.stopLossPrice));
+                            this.calculateShortTradeMetrics(newMetrics, params, parseFloat(tradeDetails.stopLossPrice), baseValues.realizedGain);
                         }
 
                         // Calculate ATR
