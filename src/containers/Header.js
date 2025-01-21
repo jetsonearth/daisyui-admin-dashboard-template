@@ -14,9 +14,6 @@ import { fetchTradePlans } from '../features/tradePlans/tradePlansSlice'
 import { supabase } from '../config/supabaseClient';
 import LanguageSwitcher from '../components/LanguageSwitcher'
 
-
-const CACHE_DURATION = 5 * 60 * 1000; // 5 minutes
-
 function Header() {
     const dispatch = useDispatch()
     const { noOfNotifications, pageTitle } = useSelector(state => state.header)

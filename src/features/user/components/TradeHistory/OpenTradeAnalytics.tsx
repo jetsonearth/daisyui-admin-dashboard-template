@@ -15,6 +15,7 @@ import {
     ArrowDownRight,
     ArrowUpRight
 } from 'lucide-react';
+import { useTranslation } from 'react-i18next';
 
 interface MetricItemProps {
     label: string;
@@ -24,6 +25,8 @@ interface MetricItemProps {
 }
 
 const MetricsCard: React.FC<{ metrics: MetricItemProps[], title?: string }> = ({ metrics, title }) => {
+    const { t } = useTranslation();
+
     return (
         <div className="card bg-base-200 shadow-xl">
             <div className="card-body p-4">
@@ -37,7 +40,7 @@ const MetricsCard: React.FC<{ metrics: MetricItemProps[], title?: string }> = ({
                 <div className="stats bg-base-300 text-base-content">
                     {metrics.map((metric, index) => (
                         <div key={index} className="stat">
-                            <div className="stat-title">{metric.label}</div>
+                            <div className="stat-title">{t(metric.label)}</div>
                             <div className={`stat-value text-lg ${metric.type === 'success' ? 'text-success' :
                                 metric.type === 'error' ? 'text-error' :
                                     metric.type === 'warning' ? 'text-warning' :
@@ -133,6 +136,7 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
     existingTrade,
     currentPrice
 }) => {
+    const { t } = useTranslation();
 
     const currentPosition = useMemo(() =>
         calculateCurrentPosition(tradeDetails.actions),
@@ -321,31 +325,31 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
 
     const positionStats = useMemo(() => [
         {
-            label: 'Remaining Shares',
+            label: t('tradeHistory.analytics.metrics.position.size'),
             value: predictiveMetrics.remainingShares.toString(),
-            description: 'Current position size'
+            description: t('tradeHistory.analytics.metrics.position.size.description')
         },
         {
-            label: 'Average Cost',
+            label: t('tradeHistory.analytics.metrics.position.avgCost'),
             value: formatPrice(predictiveMetrics.newAvgCost),
-            description: 'Average entry price'
+            description: t('tradeHistory.analytics.metrics.position.avgCost.description')
         },
         {
-            label: 'Portfolio Weight',
+            label: t('tradeHistory.analytics.metrics.position.portfolioWeight'),
             value: formattedPortfolioWeight,
-            description: 'Position size vs portfolio'
+            description: t('tradeHistory.analytics.metrics.position.portfolioWeight.description')
         },
         {
-            label: 'Trimmed %',
+            label: t('tradeHistory.analytics.metrics.position.trimmedPercentage'),
             value: formatPercentage(predictiveMetrics.trimmedPercentage),
-            description: 'Percentage of position trimmed'
+            description: t('tradeHistory.analytics.metrics.position.trimmedPercentage.description')
         }
     ], [predictiveMetrics, formattedPortfolioWeight]);
 
     return (
         <div className="space-y-4">
             <div className="prose max-w-none">
-                <h2 className="text-2xl font-semibold mb-2">Predictive Analytics</h2>
+                <h2 className="text-2xl font-semibold mb-2">{t('tradeHistory.analytics.title')}</h2>
             </div>
 
             <div className={`alert ${predictiveMetrics.projectedPnL > 0 ? 'bg-success/20' : 'bg-error/20'} border-300/30`}>
@@ -357,17 +361,17 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
                     )}
                     <div>
                         <div className="font-bold text-xl">
-                            {predictiveMetrics.projectedPnL > 0 ? 'Winning Trade' : 'Losing Trade'}
+                            {predictiveMetrics.projectedPnL > 0 ? t('tradeHistory.analytics.winningTrade') : t('tradeHistory.analytics.losingTrade')}
                         </div>
                         <div className="text-sm opacity-70">
-                            Based on realized P&L vs. committed risk
+                            {t('tradeHistory.analytics.basedOnRealizedPnL')}
                         </div>
                     </div>
                 </div>
             </div>
 
             <MetricsCard
-                title="Position Stats"
+                title={t('tradeHistory.analytics.positionStats.title')}
                 metrics={positionStats}
             />
 
@@ -376,26 +380,26 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
                     <div className="card-body p-4">
                         <h3 className="card-title text-base-content/70 text-lg mb-2">
                             <span className="flex items-center gap-2">
-                                Committed Risk
+                                {t('tradeHistory.analytics.committedRisk.title')}
                             </span>
                         </h3>
                         <div className="stats bg-base-300 text-base-content">
                             <div className="stat">
-                                <div className="stat-title">Risk Per Share</div>
+                                <div className="stat-title">{t('tradeHistory.analytics.metrics.risk.perShare')}</div>
                                 <div className={`stat-value text-lg text-error`}>
                                     {formatPrice(riskPerShare)}
                                 </div>
                             </div>
 
                             <div className="stat">
-                                <div className="stat-title">Risk Amount</div>
+                                <div className="stat-title">{t('tradeHistory.analytics.metrics.risk.amount')}</div>
                                 <div className={`stat-value text-lg ${(currentCapital?.data?.[0]?.capital_amount && predictiveMetrics?.committedRisk > currentCapital.data[0].capital_amount * 0.01) ? 'text-error' : 'text-warning'}`}>
                                     {formatPrice(predictiveMetrics?.committedRisk)}
                                 </div>
                             </div>
 
                             <div className="stat">
-                                <div className="stat-title">Heat</div>
+                                <div className="stat-title">{t('tradeHistory.analytics.metrics.heat')}</div>
                                 <div className={`stat-value text-lg ${(predictiveMetrics?.committedHeat > 1) ? 'text-error' : 'text-warning'}`}>
                                     {formattedHeat}
                                 </div>
@@ -407,19 +411,19 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
                     <div className="card-body p-4">
                         <h3 className="card-title text-base-content/70 text-lg mb-2">
                             <span className="flex items-center gap-2">
-                                Position Outcome
+                                {t('tradeHistory.analytics.positionOutcome.title')}
                             </span>
                         </h3>
                         <div className="stats bg-base-300 text-base-content">
                             <div className="stat">
-                                <div className="stat-title">Projected P&L</div>
+                                <div className="stat-title">{t('tradeHistory.analytics.metrics.projectedPnL')}</div>
                                 <div className={`stat-value text-lg ${predictiveMetrics.projectedPnL > 0 ? 'text-success' : 'text-error'}`}>
                                     {formatPrice(predictiveMetrics.projectedPnL)}
                                 </div>
                             </div>
 
                             <div className="stat">
-                                <div className="stat-title">RRR</div>
+                                <div className="stat-title">{t('tradeHistory.analytics.metrics.rrr')}</div>
                                 <div className={`stat-value text-lg ${predictiveMetrics.rrr >= 1 ? 'text-success' : 'text-warning'}`}>
                                     {predictiveMetrics.rrr.toFixed(2)}
                                 </div>
@@ -433,25 +437,25 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
                 <div className="card-body p-4">
                     <h3 className="card-title text-base-content/70 text-lg mb-2">
                         <span className="flex items-center gap-2">
-                            Potential Drawdown Analysis
+                            {t('tradeHistory.analytics.potentialDrawdownAnalysis.title')}
                         </span>
                     </h3>
 
                     {currentPosition.shares > 0 && (
                         <div className="stats bg-base-300 text-base-content">
                             <div className="stat">
-                                <div className="stat-title">Position Drawdown</div>
+                                <div className="stat-title">{t('tradeHistory.analytics.metrics.positionDrawdown')}</div>
                                 <div className={`stat-value text-lg ${(Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares / currentCapital.data[0].capital_amount) > 0.02
                                     ? 'text-error'
                                     : 'text-warning'
                                     }`}>
                                     {formattedPositionRisk}
                                 </div>
-                                <div className="stat-desc">Current position risk</div>
+                                <div className="stat-desc">{t('tradeHistory.analytics.metrics.positionDrawdown.description')}</div>
                             </div>
 
                             <div className="stat">
-                                <div className="stat-title">Account Risk</div>
+                                <div className="stat-title">{t('tradeHistory.analytics.metrics.accountRisk')}</div>
                                 <div className={`stat-value text-lg ${(Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares / currentCapital.data[0].capital_amount) > 0.05
                                     ? 'text-error'
                                     : (Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares / currentCapital.data[0].capital_amount) > 0.02
@@ -460,7 +464,7 @@ export const OpenTradeAnalytics: React.FC<OpenTradeAnalyticsProps> = ({
                                     }`}>
                                     {formatPrice(Math.abs(currentPrice - (trailingStopLoss || tradeDetails.stopLossPrice)) * currentPosition.shares)}
                                 </div>
-                                <div className="stat-desc">Absolute risk amount</div>
+                                <div className="stat-desc">{t('tradeHistory.analytics.metrics.accountRisk.description')}</div>
                             </div>
                         </div>
                     )}

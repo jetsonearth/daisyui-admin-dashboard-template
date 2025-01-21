@@ -14,6 +14,7 @@ import { motion, AnimatePresence } from 'framer-motion';
 import LoadingOverlay from '../../components/Loading/LoadingOverlay'
 import Papa from 'papaparse';
 import './TradeLog.css';
+import { useTranslation } from 'react-i18next';
 
 const TRADE_CACHE_KEY = 'edge_app_trade_cache';
 const CACHE_EXPIRY_DAYS = 7;
@@ -79,6 +80,7 @@ const setTradeCache = async (tradeId, tradeData) => {
 };
 
 function TradeLog() {
+    const { t } = useTranslation();
     const [isModalOpen, setIsModalOpen] = useState(false);
     const [selectedTrade, setSelectedTrade] = useState(null);
     const [searchQuery, setSearchQuery] = useState('');
@@ -757,30 +759,30 @@ function TradeLog() {
             <AnimatePresence>
                 {loadingTradeId && <LoadingOverlay loading={true} message="Loading trade details..." />}
             </AnimatePresence>
-            <TitleCard title="Trade Log" topMargin="mt-2">
+            <TitleCard title={t('tradeLog.title')} topMargin="mt-2">
                 <div className="flex flex-col">
                     {/* Top Stats Bar */}
                     <div className="flex justify-between items-center mb-4">
                         {/* Trade Stats */}
                         <div className="flex items-center space-x-8">
                             <div className="flex items-center space-x-2">
-                                <span className="text-gray-400">Total:</span>
+                                <span className="text-gray-400">{t('tradeLog.stats.total')}</span>
                                 <span className="text-white font-medium">{tradeStats.total}</span>
                             </div>
                             <div className="flex items-center space-x-2">
-                                <span className="text-gray-400">Open:</span>
+                                <span className="text-gray-400">{t('tradeLog.stats.open')}</span>
                                 <span className="text-white font-medium">{tradeStats.open}</span>
                             </div>
                             <div className="flex items-center space-x-2">
-                                <span className="text-gray-400">Closed:</span>
+                                <span className="text-gray-400">{t('tradeLog.stats.closed')}</span>
                                 <span className="text-white font-medium">{tradeStats.closed}</span>
                             </div>
                             <div className="flex items-center space-x-2">
-                                <span className="text-gray-400">Win:</span>
+                                <span className="text-gray-400">{t('tradeLog.stats.win')}</span>
                                 <span className="text-emerald-400 font-medium">{tradeStats.profitable}</span>
                             </div>
                             <div className="flex items-center space-x-2">
-                                <span className="text-gray-400">Loss:</span>
+                                <span className="text-gray-400">{t('tradeLog.stats.loss')}</span>
                                 <span className="text-rose-400 font-medium">{tradeStats.losing}</span>
                             </div>
                         </div>
@@ -791,28 +793,28 @@ function TradeLog() {
                                 onClick={() => handleRefreshNow(true)}
                                 className="btn btn-secondary btn-sm"
                             >
-                                Sync Market Data
+                                {t('tradeLog.actions.syncMarketData')}
                             </button>
 
                             <button
                                 onClick={() => setIsModalOpen(true)}
                                 className="btn btn-primary btn-sm"
                             >
-                                Log Trade
+                                {t('tradeLog.actions.logTrade')}
                             </button>
 
                             <button
                                 onClick={toggleAutoRefresh}
                                 className={`btn btn-sm ${isAutoRefresh ? 'btn-error' : 'btn-success'}`}
                             >
-                                {isAutoRefresh ? 'Stop Auto-Sync' : 'Sync Now'}
+                                {isAutoRefresh ? t('tradeLog.actions.stopAutoSync') : t('tradeLog.actions.syncNow')}
                             </button>
 
                             <button
                                 onClick={exportTrades}
                                 className="btn btn-sm btn-outline"
                             >
-                                Export CSV
+                                {t('tradeLog.actions.export')}
                             </button>
                         </div>
                     </div>
@@ -835,7 +837,7 @@ function TradeLog() {
                                 }}
                                 className="btn btn-sm btn-ghost"
                             >
-                                Reset All
+                                {t('tradeLog.filters.resetAll')}
                             </button>
 
                             {/* Quick Filters */}
@@ -859,9 +861,9 @@ function TradeLog() {
                                         <div className="relative">
                                             <Combobox.Input
                                                 className="input input-sm input-bordered w-32"
-                                                displayValue={(status) => status === 'all' ? 'All Status' : status}
+                                                displayValue={(status) => status === 'all' ? t('tradeLog.filters.all') : t(`tradeLog.filters.${status.toLowerCase()}`)}
                                                 onChange={(event) => setStatusQuery(event.target.value)}
-                                                placeholder="Status..."
+                                                placeholder={t('tradeLog.filters.status')}
                                                 autoComplete="off"
                                             />
                                             <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
@@ -881,7 +883,7 @@ function TradeLog() {
                                             <Combobox.Options className="absolute mt-1 max-h-60 w-full overflow-auto rounded-lg bg-base-200 py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-10">
                                                 {filteredStatuses.length === 0 && statusQuery !== '' ? (
                                                     <div className="relative cursor-default select-none py-2 px-4 text-base-content">
-                                                        Nothing found.
+                                                        {t('tradeLog.filters.nothingFound')}
                                                     </div>
                                                 ) : (
                                                     <>
@@ -896,7 +898,7 @@ function TradeLog() {
                                                             {({ selected, active }) => (
                                                                 <>
                                                                     <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
-                                                                        All Status
+                                                                        {t('tradeLog.filters.all')}
                                                                     </span>
                                                                     {selected && (
                                                                         <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
@@ -921,7 +923,7 @@ function TradeLog() {
                                                                 {({ selected, active }) => (
                                                                     <>
                                                                         <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
-                                                                            {status}
+                                                                            {t(`tradeLog.filters.${status.toLowerCase()}`)}
                                                                         </span>
                                                                         {selected && (
                                                                             <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
@@ -947,9 +949,9 @@ function TradeLog() {
                                         <div className="relative">
                                             <Combobox.Input
                                                 className="input input-sm input-bordered w-32"
-                                                displayValue={(direction) => direction === 'all' ? 'All Directions' : direction}
+                                                displayValue={(direction) => direction === 'all' ? t('tradeLog.filters.allDirections') : t(`tradeLog.filters.${direction.toLowerCase()}`)}
                                                 onChange={(event) => setDirectionQuery(event.target.value)}
-                                                placeholder="Direction..."
+                                                placeholder={t('tradeLog.filters.direction')}
                                                 autoComplete="off"
                                             />
                                             <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
@@ -969,7 +971,7 @@ function TradeLog() {
                                             <Combobox.Options className="absolute mt-1 max-h-60 w-full overflow-auto rounded-lg bg-base-200 py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-10">
                                                 {filteredDirections.length === 0 && directionQuery !== '' ? (
                                                     <div className="relative cursor-default select-none py-2 px-4 text-base-content">
-                                                        Nothing found.
+                                                        {t('tradeLog.filters.nothingFound')}
                                                     </div>
                                                 ) : (
                                                     <>
@@ -984,7 +986,7 @@ function TradeLog() {
                                                             {({ selected, active }) => (
                                                                 <>
                                                                     <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
-                                                                        All Directions
+                                                                        {t('tradeLog.filters.allDirections')}
                                                                     </span>
                                                                     {selected && (
                                                                         <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
@@ -1009,7 +1011,7 @@ function TradeLog() {
                                                                 {({ selected, active }) => (
                                                                     <>
                                                                         <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
-                                                                            {direction}
+                                                                            {t(`tradeLog.filters.${direction.toLowerCase()}`)}
                                                                         </span>
                                                                         {selected && (
                                                                             <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
@@ -1035,9 +1037,9 @@ function TradeLog() {
                                         <div className="relative">
                                             <Combobox.Input
                                                 className="input input-sm input-bordered w-32"
-                                                displayValue={(strategy) => strategy === 'all' ? 'All Strategies' : strategy}
+                                                displayValue={(strategy) => strategy === 'all' ? t('tradeLog.filters.allStrategies') : t(`tradeLog.filters.${strategy.toLowerCase()}`)}
                                                 onChange={(event) => setStrategyQuery(event.target.value)}
-                                                placeholder="Strategy..."
+                                                placeholder={t('tradeLog.filters.strategy')}
                                                 autoComplete="off"
                                             />
                                             <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
@@ -1057,7 +1059,7 @@ function TradeLog() {
                                             <Combobox.Options className="absolute mt-1 max-h-60 w-full overflow-auto rounded-lg bg-base-200 py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-10">
                                                 {filteredStrategies.length === 0 && strategyQuery !== '' ? (
                                                     <div className="relative cursor-default select-none py-2 px-4 text-base-content">
-                                                        Nothing found.
+                                                        {t('tradeLog.filters.nothingFound')}
                                                     </div>
                                                 ) : (
                                                     <>
@@ -1072,7 +1074,7 @@ function TradeLog() {
                                                             {({ selected, active }) => (
                                                                 <>
                                                                     <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
-                                                                        All Strategies
+                                                                        {t('tradeLog.filters.allStrategies')}
                                                                     </span>
                                                                     {selected && (
                                                                         <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
@@ -1097,7 +1099,7 @@ function TradeLog() {
                                                                 {({ selected, active }) => (
                                                                     <>
                                                                         <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
-                                                                            {strategy}
+                                                                            {t(`tradeLog.filters.${strategy.toLowerCase()}`)}
                                                                         </span>
                                                                         {selected && (
                                                                             <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
@@ -1123,9 +1125,9 @@ function TradeLog() {
                                         <div className="relative">
                                             <Combobox.Input
                                                 className="input input-sm input-bordered w-32"
-                                                displayValue={(setup) => setup === 'all' ? 'All Setups' : setup}
+                                                displayValue={(setup) => setup === 'all' ? t('tradeLog.filters.allSetups') : t(`tradeLog.filters.${setup.toLowerCase()}`)}
                                                 onChange={(event) => setSetupQuery(event.target.value)}
-                                                placeholder="Setup..."
+                                                placeholder={t('tradeLog.filters.setup')}
                                                 autoComplete="off"
                                             />
                                             <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
@@ -1145,7 +1147,7 @@ function TradeLog() {
                                             <Combobox.Options className="absolute mt-1 max-h-60 w-full overflow-auto rounded-lg bg-base-200 py-1 shadow-lg ring-1 ring-black ring-opacity-5 focus:outline-none z-10">
                                                 {filteredSetups.length === 0 && setupQuery !== '' ? (
                                                     <div className="relative cursor-default select-none py-2 px-4 text-base-content">
-                                                        Nothing found.
+                                                        {t('tradeLog.filters.nothingFound')}
                                                     </div>
                                                 ) : (
                                                     <>
@@ -1160,7 +1162,7 @@ function TradeLog() {
                                                             {({ selected, active }) => (
                                                                 <>
                                                                     <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
-                                                                        All Setups
+                                                                        {t('tradeLog.filters.allSetups')}
                                                                     </span>
                                                                     {selected && (
                                                                         <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
@@ -1185,7 +1187,7 @@ function TradeLog() {
                                                                 {({ selected, active }) => (
                                                                     <>
                                                                         <span className={`block truncate ${selected ? 'font-medium' : 'font-normal'}`}>
-                                                                            {setup}
+                                                                            {t(`tradeLog.filters.${setup.toLowerCase()}`)}
                                                                         </span>
                                                                         {selected && (
                                                                             <span className={`absolute inset-y-0 left-0 flex items-center pl-3 ${
@@ -1213,7 +1215,7 @@ function TradeLog() {
                             <div className="form-control">
                                 <input 
                                     type="text"
-                                    placeholder="Search ticker..."
+                                    placeholder={t('tradeLog.filters.search')}
                                     className="input input-sm input-bordered w-48"
                                     value={searchQuery}
                                     onChange={(e) => {
@@ -1233,7 +1235,7 @@ function TradeLog() {
                                     «
                                 </button>
                                 <button className="btn btn-sm join-item no-animation">
-                                    Page {currentPage} of {totalPages}
+                                    {t('tradeLog.pagination.page')} {currentPage} {t('tradeLog.pagination.of')} {totalPages}
                                 </button>
                                 <button 
                                     className="btn btn-sm join-item"
@@ -1249,7 +1251,7 @@ function TradeLog() {
                     {initialLoading ? (
                         <div className="w-full h-48 flex items-center justify-center">
                             <span className="loading loading-ring loading-lg"></span>
-                            <span className="ml-4">Loading trades...</span>
+                            <span className="ml-4">{t('loading.loadingTrades')}</span>
                         </div>
                     ) : filteredTrades.length === 0 ? (
                         <div className="text-center py-10 text-gray-500">
@@ -1258,13 +1260,13 @@ function TradeLog() {
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
                                 </svg>
                             </div>
-                            <h3 className="text-xl font-semibold mb-2">No Trades Recorded</h3>
-                            <p className="text-gray-400 mb-6">Start tracking your trading journey by adding your first trade.</p>
+                            <h3 className="text-xl font-semibold mb-2">{t('tradeLog.stats.noTrades')}</h3>
+                            <p className="text-gray-400 mb-6">{t('tradeLog.stats.startTracking')}</p>
                             <button
                                 onClick={() => setIsModalOpen(true)}
                                 className="btn btn-primary"
                             >
-                                Add First Trade
+                                {t('tradeLog.actions.addFirstTrade')}
                             </button>
                         </div>
                     ) : (
@@ -1272,27 +1274,27 @@ function TradeLog() {
                             <table className="table table-s table-zebra table-pin-rows">
                                 <thead>
                                     <tr>
-                                        {renderSortableHeader('ticker', 'Ticker')}
-                                        {renderSortableHeader('type', 'Type')}
-                                        {renderSortableHeader('direction', 'Direction')}
-                                        {renderSortableHeader('status', 'Status')}
-                                        {renderSortableHeader('entry_datetime', 'Entry Date')}
-                                        {renderSortableHeader('avg_cost', 'Avg Cost')}
+                                        {renderSortableHeader('ticker', t('tradeLog.table.ticker'))}
+                                        {renderSortableHeader('type', t('tradeLog.table.type'))}
+                                        {renderSortableHeader('direction', t('tradeLog.table.direction'))}
+                                        {renderSortableHeader('status', t('tradeLog.table.status'))}
+                                        {renderSortableHeader('entry_datetime', t('tradeLog.table.entryDate'))}
+                                        {renderSortableHeader('avg_cost', t('tradeLog.table.avgCost'))}
                                         {/* <th className="text-center whitespace-nowrap">Exit Price</th> */}
-                                        {renderSortableHeader('unrealized_pnl_percentage', 'Unrealized PnL%')}
-                                        {renderSortableHeader('unrealized_pnl', 'Unrealized PnL')}
-                                        {renderSortableHeader('realized_pnl_percentage', 'Realized PnL%')}
-                                        {renderSortableHeader('realized_pnl', 'Realized PnL')}
-                                        {renderSortableHeader('risk_reward_ratio', 'RRR')}
+                                        {renderSortableHeader('unrealized_pnl_percentage', t('tradeLog.table.unrealizedPnLPercent'))}
+                                        {renderSortableHeader('unrealized_pnl', t('tradeLog.table.unrealizedPnL'))}
+                                        {renderSortableHeader('realized_pnl_percentage', t('tradeLog.table.realizedPnLPercent'))}
+                                        {renderSortableHeader('realized_pnl', t('tradeLog.table.realizedPnL'))}
+                                        {renderSortableHeader('risk_reward_ratio', t('tradeLog.table.rrr'))}
                                         {/* {renderSortableHeader('currentPrice', 'Current Price')} */}
-                                        {renderSortableHeader('strategy', 'Strategy')}
-                                        {renderSortableHeader('setups', 'Setups')}
+                                        {renderSortableHeader('strategy', t('tradeLog.table.strategy'))}
+                                        {renderSortableHeader('setups', t('tradeLog.table.setup'))}
                                         {/* {renderSortableHeader('stop_loss_33_percent', '33% SL')}
                                         {renderSortableHeader('stop_loss_66_percent', '66% SL')} */}
-                                        {renderSortableHeader('stop_loss_price', 'Final SL')}
-                                        {renderSortableHeader('total_shares', 'Total Shares')}
-                                        {renderSortableHeader('remaining_shares', 'Remaining Shares')}
-                                        {renderSortableHeader('total_cost', 'Total Cost')}
+                                        {renderSortableHeader('stop_loss_price', t('tradeLog.table.stopLossPrice'))}
+                                        {renderSortableHeader('total_shares', t('tradeLog.table.totalShares'))}
+                                        {renderSortableHeader('remaining_shares', t('tradeLog.table.remainingShares'))}
+                                        {renderSortableHeader('total_cost', t('tradeLog.table.totalCost'))}
                                         {/* {renderSortableHeader('market_value', 'Market Value')} */}
                                         {/* {renderSortableHeader('portfolio_weight', 'Weight %')} */}
                                         {/* {renderSortableHeader('trimmed_percentage', 'Trimmed %')} */}
@@ -1305,11 +1307,9 @@ function TradeLog() {
                                         {renderSortableHeader('mfe_dollars', 'MFE $')} */}
                                         {/* {renderSortableHeader('mae_r', 'MAE-R')}
                                         {renderSortableHeader('mfe_r', 'MFE-R')} */}
-                                        {renderSortableHeader('exit_datetime', 'Exit Date')}
-                                        {/* {renderSortableHeader('exit_price', 'Exit Price')} */}
-                                        {/* {renderSortableHeader('percent_from_entry', '% From Entry')} */}
+                                        {renderSortableHeader('exit_datetime', t('tradeLog.table.exitDate'))}
                                         {/* <th className="text-center whitespace-nowrap">Commission</th> */}
-                                        {renderSortableHeader('holding_period', 'Holding Period')}
+                                        {renderSortableHeader('holding_period', t('tradeLog.table.holdingPeriod'))}
                                         {/* <th className="text-center whitespace-nowrap">Mistakes</th>
                                         <th className="text-center whitespace-nowrap">Notes</th> */}
                                     </tr>

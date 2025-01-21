@@ -160,7 +160,17 @@ export class MetricsService {
             }
 
             // Always include these essential columns
-            const essentialColumns = ['id', 'status', 'ticker'];
+            const essentialColumns = [
+                'id', 
+                'status', 
+                'ticker', 
+                'risk_per_share',
+                'total_shares',
+                'remaining_shares',
+                'realized_pnl',
+                'unrealized_pnl',
+                'exit_datetime'
+            ];
             const requestedColumns = options.columns || [];
             const uniqueColumns = [...new Set([...essentialColumns, ...requestedColumns])];
 
@@ -239,7 +249,11 @@ export class MetricsService {
 
             // For closed trades, use realized PnL
             if (trade.remaining_shares === 0) {
+
                 const rrr = trade.realized_pnl / totalRisk;
+                console.log("Ticker: ", trade.ticker);
+                console.log("Total Risk:", totalRisk);
+                console.log("Realized PnL:", trade.realized_pnl)
                 console.log("RRR:", rrr);
                 return rrr;
             }
@@ -349,64 +363,97 @@ export class MetricsService {
     public calculateTradePerformanceMetrics(trades: Trade[]): PerformanceMetrics {
         log('info', 'Calculating trade performance metrics');
 
-        const closedTrades = trades.filter(trade =>
-            trade.status === TRADE_STATUS.CLOSED
-        );
-
-        // Sort trades by exit date for streak calculation (oldest first)
-        const sortedTrades = [...closedTrades].sort((a, b) =>
-            new Date(a.exit_datetime!).getTime() - new Date(b.exit_datetime!).getTime()
-        );
-
-        // Initialize streak tracking
-        let currentStreak = 0;
-        let longestWinStreak = 0;
-        let longestLossStreak = 0;
-        let currentStreakType: 'win' | 'loss' | null = null;
-
-        // Initialize performance tracking
+        // Initialize metrics
+        let profitableTrades = 0;
+        let lossTrades = 0;
+        let breakEvenTrades = 0;
         let totalProfits = 0;
         let totalLosses = 0;
         let totalGainPercentage = 0;
         let totalLossPercentage = 0;
-        let profitableTrades = 0;
-        let lossTrades = 0;
-        let breakEvenTrades = 0;
+        let currentStreakType: 'win' | 'loss' | null = null;
+        let currentStreak = 0;
+        let longestWinStreak = 0;
+        let longestLossStreak = 0;
 
-        // Single pass through trades for both streak and performance metrics
+        // Filter out trades without exit date and sort by exit date
+        const closedTrades = trades.filter(trade => 
+            trade.status === TRADE_STATUS.CLOSED && 
+            trade.exit_datetime && 
+            trade.realized_pnl !== undefined
+        );
+        
+        // Sort trades by exit date in ascending order (oldest first)
+        const sortedTrades = [...closedTrades].sort((a, b) => 
+            new Date(a.exit_datetime!).getTime() - new Date(b.exit_datetime!).getTime()
+        );
+
+        console.log('\n-------- Starting Trade Performance Calculation --------');
+        console.log(`Processing ${sortedTrades.length} closed trades in chronological order`);
+
+        // Initialize streak tracking
         for (const trade of sortedTrades) {
             const pnl = this.safeNumeric(trade.realized_pnl);
             const pnlPercentage = this.safeNumeric(trade.realized_pnl_percentage);
-            const isWin = pnl > 0;
+            const totalRisk = trade.risk_per_share * trade.total_shares;
+            
+            // Calculate R-multiple (how many R did we make)
+            const rMultiple = totalRisk !== 0 ? Math.abs(pnl / totalRisk) : 0;
+            
+            // If trade made less than 0.15R, consider it a wash trade
+            const WASH_THRESHOLD = 0.15;
+            const isWash = rMultiple < WASH_THRESHOLD;
+            const isWin = !isWash && pnl > 0;
+
+            console.log(`\nTrade ${trade.ticker} - Exit Date: ${trade.exit_datetime}`);
+            console.log(`PnL: ${pnl}, Risk Per Share: ${trade.risk_per_share}, Total Shares: ${trade.total_shares}, Total Risk: ${totalRisk}, R-Multiple: ${rMultiple.toFixed(2)}, isWash: ${isWash}, isWin: ${isWin}`);
+            console.log(`Before - Streak Type: ${currentStreakType}, Current Streak: ${currentStreak}`);
 
             // Performance metrics
-            if (isWin) {
+            if (isWash) {
+                breakEvenTrades++;
+                console.log('Wash trade - Maintaining current streak');
+            } else if (isWin) {
                 profitableTrades++;
                 totalProfits += pnl;
                 totalGainPercentage += pnlPercentage;
-            } else if (pnl < 0) {
+                
+                // Streak calculation for wins
+                if (currentStreakType === null) {
+                    currentStreakType = 'win';
+                    currentStreak = 1;
+                    console.log('First trade - Setting initial win streak');
+                } else if (currentStreakType === 'win') {
+                    currentStreak++;
+                    console.log('Continuing win streak');
+                } else {
+                    longestLossStreak = Math.max(longestLossStreak, Math.abs(currentStreak));
+                    currentStreakType = 'win';
+                    currentStreak = 1;
+                    console.log('Breaking loss streak - Starting new win streak');
+                }
+            } else {
                 lossTrades++;
                 totalLosses += pnl;
                 totalLossPercentage += pnlPercentage;
-            } else {
-                breakEvenTrades++;
+                
+                // Streak calculation for losses
+                if (currentStreakType === null) {
+                    currentStreakType = 'loss';
+                    currentStreak = -1;
+                    console.log('First trade - Setting initial loss streak');
+                } else if (currentStreakType === 'loss') {
+                    currentStreak--;
+                    console.log('Continuing loss streak');
+                } else {
+                    longestWinStreak = Math.max(longestWinStreak, currentStreak);
+                    currentStreakType = 'loss';
+                    currentStreak = -1;
+                    console.log('Breaking win streak - Starting new loss streak');
+                }
             }
 
-            // Streak calculation
-            if (currentStreakType === null) {
-                currentStreakType = isWin ? 'win' : 'loss';
-                currentStreak = isWin ? 1 : -1;
-            } else if ((isWin && currentStreakType === 'win') || (!isWin && currentStreakType === 'loss')) {
-                currentStreak = currentStreakType === 'win' ? currentStreak + 1 : currentStreak - 1;
-            } else {
-                if (currentStreakType === 'win') {
-                    longestWinStreak = Math.max(longestWinStreak, currentStreak);
-                } else {
-                    longestLossStreak = Math.max(longestLossStreak, Math.abs(currentStreak));
-                }
-                currentStreakType = isWin ? 'win' : 'loss';
-                currentStreak = isWin ? 1 : -1;
-            }
+            console.log(`After - Streak Type: ${currentStreakType}, Current Streak: ${currentStreak}`);
         }
 
         // Update longest streaks one final time
@@ -1057,11 +1104,6 @@ export class MetricsService {
                 const exitPrice = actions[actions.length - 1]?.price || 0;
                 const stopLossPrice = Number(modifiedTrade.stop_loss_price || 0);
 
-                console.log('📊 Trade prices:', {
-                    entry: entryPrice,
-                    exit: exitPrice,
-                });
-
                 // Use submitted MAE/MFE prices if available, otherwise calculate from action prices
                 const maxPrice = modifiedTrade.mfe_price || Math.max(...(modifiedTrade.action_prices || []).map(p => Number(p || 0)));
                 const minPrice = modifiedTrade.mae_price || Math.min(...(modifiedTrade.action_prices || []).map(p => Number(p || 0)));
@@ -1074,10 +1116,10 @@ export class MetricsService {
                     entryEfficiency = ((maxPrice - entryPrice) / (maxPrice - effectiveMinPrice));
                     exitEfficiency = (1 - ((maxPrice - exitPrice) / (maxPrice - effectiveMinPrice)));
                     totalEfficiency = ((exitPrice - entryPrice) / (maxPrice - effectiveMinPrice));
-                    console.log('📊 Trade prices:', {
-                        maxPrice,
-                        minPrice: effectiveMinPrice,
-                    });
+                    // console.log('📊 Trade prices:', {
+                    //     maxPrice,
+                    //     minPrice: effectiveMinPrice,
+                    // });
                 } else {
                     const effectiveMaxPrice = stopLossPrice;
                     entryEfficiency = ((entryPrice - minPrice) / (effectiveMaxPrice - minPrice));
@@ -1086,9 +1128,9 @@ export class MetricsService {
                 }
     
                 console.log('📊 Calculated efficiencies:', {
-                    entry: entryEfficiency,
-                    exit: exitEfficiency,
-                    total: totalEfficiency
+                    entry: entryEfficiency * 100,
+                    exit: exitEfficiency * 100,
+                    total: totalEfficiency * 100
                 });
     
                 // Update the trade with calculated metrics

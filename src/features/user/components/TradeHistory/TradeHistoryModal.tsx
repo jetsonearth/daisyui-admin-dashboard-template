@@ -35,6 +35,7 @@ import { useTagsState, useNotesState, TagsSection, NotesSection } from './TagsAn
 import { TagsAndNotesSection } from './TagsAndNotes/TagsAndNotesSection';
 import LoadingOverlay from '../../../../components/Loading/LoadingOverlay';
 import { ConfirmationModal } from '../../../../components/ConfirmationModal';
+import { useTranslation } from 'react-i18next';
 
 ChartJS.register(
     CategoryScale,
@@ -160,6 +161,8 @@ const initializeTradeDetails = (existingTrade: Trade): TradeDetails => {
 
 // Component Implementation
 const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, existingTrade, onTradeAdded, onSave }) => {
+    const { t } = useTranslation();
+
     // Core state
     const [tradeDetails, setTradeDetails] = useState<TradeDetails>(
         existingTrade ? initializeTradeDetails(existingTrade) : defaultTradeDetails
@@ -940,7 +943,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                             {/* Modal Header */}
                             <div className="bg-base-100 border-b border-base-200 px-6 py-4">
                                 <div className="flex justify-between items-center">
-                                    <h2 className="text-xl font-bold text-base-content">Trade Manager</h2>
+                                    <h2 className="text-xl font-bold text-base-content">{t('tradeHistory.modal.tradeManager')}</h2>
                                     <button onClick={onClose} className="btn btn-ghost btn-sm">
                                         <XMarkIcon className="h-5 w-5" />
                                     </button>
@@ -954,7 +957,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                             }`
                                         }
                                     >
-                                        Details
+                                        {t('tradeHistory.modal.details')}
                                     </Tab>
                                     <Tab
                                         className={({ selected }) =>
@@ -962,7 +965,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                             }`
                                         }
                                     >
-                                        Notes & Mistakes
+                                        {t('tradeHistory.modal.notesAndMistakes')}
                                     </Tab>
                                 </Tab.List>
                             </div>
@@ -976,11 +979,11 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                             <div className="space-y-6">
                                                 <div className="card bg-base-200 shadow-xl">
                                                     <div className="card-body p-6">
-                                                        <h3 className="card-title text-gray-300 mb-4">Trade Details</h3>
+                                                        <h3 className="card-title text-gray-300 mb-4">{t('tradeHistory.modal.tradeDetails')}</h3>
                                                         <div className="grid grid-cols-5 gap-4">
                                                             {/* Trade Details Fields */}
                                                             <div>
-                                                                <label className="label text-sm font-medium text-base-content/70">Ticker</label>
+                                                                <label className="label text-sm font-medium text-base-content/70">{t('tradeHistory.form.ticker')}</label>
                                                                 <input
                                                                     type="text"
                                                                     className="input input-bordered w-full bg-base-300 font-medium"
@@ -989,20 +992,20 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                 />
                                                             </div>
                                                             <div>
-                                                                <label className="label text-sm font-medium text-base-content/70">Asset Type</label>
+                                                                <label className="label text-sm font-medium text-base-content/70">{t('tradeHistory.form.assetType')}</label>
                                                                 <select
                                                                     className="select select-bordered w-full bg-base-300 font-medium"
                                                                     value={tradeDetails.assetType}
                                                                     onChange={e => setTradeDetails(prev => ({ ...prev, assetType: e.target.value }))}
                                                                 >
-                                                                    <option value={ASSET_TYPES.STOCK}>Stock</option>
-                                                                    <option value={ASSET_TYPES.OPTION}>Option</option>
-                                                                    <option value={ASSET_TYPES.CRYPTO}>Crypto</option>
-                                                                    {/* <option value={ASSET_TYPES.FOREX}>Forex</option> */}
+                                                                    <option value={ASSET_TYPES.STOCK}>{t('tradeHistory.form.stock')}</option>
+                                                                    <option value={ASSET_TYPES.OPTION}>{t('tradeHistory.form.option')}</option>
+                                                                    <option value={ASSET_TYPES.CRYPTO}>{t('tradeHistory.form.crypto')}</option>
+                                                                    {/* <option value={ASSET_TYPES.FOREX}>{t('tradeHistory.form.forex')}</option> */}
                                                                 </select>
                                                             </div>
                                                             <div>
-                                                                <label className="label text-sm font-medium text-base-content/70">Initial SL</label>
+                                                                <label className="label text-sm font-medium text-base-content/70">{t('tradeHistory.form.initialSL')}</label>
                                                                 <input
                                                                     type="number"
                                                                     step="0.01"
@@ -1012,7 +1015,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                 />
                                                             </div>
                                                             <div>
-                                                                <label className="label text-sm font-medium text-base-content/70">Trailing SL</label>
+                                                                <label className="label text-sm font-medium text-base-content/70">{t('tradeHistory.form.trailingSL')}</label>
                                                                 <input
                                                                     type="number"
                                                                     step="0.01"
@@ -1022,7 +1025,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                 />
                                                             </div>
                                                             <div>
-                                                                <label className="label text-sm font-medium text-base-content/70">Direction</label>
+                                                                <label className="label text-sm font-medium text-base-content/70">{t('tradeHistory.form.direction')}</label>
                                                                 <button
                                                                     className={`btn w-full font-medium ${tradeDetails.direction === 'LONG' ? 'bg-emerald-500 hover:bg-emerald-600' : 'bg-rose-500 hover:bg-rose-600'} text-white border-none`}
                                                                     onClick={() => setTradeDetails(prev => ({
@@ -1038,7 +1041,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                     {/* Strategy and Setups Selection */}
                                                     <div className="grid grid-cols-2 gap-4 mb-4 px-6"> {/* Added px-6 for padding */}
                                                         <div className="max-w-[300px]"> {/* Added max-width constraint */}
-                                                            <label className="text-sm text-base-content/70 mb-2 block">Strategy</label>
+                                                            <label className="text-sm text-base-content/70 mb-2 block">{t('tradeHistory.form.strategy')}</label>
                                                             <Combobox
                                                                 as="div"
                                                                 value={tradeDetails.strategy}
@@ -1095,7 +1098,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                             </Combobox>
                                                         </div>
                                                         <div>
-                                                            <label className="text-sm text-base-content/70 mb-2 block">Setups</label>
+                                                            <label className="text-sm text-base-content/70 mb-2 block">{t('tradeHistory.form.setups')}</label>
                                                             <div className="space-y-2">
                                                                 <Combobox
                                                                     as="div"
@@ -1188,16 +1191,16 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                         <div className="card bg-base-200 shadow-xl"> {/* Using DaisyUI card component */}
 
                                                             <div className="card-body p-6">
-                                                                <h3 className="card-title text-gray-300 mb-4">Manage Positions</h3>
+                                                                <h3 className="card-title text-gray-300 mb-4">{t('tradeHistory.modal.managePositions')}</h3>
                                                                 {/* Added max height and overflow for scrolling */}
                                                                 <div className="max-h-[500px] overflow-y-auto overflow-x-auto rounded-lg bg-base-100 p-4">
                                                                     <table className="table w-full">
                                                                         <thead className="sticky top-0 bg-base-100 z-10"> {/* Make header sticky */}
                                                                             <tr>
-                                                                                <th>Type</th>
-                                                                                <th>Date/Time</th>
-                                                                                <th>Shares</th>
-                                                                                <th>Price</th>
+                                                                                <th>{t('tradeHistory.modal.type')}</th>
+                                                                                <th>{t('tradeHistory.modal.dateTime')}</th>
+                                                                                <th>{t('tradeHistory.modal.shares')}</th>
+                                                                                <th>{t('tradeHistory.modal.price')}</th>
                                                                             </tr>
                                                                         </thead>
                                                                         <tbody>
@@ -1246,20 +1249,20 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                                         className="btn btn-sm bg-emerald-500 hover:bg-emerald-800 text-white border-none"
                                                                         onClick={() => addAction('BUY')}
                                                                     >
-                                                                        Buy
+                                                                        {t('tradeHistory.modal.buy')}
                                                                     </button>
                                                                     <button
                                                                         className="btn btn-sm bg-rose-500 hover:bg-rose-800 text-white border-none"
                                                                         onClick={() => addAction('SELL')}
                                                                     >
-                                                                        Sell
+                                                                        {t('tradeHistory.modal.sell')}
                                                                     </button>
                                                                     {tradeDetails.actions.length > 0 && (
                                                                         <button
                                                                             className="btn btn-sm btn-warning"
                                                                             onClick={() => removeAction(tradeDetails.actions.length - 1)}
                                                                         >
-                                                                            Delete Action
+                                                                            {t('tradeHistory.modal.deleteAction')}
                                                                         </button>
                                                                     )}
                                                                 </div>
@@ -1323,7 +1326,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                     {/* P&L Stats */}
                                                     <div className="stats shadow bg-base-300/30">
                                                         <div className="stat p-2">
-                                                            <div className="stat-title text-xs">P&L</div>
+                                                            <div className="stat-title text-xs">{t('tradeHistory.modal.pnl')}</div>
                                                             <div className={`stat-value text-lg ${metrics?.realized?.gain >= 0 ? 'text-success' : 'text-error'}`}>
                                                                 ${metrics?.realized?.gain.toFixed(2)}
                                                             </div>
@@ -1331,7 +1334,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                     </div>
                                                     <div className="stats shadow bg-base-300/30">
                                                         <div className="stat p-2">
-                                                            <div className="stat-title text-xs">P&L %</div>
+                                                            <div className="stat-title text-xs">{t('tradeHistory.modal.pnlPercentage')}</div>
                                                             <div className={`stat-value text-lg ${metrics?.realized?.percentage >= 0 ? 'text-success' : 'text-error'}`}>
                                                                 {metrics?.realized?.percentage.toFixed(2)}%
                                                             </div>
@@ -1340,7 +1343,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
 
                                                     <div className="stats shadow bg-base-300/30">
                                                         <div className="stat p-2">
-                                                            <div className="stat-title text-xs">Realized RRR</div>
+                                                            <div className="stat-title text-xs">{t('tradeHistory.modal.realizedRRR')}</div>
                                                             <div className={`stat-value text-lg ${metrics?.realized?.rrr >= 0 ? 'text-success' : 'text-error'}`}>
                                                                 {metrics?.realized?.rrr.toFixed(2)}
                                                             </div>
@@ -1350,7 +1353,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                     {/* MAE Stats */}
                                                     <div className="stats shadow bg-base-300/30">
                                                         <div className="stat p-2">
-                                                            <div className="stat-title text-xs">Maximum Adverse Excursion (MAE)</div>
+                                                            <div className="stat-title text-xs">{t('tradeHistory.modal.mae')}</div>
                                                             <div className="stat-value text-lg text-error">
                                                                 {metrics?.mae?.r ? `${metrics?.mae?.r.toFixed(2)}R` : '-'}
                                                             </div>
@@ -1360,7 +1363,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                     {/* MFE Stats */}
                                                     <div className="stats shadow bg-base-300/30">
                                                         <div className="stat p-2">
-                                                            <div className="stat-title text-xs">Maximum Favorable Excursion (MFE)</div>
+                                                            <div className="stat-title text-xs">{t('tradeHistory.modal.mfe')}</div>
                                                             <div className="stat-value text-lg text-success">
                                                                 {metrics?.mfe?.r ? `${metrics?.mfe?.r.toFixed(2)}R` : '-'}
                                                             </div>
@@ -1370,7 +1373,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                                     {/* Duration */}
                                                     <div className="stats shadow bg-base-300/30">
                                                         <div className="stat p-2">
-                                                            <div className="stat-title text-xs">Holding Period</div>
+                                                            <div className="stat-title text-xs">{t('tradeHistory.modal.holdingPeriod')}</div>
                                                             <div className="stat-value text-lg">
                                                                 {dayjs(tradeDetails.actions[tradeDetails.actions.length - 1]?.date).diff(dayjs(tradeDetails.actions[0]?.date), 'minute')}m
                                                             </div>
@@ -1452,9 +1455,9 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                             {/* Modal Footer */}
                             <div className="bg-base-100 border-t border-base-200 px-6 py-4">
                                 <div className="flex justify-end gap-2">
-                                    {/* <button className="btn" onClick={onClose}>Close</button> */}
-                                    <button className="btn btn-error" onClick={handleDeleteClick}>Delete Trade</button>
-                                    <button className="btn btn-primary" onClick={handleSubmit}>Save</button>
+                                    {/* <button className="btn" onClick={onClose}>{t('tradeHistory.modal.close')}</button> */}
+                                    <button className="btn btn-error" onClick={handleDeleteClick}>{t('tradeHistory.modal.deleteTrade')}</button>
+                                    <button className="btn btn-primary" onClick={handleSubmit}>{t('tradeHistory.modal.save')}</button>
                                 </div>
                             </div>
 
@@ -1462,7 +1465,7 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                 <LoadingOverlay 
                                     loading={isSubmitting}
                                     children={null}
-                                    message="Saving trade to database..."
+                                    message={t('tradeHistory.modal.savingTrade')}
                                 />
                             )}
 
@@ -1470,10 +1473,10 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
                                 isOpen={isDeleteModalOpen}
                                 onClose={handleCancelDelete}
                                 onConfirm={handleConfirmDelete}
-                                title="Delete Trade"
-                                message={`Are you sure you want to delete this trade? This action cannot be undone.\n\n💡Note: This will permanently remove all trade data, including tags and notes.`}
-                                confirmText="Delete Trade"
-                                cancelText="Cancel"
+                                title={t('tradeHistory.modal.deleteTrade')}
+                                message={`${t('tradeHistory.modal.deleteTradeConfirmation')} ${t('tradeHistory.modal.deleteTradeWarning')}`}
+                                confirmText={t('tradeHistory.modal.deleteTrade')}
+                                cancelText={t('tradeHistory.modal.cancel')}
                                 confirmButtonClass="btn-error"
                             />
                         </Tab.Group>
