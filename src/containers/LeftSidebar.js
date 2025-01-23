@@ -1,82 +1,48 @@
 import routes from '../routes/sidebar'
-import { NavLink, Link, useLocation } from 'react-router-dom'
-import SidebarSubmenu from './SidebarSubmenu'
+import { useLocation } from 'react-router-dom'
+import { useState } from 'react'
+import { Sidebar, SidebarBody, SidebarLink } from '../components/ui/sidebar'
 import XMarkIcon from '@heroicons/react/24/outline/XMarkIcon'
 import { useDispatch } from 'react-redux'
 import Logout from '../components/Logout'
-import { useState } from 'react'
-import { Bars3Icon } from '@heroicons/react/24/outline'
-
-function LeftSidebar(){
+function LeftSidebar() {
     const location = useLocation()
-    const dispatch = useDispatch()
-    const [isExpanded, setIsExpanded] = useState(true)
+    const [open, setOpen] = useState(true)
 
-    const close = (e) => {
-        document.getElementById('left-sidebar-drawer').click()
-    }
-
-    const toggleSidebar = () => {
-        setIsExpanded(!isExpanded)
-    }
-
-    return(
-        <div className={`drawer-side z-30 transition-all duration-300 ${isExpanded ? 'w-64' : 'w-20'}`}>
+    return (
+        <div className="drawer-side z-30">
             <label htmlFor="left-sidebar-drawer" className="drawer-overlay"></label> 
-            <div className={`menu pt-2 ${isExpanded ? 'w-64' : 'w-20'} bg-base-100 min-h-full text-base-content relative`}>
-                {/* Toggle button */}
-                <button 
-                    className="btn btn-ghost btn-circle absolute -right-4 top-2"
-                    onClick={toggleSidebar}
-                >
-                    <Bars3Icon className="h-5 w-5" />
-                </button>
-
-                <button className="btn btn-ghost bg-base-300 btn-circle z-50 top-0 right-0 mt-4 mr-2 absolute lg:hidden" onClick={() => close()}>
-                    <XMarkIcon className="h-5 inline-block w-5"/>
-                </button>
-
-                <li className={`mb-2 font-semibold text-xl ${!isExpanded && 'justify-center'}`}>
-                    <Link to={'/app/dashboard'}>
-                        {isExpanded ? 'MetricFlow' : 'MF'}
-                    </Link> 
-                </li>
-                {
-                    routes.map((route, k) => {
-                        return(
-                            <li className="" key={k}>
-                                {
-                                    route.submenu ? 
-                                        (isExpanded && <SidebarSubmenu {...route}/>) : 
-                                    (<NavLink
-                                        end
-                                        to={route.path}
-                                        className={({isActive}) => 
-                                            `${isActive ? 'font-semibold bg-base-200' : 'font-normal'} 
-                                             ${!isExpanded && 'justify-center'}`
-                                        }
-                                    >
-                                        {route.icon} {isExpanded && route.name}
-                                        {
-                                            location.pathname === route.path ? (
-                                                <span 
-                                                    className="absolute inset-y-0 left-0 w-1 rounded-tr-md rounded-br-md bg-primary"
-                                                    aria-hidden="true"
-                                                />
-                                            ) : null
-                                        }
-                                    </NavLink>)
-                                }
-                            </li>
-                        )
-                    })
-                }
-
-                {/* Logout at the bottom */}
-                <div className={`mt-auto ${!isExpanded && 'flex justify-center'}`}>
-                    <Logout compact={!isExpanded} />
-                </div>
-            </div>
+            <Sidebar open={open} setOpen={setOpen}>
+                <SidebarBody className="justify-between gap-10">
+                    <div className="flex flex-col flex-1 overflow-y-auto overflow-x-hidden">
+                        <SidebarLink
+                            link={{
+                                label: 'MetricFlow',
+                                path: '/app/dashboard',
+                                icon: <div className="h-6 w-6 bg-primary rounded-br-lg rounded-tr-sm rounded-tl-lg rounded-bl-sm flex-shrink-0" />
+                            }}
+                            className="mb-2 font-semibold text-xl"
+                        />
+                        <div className="flex flex-col gap-2">
+                            {routes.map((route, k) => (
+                                <SidebarLink
+                                    key={k}
+                                    link={{
+                                        label: route.name,
+                                        path: route.path,
+                                        icon: route.icon
+                                    }}
+                                    isActive={location.pathname === route.path}
+                                />
+                            ))}
+                        </div>
+                        {/* Logout at the bottom */}
+                        <div className="mt-auto">
+                            <Logout compact={false} />
+                        </div>
+                    </div>
+                </SidebarBody>
+            </Sidebar>
         </div>
     )
 }
