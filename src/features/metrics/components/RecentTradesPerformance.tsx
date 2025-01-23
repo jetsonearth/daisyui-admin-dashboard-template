@@ -14,44 +14,131 @@ interface RecentTradesPerformanceProps {
     trades: Trade[];
 }
 
+// Memoize chart options to prevent recreation
+const staticChartOptions = {
+    chart: {
+        type: 'bar' as const,
+        stacked: true,
+        toolbar: { show: false },
+        background: 'transparent',
+        animations: {
+            enabled: true,
+            dynamicAnimation: {
+                speed: 350
+            }
+        },
+        parentHeightOffset: 0
+    },
+    plotOptions: {
+        bar: {
+            horizontal: false,
+            columnWidth: '60%',
+            borderRadius: 2,
+        }
+    },
+    dataLabels: {
+        enabled: false
+    },
+    yaxis: {
+        show: true,
+        min: -2,
+        max: 8,
+        tickAmount: 5,
+        labels: {
+            show: true,
+            style: {
+                colors: '#64748b',
+                fontSize: '10px'
+            },
+            formatter: function(val: number) {
+                return val + 'R';
+            }
+        }
+    },
+    grid: {
+        show: true,
+        borderColor: '#1e293b',
+        strokeDashArray: 2,
+        xaxis: {
+            lines: { show: false }
+        },
+        yaxis: {
+            lines: {
+                show: true,
+                opacity: 0.1
+            }
+        },
+        padding: {
+            right: 10
+        }
+    },
+    annotations: {
+        yaxis: [{
+            y: 0,
+            borderColor: '#475569',
+            width: '100%',
+            opacity: 0.2,
+            strokeDashArray: 0
+        }]
+    },
+    legend: { show: false },
+    states: {
+        hover: {
+            filter: {
+                type: 'darken',
+                value: 0.85
+            }
+        },
+        active: {
+            filter: {
+                type: 'darken',
+                value: 0.85
+            }
+        }
+    }
+};
+
 export const RecentTradesPerformance: React.FC<RecentTradesPerformanceProps> = ({ trades }) => {
-    const getRecentTradesData = useCallback(() => {
+    // Memoize the data processing
+    const processedData = useMemo(() => {
         if (!trades?.length) return { series: [], tradeDetails: [], stats: null };
 
-        // Filter closed trades and sort by exit date
+        // Pre-calculate the date cutoff to avoid repeated Date object creation
         const closedTrades = trades
             .filter(trade => trade.status === 'Closed' && trade.risk_reward_ratio !== null)
-            .sort((a, b) => new Date(b.exit_datetime).getTime() - new Date(a.exit_datetime).getTime())
             .slice(0, 100);
 
+        // Sort in place to avoid creating new array
+        closedTrades.sort((a, b) => new Date(b.exit_datetime).getTime() - new Date(a.exit_datetime).getTime());
         closedTrades.reverse();
 
-        // Calculate stats for the overlay
-        const stats = {
-            winningTrades: closedTrades.filter(t => t.realized_pnl > 0).length,
-            totalTrades: closedTrades.length,
-            averageRRR: closedTrades.reduce((acc, t) => acc + Number(t.risk_reward_ratio), 0) / closedTrades.length,
-            maxRRR: Math.max(...closedTrades.map(t => Number(t.risk_reward_ratio)))
-        };
+        // Calculate stats in a single pass
+        let winCount = 0;
+        let rrrSum = 0;
+        const tradeDetails = new Array(closedTrades.length);
+        const winningTrades = new Array(closedTrades.length).fill(0);
+        const losingTrades = new Array(closedTrades.length).fill(0);
 
-        const tradeDetails = closedTrades.map(trade => ({
-            ticker: trade.ticker,
-            exitDate: dayjs(trade.exit_datetime).format('MMM DD'),
-            rrr: Number(trade.risk_reward_ratio).toFixed(2),
-            isWin: trade.realized_pnl > 0,
-            pnl: trade.realized_pnl
-        }));
-
-        const winningTrades = closedTrades.map(trade => {
-            if (trade.realized_pnl <= 0) return 0;
+        closedTrades.forEach((trade, i) => {
+            const isWin = trade.realized_pnl > 0;
+            if (isWin) winCount++;
+            
             const rrr = Number(trade.risk_reward_ratio);
-            return rrr > 8 ? 8 : rrr;
-        });
+            rrrSum += rrr;
 
-        const losingTrades = closedTrades.map(trade => {
-            if (trade.realized_pnl > 0) return 0;
-            const rrr = Number(trade.risk_reward_ratio);
-            return rrr < -2 ? -2 : rrr;
+            tradeDetails[i] = {
+                ticker: trade.ticker,
+                exitDate: dayjs(trade.exit_datetime).format('MMM DD'),
+                rrr: rrr.toFixed(2),
+                isWin,
+                pnl: trade.realized_pnl
+            };
+
+            if (isWin) {
+                winningTrades[i] = rrr > 8 ? 8 : rrr;
+            } else {
+                losingTrades[i] = rrr < -2 ? -2 : rrr;
+            }
         });
 
         return {
@@ -68,94 +155,29 @@ export const RecentTradesPerformance: React.FC<RecentTradesPerformanceProps> = (
                 }
             ],
             tradeDetails,
-            stats
+            stats: {
+                winningTrades: winCount,
+                totalTrades: closedTrades.length,
+                averageRRR: rrrSum / closedTrades.length
+            }
         };
     }, [trades]);
 
-    const { series, tradeDetails, stats } = useMemo(() => getRecentTradesData(), [getRecentTradesData]);
+    const { series, tradeDetails, stats } = processedData;
 
-    const chartOptions = {
-        chart: {
-            type: 'bar' as const,
-            stacked: true,
-            toolbar: { show: false },
-            background: 'transparent',
-            animations: {
-                enabled: true,
-                easing: 'easeinout',
-                speed: 500,
-                dynamicAnimation: {
-                    speed: 350
-                }
-            },
-            parentHeightOffset: 0
-        },
-        plotOptions: {
-            bar: {
-                horizontal: false,
-                columnWidth: '60%',
-                borderRadius: 2,
-            }
-        },
-        dataLabels: {
-            enabled: false
-        },
+    // Memoize only the dynamic parts of chart options
+    const chartOptions = useMemo(() => ({
+        ...staticChartOptions,
         xaxis: {
             categories: tradeDetails.map(t => t.exitDate),
-            labels: {
-                show: false
-            },
+            labels: { show: false },
             axisBorder: { show: false },
             axisTicks: { show: false }
         },
-        yaxis: {
-            show: true,
-            min: -2,
-            max: 8,
-            tickAmount: 5,
-            labels: {
-                show: true,
-                style: {
-                    colors: '#64748b',
-                    fontSize: '10px'
-                },
-                formatter: function(val: number) {
-                    return val + 'R';
-                }
-            }
-        },
-        grid: {
-            show: true,
-            borderColor: '#1e293b',
-            strokeDashArray: 2,
-            xaxis: {
-                lines: { show: false }
-            },
-            yaxis: {
-                lines: {
-                    show: true,
-                    opacity: 0.1
-                }
-            },
-            padding: {
-                right: 10
-            }
-        },
-        annotations: {
-            yaxis: [{
-                y: 0,
-                borderColor: '#475569',
-                width: '100%',
-                opacity: 0.2,
-                strokeDashArray: 0
-            }]
-        },
-        
-        legend: { show: false },
         tooltip: {
             shared: false,
             intersect: true,
-            custom: function({ seriesIndex, dataPointIndex }) {
+            custom: function({ dataPointIndex }) {
                 const trade = tradeDetails[dataPointIndex];
                 if (!trade) return '';
                 
@@ -207,38 +229,24 @@ export const RecentTradesPerformance: React.FC<RecentTradesPerformanceProps> = (
                     </div>
                 `;
             }
-        },
-        states: {
-            hover: {
-                filter: {
-                    type: 'darken',
-                    value: 0.85
-                }
-            },
-            active: {
-                filter: {
-                    type: 'darken',
-                    value: 0.85
-                }
-            }
         }
-    };
+    }), [tradeDetails]);
+
+    if (!stats) return null;
 
     return (
         <div className="h-64 bg-base-100 p-4 rounded-lg hover:shadow-lg hover:shadow-primary/10 shadow w-full relative">
-            {stats && (
-                <div className="flex items-center justify-between mb-2">
-                    <div className="text-primary/90 text-sm font-semibold flex items-center gap-2">
-                        Recent Trades Performance
-                        <span className="text-xs text-slate-400">
-                            ({stats.winningTrades}/{stats.totalTrades} Wins)
-                        </span>
-                    </div>
-                    <div className="text-xs text-slate-400">
-                        Avg: {stats.averageRRR.toFixed(2)}R
-                    </div>
+            <div className="flex items-center justify-between mb-2">
+                <div className="text-primary/90 text-sm font-semibold flex items-center gap-2">
+                    Recent Trades Performance
+                    <span className="text-xs text-slate-400">
+                        ({stats.winningTrades}/{stats.totalTrades} Wins)
+                    </span>
                 </div>
-            )}
+                <div className="text-xs text-slate-400">
+                    Avg: {stats.averageRRR.toFixed(2)}R
+                </div>
+            </div>
             <div className="h-[calc(100%-24px)]">
                 <ReactApexChart
                     options={chartOptions}

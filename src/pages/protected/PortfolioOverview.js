@@ -294,6 +294,7 @@ function PortfolioOverview() {
 
 
     const fetchTradeDetails = async (tradeId) => {
+        console.time('fetchTradeDetails-total');
         if (!tradeId) {
             console.error("No trade ID provided to fetchTradeDetails");
             setLoadingTradeId(null);
@@ -301,16 +302,21 @@ function PortfolioOverview() {
         }
 
         // Check trade cache
+        console.time('fetchTradeDetails-cache-check');
         const tradeCache = getCachedData(CACHE_KEYS.TRADES) || {};
         if (tradeCache[tradeId]) {
             console.log('Retrieved trade from cache:', tradeId);
             setSelectedTrade(tradeCache[tradeId]);
             setIsModalOpen(true);
             setLoadingTradeId(null);
+            console.timeEnd('fetchTradeDetails-cache-check');
+            console.timeEnd('fetchTradeDetails-total');
             return;
         }
+        console.timeEnd('fetchTradeDetails-cache-check');
 
         try {
+            console.time('fetchTradeDetails-supabase');
             console.log('Fetching trade details for ID:', tradeId);
             const { data: trade, error } = await supabase
                 .from('trades')
@@ -319,32 +325,7 @@ function PortfolioOverview() {
                 `)
                 .eq('id', tradeId.toString())
                 .single();
-
-
-                                    // trailing_stoploss,
-                    // action_types,
-                    // action_datetimes,
-                    // action_prices,
-                    // action_shares,
-                    // mae_price,
-                    // mae_r,
-                    // mae_dollars,
-                    // mfe_price,
-                    // mfe_r,
-                    // mfe_dollars,
-                    // entry_efficiency,
-                    // exit_efficiency,
-                    // total_efficiency,
-                    // etd_dollars,
-                    // etd_r,
-                    // rdt_dollars,
-                    // rdt_r,
-                    // rds_dollars,
-                    // rds_r,
-                    // realized_pnl,
-                    // realized_pnl_percentage,
-                    // risk_reward_ratio,
-                    // r_target_5
+            console.timeEnd('fetchTradeDetails-supabase');
 
             if (error) {
                 console.error('Error fetching trade details:', error);
@@ -360,10 +341,12 @@ function PortfolioOverview() {
                 return;
             }
 
+            console.time('fetchTradeDetails-cache-update');
             // Update both memory and persistent cache
             const updatedTradeCache = { ...tradeCache, [tradeId]: trade };
             setMemoryTradeCache(updatedTradeCache);
             setCachedData(CACHE_KEYS.TRADES, updatedTradeCache);
+            console.timeEnd('fetchTradeDetails-cache-update');
 
             setSelectedTrade(trade);
             setIsModalOpen(true);
@@ -372,6 +355,7 @@ function PortfolioOverview() {
             toast.error('Failed to fetch trade details');
         } finally {
             setLoadingTradeId(null);
+            console.timeEnd('fetchTradeDetails-total');
         }
     };
 
@@ -380,11 +364,12 @@ function PortfolioOverview() {
             console.error("No trade ID provided");
             return;
         }
+        console.time('handleTradeClick-total');
         console.log("Fetching trade with ID:", tradeId);
         setLoadingTradeId(tradeId);
-        console.time("Fetching Trade Detail Time Log");
-        fetchTradeDetails(tradeId.toString());
-        console.timeEnd("Fetching Trade Detail Time Log");
+        fetchTradeDetails(tradeId.toString()).finally(() => {
+            console.timeEnd('handleTradeClick-total');
+        });
     };
 
     // Initialize user data once

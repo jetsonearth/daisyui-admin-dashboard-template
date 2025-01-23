@@ -72,5 +72,84 @@
     "long": "Long",
     "short": "Short",
     "submit": "Submit"
+  },
+  "tradeHistory": {
+    "analytics": {
+      "title": "Analytics",
+      "losingTrade": "Losing Trade",
+      "basedOnRealizedPnL": "Based on Realized P&L",
+      "positionStats": {
+        "title": "Position Statistics"
+      },
+      "committedRisk": {
+        "title": "Committed Risk"
+      },
+      "metrics": {
+        "risk": {
+          "perShare": "Risk Per Share",
+          "amount": "Risk Amount"
+        },
+        "heat": "Position Heat",
+        "projectedPnL": "Projected P&L",
+        "rrr": "Risk/Reward Ratio",
+        "positionDrawdown": "Position Drawdown",
+        "positionDrawdown": {
+          "description": "Maximum potential loss from current price"
+        },
+        "accountRisk": "Account Risk",
+        "accountRisk": {
+          "description": "Percentage of account at risk"
+        },
+        "position": {
+          "size": "Position Size",
+          "avgCost": "Average Cost",
+          "portfolioWeight": "Portfolio Weight",
+          "trimmedPercentage": "Trimmed Percentage"
+        }
+      },
+      "positionOutcome": {
+        "title": "Position Outcome"
+      },
+      "potentialDrawdownAnalysis": {
+        "title": "Potential Drawdown Analysis"
+      }
+    },
+    "modal": {
+      "tradeManager": "Trade Manager",
+      "details": "Details",
+      "notesAndMistakes": "Notes & Mistakes",
+      "tradeDetails": "Trade Details",
+      "managePositions": "Manage Positions",
+      "type": "Type",
+      "dateTime": "Date & Time",
+      "shares": "Shares",
+      "price": "Price",
+      "buy": "Buy",
+      "sell": "Sell",
+      "deleteAction": "Delete Action",
+      "pnl": "P&L",
+      "pnlPercentage": "P&L %",
+      "realizedRRR": "Realized R:R",
+      "mae": "MAE",
+      "mfe": "MFE",
+      "holdingPeriod": "Holding Period",
+      "deleteTrade": "Delete Trade",
+      "deleteTradeConfirmation": "Delete Trade Confirmation",
+      "deleteTradeWarning": "Are you sure you want to delete this trade? This action cannot be undone.",
+      "save": "Save",
+      "cancel": "Cancel"
+    },
+    "form": {
+      "ticker": "Ticker",
+      "assetType": "Asset Type",
+      "stock": "Stock",
+      "option": "Option",
+      "crypto": "Crypto",
+      "initialSL": "Initial Stop Loss",
+      "trailingSL": "Trailing Stop Loss",
+      "direction": "Direction",
+      "strategy": "Strategy",
+      "setups": "Setups"
+    }
   }
 }

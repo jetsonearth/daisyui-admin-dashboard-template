@@ -173,19 +173,31 @@ const TradeHistoryModal: React.FC<TradeHistoryModalProps> = ({ isOpen, onClose, 
     const [currentPrice, setCurrentPrice] = useState<number | undefined>(undefined);
     const [metrics, setMetrics] = useState<MetricsState>(initialMetricsState);
 
+    // Performance monitoring
+    useEffect(() => {
+        if (isOpen) {
+            console.time('TradeHistoryModal-render');
+            return () => console.timeEnd('TradeHistoryModal-render');
+        }
+    }, [isOpen]);
+
     // Fetch current capital immediately when component mounts
     useEffect(() => {
         const fetchCapital = async () => {
+            if (!isOpen) return;
+            
+            console.time('TradeHistoryModal-fetchCapital');
             try {
                 const capital = await capitalService.getCurrentCapital();
                 setCurrentCapital(capital);
             } catch (error) {
                 console.error('Error fetching capital:', error);
             }
+            console.timeEnd('TradeHistoryModal-fetchCapital');
         };
 
         fetchCapital();
-    }, []); // Run once when component mounts
+    }, [isOpen]); // Run when modal opens
 
     const {
         entryTags,
