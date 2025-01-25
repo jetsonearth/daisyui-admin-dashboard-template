@@ -71,7 +71,10 @@
     "tradeLog": "Trade Log",
     "riskAnalysis": "Risk Analysis",
     "mistakesAnalysis": "Mistakes Analysis",
-    "metricFlow": "MetricFlow"
+    "setupAnalysis": "Setup Analysis",
+    "marketContextAnalysis": "Market Context Analysis",
+    "settings": "Settings",
+    "profile": "Profile"
   },
   "tradeLog": {},
   "tradeHistory": {
@@ -360,6 +363,33 @@
         "volumeAnalysis": "Volume Analysis",
         "trendAnalysis": "Trend Analysis"
       }
+    },
+    "setupAnalysis": {
+      "title": "Setup Analysis",
+      "winRate": "Win Rate",
+      "avgRMultiple": "Avg R-Multiple",
+      "riskAdjustedReturn": "Risk-adjusted return",
+      "avgWin": "Avg Win",
+      "perWinningTrade": "Per winning trade",
+      "avgLoss": "Avg Loss",
+      "perLosingTrade": "Per losing trade",
+      "efficiency": "Efficiency",
+      "entry": "Entry",
+      "exit": "Exit",
+      "total": "Total",
+      "tradeAnalysis": "Trade Analysis",
+      "efficiencyProfile": "Efficiency Profile",
+      "avgRRR": "Avg RRR",
+      "avgPnl": "Avg PnL",
+      "ticker": "Ticker",
+      "date": "Date",
+      "rrr": "RRR",
+      "pnl": "PnL",
+      "pnlPercentage": "PnL %",
+      "holdTime": "Hold Time",
+      "noData": "No data available",
+      "loading": "Loading...",
+      "error": "Error loading data"
     }
   }
 }

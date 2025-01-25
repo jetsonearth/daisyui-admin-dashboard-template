@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useTranslation } from 'react-i18next';
 import { metricsService } from '../../features/metrics/metricsService';
 import { Trade, SETUPS } from '../../types';
 import { Scatter, Radar } from 'react-chartjs-2';
@@ -36,6 +37,7 @@ interface TradeAnalysis {
 }
 
 const SetupAnalysis = () => {
+  const { t } = useTranslation();
   const [trades, setTrades] = useState<Trade[]>([]);
   const [setupMetrics, setSetupMetrics] = useState({});
   const [selectedSetup, setSelectedSetup] = useState(null);
@@ -152,35 +154,35 @@ const SetupAnalysis = () => {
     return (
       <div className="stats shadow w-full">
         <div className="stat">
-          <div className="stat-title">Win Rate</div>
+          <div className="stat-title">{t('setupAnalysis.winRate')}</div>
           <div className="stat-value">{metrics.winRate.toFixed(1)}%</div>
           <div className="stat-desc">{metrics.profitableTrades} of {metrics.totalTrades}</div>
         </div>
 
         <div className="stat">
-          <div className="stat-title">Avg R-Multiple</div>
+          <div className="stat-title">{t('setupAnalysis.avgRMultiple')}</div>
           <div className="stat-value">{metrics.avgRMultiple.toFixed(2)}R</div>
-          <div className="stat-desc">Risk-adjusted return</div>
+          <div className="stat-desc">{t('setupAnalysis.riskAdjustedReturn')}</div>
         </div>
 
         <div className="stat">
-          <div className="stat-title">Avg Win</div>
+          <div className="stat-title">{t('setupAnalysis.avgWin')}</div>
           <div className="stat-value">${metrics.avgWin.toFixed(2)}</div>
-          <div className="stat-desc">Per winning trade</div>
+          <div className="stat-desc">{t('setupAnalysis.perWinningTrade')}</div>
         </div>
 
         <div className="stat">
-          <div className="stat-title">Avg Loss</div>
+          <div className="stat-title">{t('setupAnalysis.avgLoss')}</div>
           <div className="stat-value">${metrics.avgLoss.toFixed(2)}</div>
-          <div className="stat-desc">Per losing trade</div>
+          <div className="stat-desc">{t('setupAnalysis.perLosingTrade')}</div>
         </div>
 
         <div className="stat">
-          <div className="stat-title">Efficiency</div>
+          <div className="stat-title">{t('setupAnalysis.efficiency')}</div>
           <div className="stat-value">{(metrics.efficiency.total * 100).toFixed(1)}%</div>
           <div className="stat-desc">
-            Entry: {(metrics.efficiency.entry * 100).toFixed(1)}% | 
-            Exit: {(metrics.efficiency.exit * 100).toFixed(1)}%
+            {t('setupAnalysis.entry')}: {(metrics.efficiency.entry * 100).toFixed(1)}% | 
+            {t('setupAnalysis.exit')}: {(metrics.efficiency.exit * 100).toFixed(1)}%
           </div>
         </div>
       </div>
@@ -274,10 +276,10 @@ const SetupAnalysis = () => {
             label: (context) => {
               const dataPoint = context.raw;
               return [
-                `Exit Date: ${format(new Date(dataPoint.exitatetime), 'MMM dd, yyyy')}`,
-                `RRR: ${dataPoint.rrr.toFixed(2)}R`,
-                `PnL: ${dataPoint.pnlPercentage.toFixed(2)}%`,
-                `Hold Time: ${dataPoint.holdTime}d`
+                `${t('setupAnalysis.exitDate')}: ${format(new Date(dataPoint.exitatetime), 'MMM dd, yyyy')}`,
+                `${t('setupAnalysis.rrr')}: ${dataPoint.rrr.toFixed(2)}R`,
+                `${t('setupAnalysis.pnl')}: ${dataPoint.pnlPercentage.toFixed(2)}%`,
+                `${t('setupAnalysis.holdTime')}: ${dataPoint.holdTime}d`
               ];
             }
           }
@@ -310,7 +312,7 @@ const SetupAnalysis = () => {
       ...getCommonOptions().plugins,
       title: {
         display: true,
-        text: 'MAE vs Trade Outcome',
+        text: t('setupAnalysis.maeVsTradeOutcome'),
         color: '#a6adba',
         font: {
           size: 16,
@@ -323,14 +325,14 @@ const SetupAnalysis = () => {
         ...getCommonOptions().scales.x,
         title: {
           ...getCommonOptions().scales.x.title,
-          text: 'Risk-Reward Ratio (R)',
+          text: t('setupAnalysis.riskRewardRatio'),
         },
       },
       y: {
         ...getCommonOptions().scales.y,
         title: {
           ...getCommonOptions().scales.y.title,
-          text: 'Maximum Adverse Excursion (R)',
+          text: t('setupAnalysis.maximumAdverseExcursion'),
         },
       },
     },
@@ -342,7 +344,7 @@ const SetupAnalysis = () => {
       ...getCommonOptions().plugins,
       title: {
         display: true,
-        text: 'MFE vs Trade Outcome',
+        text: t('setupAnalysis.mfeVsTradeOutcome'),
         color: '#a6adba',
         font: {
           size: 16,
@@ -355,14 +357,14 @@ const SetupAnalysis = () => {
         ...getCommonOptions().scales.x,
         title: {
           ...getCommonOptions().scales.x.title,
-          text: 'Risk-Reward Ratio (R)',
+          text: t('setupAnalysis.riskRewardRatio'),
         },
       },
       y: {
         ...getCommonOptions().scales.y,
         title: {
           ...getCommonOptions().scales.y.title,
-          text: 'Maximum Favorable Excursion (R)',
+          text: t('setupAnalysis.maximumFavorableExcursion'),
         },
       },
     },
@@ -375,7 +377,7 @@ const SetupAnalysis = () => {
     const data = {
       datasets: [
         {
-          label: 'Winning Trades',
+          label: t('setupAnalysis.winningTrades'),
           data: setupTrades
             .filter(t => (t.risk_reward_ratio || 0) > 0)
             .map(t => ({
@@ -387,7 +389,7 @@ const SetupAnalysis = () => {
           backgroundColor: '#34d399',
         },
         {
-          label: 'Losing Trades',
+          label: t('setupAnalysis.losingTrades'),
           data: setupTrades
             .filter(t => (t.risk_reward_ratio || 0) <= 0)
             .map(t => ({
@@ -423,7 +425,7 @@ const SetupAnalysis = () => {
     const data = {
       datasets: [
         {
-          label: 'Winning Trades',
+          label: t('setupAnalysis.winningTrades'),
           data: setupTrades
             .filter(t => (t.risk_reward_ratio || 0) > 0)
             .map(t => ({
@@ -435,7 +437,7 @@ const SetupAnalysis = () => {
           backgroundColor: '#34d399',
         },
         {
-          label: 'Losing Trades',
+          label: t('setupAnalysis.losingTrades'),
           data: setupTrades
             .filter(t => (t.risk_reward_ratio || 0) <= 0)
             .map(t => ({
@@ -521,12 +523,12 @@ const SetupAnalysis = () => {
             <table className="table table-zebra w-full">
               <thead>
                 <tr>
-                  <th>Ticker</th>
-                  <th>Date</th>
-                  <th>RRR</th>
-                  <th>PnL ($)</th>
-                  <th>PnL (%)</th>
-                  <th className="hidden md:table-cell">Hold Time</th>
+                  <th>{t('setupAnalysis.ticker')}</th>
+                  <th>{t('setupAnalysis.date')}</th>
+                  <th>{t('setupAnalysis.rrr')}</th>
+                  <th>{t('setupAnalysis.pnl')}</th>
+                  <th>{t('setupAnalysis.pnlPercentage')}</th>
+                  <th className="hidden md:table-cell">{t('setupAnalysis.holdTime')}</th>
                 </tr>
               </thead>
               <tbody>
@@ -572,7 +574,7 @@ const SetupAnalysis = () => {
     const metrics = setupMetrics[selectedSetup];
 
     const data = {
-      labels: ['Entry', 'Exit', 'Total'],
+      labels: [t('setupAnalysis.entry'), t('setupAnalysis.exit'), t('setupAnalysis.total')],
       datasets: [{
         data: [
           metrics.efficiency.entry * 100,
@@ -633,7 +635,7 @@ const SetupAnalysis = () => {
               {selectedSetup && (
                 <div>
                   <h1 className="text-2xl lg:text-3xl font-bold">{selectedSetup}</h1>
-                  <p className="text-base-content/70 text-sm">Setup Performance Analysis</p>
+                  <p className="text-base-content/70 text-sm">{t('setupAnalysis.setupPerformanceAnalysis')}</p>
                 </div>
               )}
             </div>
@@ -652,19 +654,19 @@ const SetupAnalysis = () => {
                     <div className="card-body p-3">
                       {/* Header with inline tabs */}
                       <div className="flex items-center justify-between mb-2">
-                        <h3 className="text-lg font-bold">Trade Analysis</h3>
+                        <h3 className="text-lg font-bold">{t('setupAnalysis.tradeAnalysis')}</h3>
                         <div className="tabs tabs-boxed bg-base-300 p-1">
                           <button 
                             className={`tab tab-sm ${activeChartTab === 'mae' ? 'tab-active' : ''}`}
                             onClick={() => setActiveChartTab('mae')}
                           >
-                            MAE
+                            {t('setupAnalysis.mae')}
                           </button>
                           <button 
                             className={`tab tab-sm ${activeChartTab === 'mfe' ? 'tab-active' : ''}`}
                             onClick={() => setActiveChartTab('mfe')}
                           >
-                            MFE
+                            {t('setupAnalysis.mfe')}
                           </button>
                         </div>
                       </div>
@@ -681,7 +683,7 @@ const SetupAnalysis = () => {
                   <div className="card bg-base-200 shadow-xl">
                     <div className="card-body p-6">
                       <div className="flex items-center justify-between mb-4">
-                        <h3 className="text-lg font-bold">Efficiency Profile</h3>
+                        <h3 className="text-lg font-bold">{t('setupAnalysis.efficiencyProfile')}</h3>
                       </div>
                       <div className="h-[350px]"> {/* Matched height with MAE/MFE chart */}
                         {renderEfficiencyRadar()}
@@ -692,19 +694,19 @@ const SetupAnalysis = () => {
                           <div className="text-xl font-bold text-success">
                             {(setupMetrics[selectedSetup].efficiency.entry * 100).toFixed(1)}%
                           </div>
-                          <div className="text-xs text-base-content/70">Entry</div>
+                          <div className="text-xs text-base-content/70">{t('setupAnalysis.entry')}</div>
                         </div>
                         <div className="text-center">
                           <div className="text-xl font-bold text-error">
                             {(setupMetrics[selectedSetup].efficiency.exit * 100).toFixed(1)}%
                           </div>
-                          <div className="text-xs text-base-content/70">Exit</div>
+                          <div className="text-xs text-base-content/70">{t('setupAnalysis.exit')}</div>
                         </div>
                         <div className="text-center">
                           <div className="text-xl font-bold text-warning">
                             {(setupMetrics[selectedSetup].efficiency.total * 100).toFixed(1)}%
                           </div>
-                          <div className="text-xs text-base-content/70">Total</div>
+                          <div className="text-xs text-base-content/70">{t('setupAnalysis.total')}</div>
                         </div>
                       </div>
                     </div>
@@ -722,26 +724,26 @@ const SetupAnalysis = () => {
                             className={`tab ${activeTradeTab === 'top' ? 'tab-active' : ''}`}
                             onClick={() => setActiveTradeTab('top')}
                           >
-                            Top Performers
+                            {t('setupAnalysis.topPerformers')}
                           </button>
                           <button 
                             className={`tab ${activeTradeTab === 'worst' ? 'tab-active' : ''}`}
                             onClick={() => setActiveTradeTab('worst')}
                           >
-                            Underperformers
+                            {t('setupAnalysis.underperformers')}
                           </button>
                         </div>
 
                         {/* Right side - Stats */}
                         <div className="flex gap-4">
                           <div className="text-sm">
-                            <span className="text-base-content/70">Avg RRR: </span>
+                            <span className="text-base-content/70">{t('setupAnalysis.avgRRR')}:</span>
                             <span className={`font-bold ${activeTradeTab === 'top' ? 'text-success' : 'text-error'}`}>
                               {activeTradeTab === 'top' ? '1.74R' : '-0.75R'}
                             </span>
                           </div>
                           <div className="text-sm">
-                            <span className="text-base-content/70">Avg PnL: </span>
+                            <span className="text-base-content/70">{t('setupAnalysis.avgPnl')}:</span>
                             <span className={`font-bold ${activeTradeTab === 'top' ? 'text-success' : 'text-error'}`}>
                               {activeTradeTab === 'top' ? '8.36%' : '-6.24%'}
                             </span>
@@ -766,10 +768,8 @@ const SetupAnalysis = () => {
         <label htmlFor="setup-drawer" className="drawer-overlay"></label>
         <div className="menu p-4 w-80 min-h-full bg-base-200 text-base-content">
           <div className="mb-6">
-            <h3 className="font-bold text-xl mb-2">Trading Setups</h3>
-            <div className="text-sm text-base-content/70">
-              Select a setup to analyze
-            </div>
+            <h3 className="font-bold text-xl mb-2">{t('setupAnalysis.tradingSetups')}</h3>
+            <div className="text-sm text-base-content/70">{t('setupAnalysis.selectSetupToAnalyze')}</div>
           </div>
           
           <div className="space-y-2">
@@ -791,7 +791,7 @@ const SetupAnalysis = () => {
                         ? 'bg-primary-content/20' 
                         : 'bg-primary/10'
                     }`}>
-                      {tradeCount} trades
+                      {tradeCount} {t('setupAnalysis.trades')}
                     </span>
                   </div>
                 </div>

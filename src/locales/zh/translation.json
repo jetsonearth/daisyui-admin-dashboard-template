@@ -11,7 +11,7 @@
     "mistakesAnalysis": "错误分析"
   },
   "sidebar": {
-    "portfolioOverview": "组合概览",
+    "portfolioOverview": "投资组合概览",
     "tradePlanner": "交易计划",
     "tradeLog": "交易日志",
     "riskAnalysis": "风险分析",
@@ -376,6 +376,51 @@
       "exceededRisk": "超出风险限制"
     }
   },
+
+  "setupAnalysis": {
+    "title": "形态分析",
+    "winRate": "胜率",
+    "avgRMultiple": "平均风险倍数",
+    "riskAdjustedReturn": "风险调整后收益",
+    "avgWin": "平均盈利",
+    "perWinningTrade": "每笔盈利交易",
+    "maeVsTradeOutcome": "最大不利偏移 (MAE) vs 交易结果",
+    "mfeVsTradeOutcome": "最大有利偏移 (MFE) vs 交易结果",
+    "winningTrades": "盈利交易",
+    "losingTrades": "亏损交易",
+    "maximumAdverseExcursion": "最大不利偏移 (MAE)",
+    "maximumFavorableExcursion": "最大有利偏移 (MFE)",
+    "riskRewardRatio": "盈亏比",
+    "totalTrades": "总交易",
+    "topPerformers": "Top 盈利交易",
+    "underperformers": "Top 亏损交易",
+    "trades": "笔交易",
+    "tradingSetups": "交易形态",
+    "selectSetupToAnalyze": "选择形态进行分析",
+    "setupPerformanceAnalysis": "形态分析",
+    "mae": "MAE",
+    "mfe": "MFE",
+    "avgLoss": "平均亏损",
+    "perLosingTrade": "每笔亏损交易",
+    "efficiency": "效率",
+    "entry": "入场",
+    "exit": "出场",
+    "total": "总计",
+    "tradeAnalysis": "交易分析",
+    "efficiencyProfile": "效率分析",
+    "avgRRR": "平均风险回报比",
+    "avgPnl": "平均盈亏",
+    "ticker": "股票代码",
+    "date": "日期",
+    "rrr": "风险回报比",
+    "pnl": "盈亏",
+    "pnlPercentage": "盈亏百分比",
+    "holdTime": "持仓时间",
+    "noData": "暂无数据",
+    "loading": "加载中...",
+    "error": "数据加载错误"
+  },
+
   "analytics": {
     "closedTrade": {
       "title": "交易分析",
