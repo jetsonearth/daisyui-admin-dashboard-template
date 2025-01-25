@@ -1450,9 +1450,9 @@ function PortfolioOverview() {
                                             </div>
                                         </div>
                                     </div>
-                                    <div className="w-20 h-10 flex items-center">
+                                    {/* <div className="w-20 h-10 flex items-center">
                                         <canvas ref={winRateChartRef} className={metricsLoading ? 'opacity' : ''} />
-                                    </div>
+                                    </div> */}
                                 </div>
                             </div>
                         </div>

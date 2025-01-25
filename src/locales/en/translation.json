@@ -1,0 +1,365 @@
+{
+  "common": {
+    "portfolio": "Portfolio",
+    "overview": "Overview",
+    "tradeEntry": "Trade Entry",
+    "riskAnalysis": "Risk Analysis",
+    "settings": "Settings",
+    "logout": "Logout",
+    "planner": "Trade Planner",
+    "tradeLog": "Trade Log",
+    "mistakesAnalysis": "Mistakes Analysis"
+  },
+  "portfolio": {
+    "totalBalance": "Total Balance",
+    "profitLoss": "Profit/Loss",
+    "winRate": "Win Rate",
+    "trades": "Trades",
+    "realizedPnLP": "Realized PnL",
+    "averageRRR": "Average RRR",
+    "win": "Win",
+    "loss": "Loss",
+    "wins": "Wins",
+    "losses": "Losses",
+    "activeTrades": "Active Trades",
+    "allocated": "Allocated",
+    "openRisk": "Open Risk",
+    "openProfit": "Open Profit",
+    "stopAutoUpdate": "Stop Auto Update",
+    "startAutoUpdate": "Start Auto Update",
+    "updatePrices": "Update Prices",
+    "lastUpdate": "Last update",
+    "ticker": "Ticker",
+    "direction": "Direction",
+    "entryDate": "Entry Date",
+    "avgCost": "Avg Cost",
+    "currentPrice": "Current Price",
+    "weight": "Weight %",
+    "trimmedPercentage": "Trimmed %",
+    "unrealizedPnLPercent": "Unrealized PnL%",
+    "realizedPnL": "Realized PnL%",
+    "rrr": "RRR",
+    "committedRisk": "Committed Risk",
+    "oer": "OER",
+    "portfolioImpact": "Portfolio Impact",
+    "strategy": "Strategy",
+    "trailingSL": "Trailing SL",
+    "finalSL": "Final SL",
+    "loading": "Loading...",
+    "noActiveTrades": "No active trades",
+    "tradeCalendar": "Trade Calendar",
+    "startingCapital": "Starting Capital",
+    "newExposure": "New Exposure",
+    "newRisk": "New Risk",
+    "newProfit": "New Profit",
+    "openExposure": "Open Exposure",
+    "tradeExpectancy": "Trade Expectancy",
+    "expectedValuePerTrade": "Expected Value per Trade",
+    "streaks": "Streaks",
+    "currentStreak": "Current Streak",
+    "best": "Best",
+    "profitFactor": "Profit Factor",
+    "totalProfits": "Total Profits",
+    "totalLosses": "Total Losses",
+    "averageTradePerformance": "Average Trade Performance",
+    "winPercentage": "Win %",
+    "lossPercentage": "Loss %"
+  },
+  "sidebar": {
+    "portfolioOverview": "Portfolio Overview",
+    "tradePlanner": "Trade Planner",
+    "tradeLog": "Trade Log",
+    "riskAnalysis": "Risk Analysis",
+    "mistakesAnalysis": "Mistakes Analysis",
+    "metricFlow": "MetricFlow"
+  },
+  "tradeLog": {},
+  "tradeHistory": {
+    "analytics": {
+      "title": "Trade Analytics",
+      "winningTrade": "Winning Trade",
+      "losingTrade": "Losing Trade",
+      "basedOnRealizedPnL": "Based on realized P&L",
+      "positionStats": {
+        "title": "Position Statistics"
+      },
+      "committedRisk": {
+        "title": "Committed Risk"
+      },
+      "metrics": {
+        "risk": {
+          "perShare": "Risk Per Share",
+          "amount": "Risk Amount"
+        },
+        "heat": "Position Heat",
+        "projectedPnL": "Projected P&L",
+        "rrr": "Risk/Reward Ratio",
+        "positionDrawdown": "Position Drawdown",
+        "positionDrawdown": {
+          "description": "Maximum potential loss from current price"
+        },
+        "accountRisk": "Account Risk",
+        "accountRisk": {
+          "description": "Percentage of account at risk"
+        },
+        "position": {
+          "size": "Remaining Shares",
+          "size.description": "Current position size",
+          "avgCost": "Average Cost",
+          "avgCost.description": "Average entry price",
+          "portfolioWeight": "Portfolio Weight",
+          "portfolioWeight.description": "Percentage of portfolio value",
+          "trimmedPercentage": "Trimmed Percentage",
+          "trimmedPercentage.description": "Percentage of position trimmed"
+        }
+      },
+      "positionOutcome": {
+        "title": "Position Outcome"
+      },
+      "potentialDrawdownAnalysis": {
+        "title": "Potential Drawdown Analysis"
+      }
+    },
+    "modal": {
+      "tradeManager": "Trade Manager",
+      "details": "Details",
+      "notesAndMistakes": "Notes & Mistakes",
+      "tradeDetails": "Trade Details",
+      "managePositions": "Manage Positions",
+      "type": "Type",
+      "dateTime": "Date & Time",
+      "shares": "Shares",
+      "price": "Price",
+      "buy": "Buy",
+      "sell": "Sell",
+      "deleteAction": "Delete Action",
+      "pnl": "P&L",
+      "pnlPercentage": "P&L %",
+      "realizedRRR": "Realized R:R",
+      "mae": "MAE",
+      "mfe": "MFE",
+      "holdingPeriod": "Holding Period",
+      "deleteTrade": "Delete Trade",
+      "deleteTradeConfirmation": "Delete Trade Confirmation",
+      "deleteTradeWarning": "Are you sure you want to delete this trade? This action cannot be undone.",
+      "save": "Save",
+      "cancel": "Cancel"
+    },
+    "form": {
+      "ticker": "Ticker",
+      "assetType": "Asset Type",
+      "stock": "Stock",
+      "option": "Option",
+      "crypto": "Crypto",
+      "initialSL": "Initial Stop Loss",
+      "trailingSL": "Trailing Stop Loss",
+      "direction": "Direction",
+      "strategy": "Strategy",
+      "setups": "Setups"
+    }
+  },
+  "loading": {},
+  "tradeEntry": {
+    "newTrade": "New Trade",
+    "symbol": "Symbol",
+    "entryPrice": "Entry Price",
+    "exitPrice": "Exit Price",
+    "stopLoss": "Stop Loss",
+    "riskAmount": "Risk Amount",
+    "positionSize": "Position Size",
+    "strategy": "Strategy",
+    "direction": "Direction",
+    "assetType": "Asset Type",
+    "commission": "Commission",
+    "notes": "Notes",
+    "placeTrade": "Place Trade",
+    "addToWatchlist": "Add to Watchlist",
+    "systemMetrics": {
+      "tiered": "Tiered System",
+      "single": "Single System",
+      "stopPrice": "Stop Price",
+      "stop33": "33% Stop",
+      "stop66": "66% Stop",
+      "openRisk": "Open Risk",
+      "initialRisk": "Initial Risk",
+      "positionSize": "Position Size",
+      "r5Target": "5R Target",
+      "portfolioWeight": "Portfolio Weight",
+      "exposure": "Exposure",
+      "fomoRatio": "FOMO Ratio"
+    },
+    "exposureForecast": {
+      "current": "Current Exposure",
+      "forecasted": "Forecasted Exposure",
+      "additional": "Additional Exposure"
+    },
+    "validation": {
+      "invalidTicker": "Invalid ticker",
+      "invalidPrice": "Invalid price",
+      "invalidRisk": "Invalid risk amount",
+      "insufficientCapital": "Insufficient capital",
+      "exceededRisk": "Exceeded risk limit"
+    }
+  },
+  "analytics": {
+    "closedTrade": {
+      "title": "Trade Analytics",
+      "etd": {
+        "label": "ETD",
+        "description": "End Trade Drawdown"
+      },
+      "rdt": {
+        "label": "RDT",
+        "description": "Remaining Distance to Target"
+      },
+      "mfe": {
+        "label": "MFE",
+        "description": "Maximum Favorable Excursion"
+      },
+      "mae": {
+        "label": "MAE",
+        "description": "Maximum Adverse Excursion"
+      },
+      "rds": {
+        "label": "RDS",
+        "description": "Remaining Distance to Stoploss"
+      },
+      "efficiency": {
+        "title": "Trade Efficiency",
+        "entry": "Entry Efficiency",
+        "exit": "Exit Efficiency",
+        "total": "Total Efficiency"
+      },
+      "chart": {
+        "title": "Price Levels Analysis",
+        "mfe": {
+          "label": "MFE",
+          "description": "Maximum Favorable Excursion"
+        },
+        "mae": {
+          "label": "MAE",
+          "description": "Maximum Adverse Excursion"
+        },
+        "entry": {
+          "label": "Entry",
+          "description": "Entry point"
+        },
+        "exit": {
+          "label": "Exit",
+          "description": "Exit point"
+        },
+        "stop": {
+          "label": "Stop",
+          "description": "Stop loss level"
+        }
+      },
+      "risk": {
+        "title": "Risk Analysis",
+        "perShare": {
+          "label": "Risk Per Share",
+          "description": "Risk amount per share"
+        },
+        "total": {
+          "label": "Total Risk",
+          "description": "Total risk amount"
+        }
+      },
+      "profit": {
+        "title": "Profit Analysis",
+        "pl": {
+          "label": "P&L",
+          "description": "Profit and Loss"
+        },
+        "percentage": {
+          "label": "Return %",
+          "description": "Percentage return"
+        },
+        "r": {
+          "label": "R Multiple",
+          "description": "Return in terms of risk (R)"
+        }
+      }
+    },
+    "setup": {
+      "performanceAnalysis": "Performance Analysis",
+      "selectSetup": "Select Setup",
+      "selectSetupDescription": "Choose a setup to analyze its performance metrics",
+      "tradeCount": "trades",
+      "metrics": {
+        "winRate": "Win Rate",
+        "averageRRR": "Average RRR",
+        "riskAdjustedReturn": "Risk Adjusted Return",
+        "avgWin": "Average Win",
+        "avgLoss": "Average Loss",
+        "perWinningTrade": "Per Winning Trade",
+        "perLosingTrade": "Per Losing Trade",
+        "efficiency": "Efficiency",
+        "entryEfficiency": "Entry Efficiency",
+        "exitEfficiency": "Exit Efficiency",
+        "totalEfficiency": "Total Efficiency"
+      },
+      "charts": {
+        "mae": "Maximum Adverse Excursion",
+        "mfe": "Maximum Favorable Excursion",
+        "exitDate": "Exit Date",
+        "rrr": "Risk/Reward Ratio",
+        "pnl": "P&L",
+        "holdTime": "Hold Time",
+        "winningTrades": "Winning Trades",
+        "losingTrades": "Losing Trades"
+      },
+      "tradeAnalysis": "Trade Analysis",
+      "efficiencyProfile": "Efficiency Profile",
+      "topTrades": "Top Trades",
+      "worstTrades": "Worst Trades",
+      "tradeTable": {
+        "ticker": "Ticker",
+        "date": "Date",
+        "rrr": "RRR",
+        "pnl": "P&L",
+        "pnlPercentage": "P&L %",
+        "holdTime": "Hold Time",
+        "avgRRR": "Avg RRR",
+        "avgPnl": "Avg P&L"
+      }
+    },
+    "mistakes": {
+      "title": "Mistakes Analysis",
+      "summary": "Mistakes Summary",
+      "details": "Mistake Details",
+      "metrics": {
+        "frequency": "Frequency",
+        "totalLoss": "Total Loss",
+        "averageLoss": "Average Loss",
+        "averageMAE": "Average MAE",
+        "averageMFE": "Average MFE",
+        "missedOpportunities": "Missed Opportunities"
+      },
+      "charts": {
+        "frequency": "Frequency Analysis",
+        "impact": "Impact Analysis",
+        "timeline": "Timeline Analysis"
+      }
+    },
+    "marketContext": {
+      "title": "Market Context Analysis",
+      "timeRanges": {
+        "1M": "1 Month",
+        "3M": "3 Months",
+        "6M": "6 Months",
+        "1Y": "1 Year"
+      },
+      "metrics": {
+        "marketCondition": "Market Condition",
+        "volatility": "Volatility",
+        "trend": "Trend",
+        "volume": "Volume"
+      },
+      "charts": {
+        "priceAction": "Price Action",
+        "volumeAnalysis": "Volume Analysis",
+        "trendAnalysis": "Trend Analysis"
+      }
+    }
+  }
+}

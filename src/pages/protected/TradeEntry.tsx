@@ -2,6 +2,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { useDispatch } from 'react-redux';
+import { useTranslation } from 'react-i18next';
 import {
     Trade,
     TRADE_STATUS,
@@ -13,7 +14,6 @@ import {
 import { tradeService, TradeCreateData } from '../../services/tradeService';
 import { supabase } from '../../config/supabaseClient';
 import { tradeNotifications, showToast, authNotifications, errorNotifications } from '../../utils/toast';
-import { userSettingsService } from '../../services/userSettingsService';
 import { capitalService } from '../../services/capitalService'; // Import capitalService
 import TradingViewWidget from '../../components/TradingViewWidget';
 import 'react-toastify/dist/ReactToastify.css';
@@ -45,6 +45,8 @@ const SystemAccordion = ({
     canPlaceTrade: boolean;
     addToWatchlist: () => void;
 }) => {
+    const { t } = useTranslation();
+
     const formatCurrency = (amount: number) => {
         return new Intl.NumberFormat('en-US', {
             style: 'currency',
@@ -60,17 +62,17 @@ const SystemAccordion = ({
 
     return (
         <div className="collapse collapse-arrow bg-base-200 mb-4">
-            <input type="checkbox" />
+            <input type="checkbox" defaultChecked />
             <div className="collapse-title flex items-center justify-between py-3">
                 <div className="flex items-center gap-2">
                     <span className="text-xl">{system === 'tiered' ? '⚡' : '🎯'}</span>
                     <span className="text-lg font-medium">
-                        {system === 'tiered' ? '3-Tiered Stop Loss System' : 'Single Stop System'}
+                        {t(`tradeEntry.systemMetrics.${system}`)}
                     </span>
                 </div>
                 <div className="text-sm opacity-75">
-                    <span>{metrics.positionSize} shares</span>
-                    <span className="ml-2">{formatPercent(metrics.portfolioWeight)} of capital</span>
+                    <span>{metrics.positionSize} {t('tradeEntry.systemMetrics.shares')}</span>
+                    <span className="ml-2">{formatPercent(metrics.portfolioWeight)} {t('tradeEntry.systemMetrics.ofCapital')}</span>
                 </div>
             </div>
 
@@ -81,43 +83,37 @@ const SystemAccordion = ({
                         {/* Position Details Group */}
                         <div className="space-y-3">
                             <div>
-                                <div className="text-base-content mb-1">Position Size</div>
+                                <div className="text-base-content mb-1">{t('tradeEntry.systemMetrics.positionSize')}</div>
                                 <div className="text-2xl font-bold">{metrics.positionSize}</div>
-                                <div className="text-base-content/60 text-sm">shares</div>
+                                <div className="text-base-content/60 text-sm">{t('tradeEntry.systemMetrics.shares')}</div>
                             </div>
                             <div>
-                                <div className="text-base-content mb-1">Dollar Exposure</div>
+                                <div className="text-base-content mb-1">{t('tradeEntry.systemMetrics.dollarExposure')}</div>
                                 <div className="text-2xl font-bold">{formatCurrency(metrics.dollarExposure)}</div>
-                                {/* <div className="text-base-content/60 text-sm">total exposure</div> */}
                             </div>
                             <div>
-                                <div className="text-base-content mb-1">Portfolio Weight</div>
+                                <div className="text-base-content mb-1">{t('tradeEntry.systemMetrics.portfolioWeight')}</div>
                                 <div className="text-2xl font-bold">{formatPercent(metrics.portfolioWeight)}</div>
-                                <div className="text-base-content/60 text-sm">of capital</div>
+                                <div className="text-base-content/60 text-sm">{t('tradeEntry.systemMetrics.ofCapital')}</div>
                             </div>
                         </div>
 
                         {/* Risk Details Group */}
                         <div className="space-y-3 pt-2 border-t border-base-300">
                             <div>
-                                <div className="text-base-content mb-1">Risk</div>
+                                <div className="text-base-content mb-1">{t('tradeEntry.systemMetrics.risk')}</div>
                                 <div className="text-2xl font-bold text-rose-400">{formatPercent(metrics.openRisk)}</div>
-                                <div className="text-base-content/60 text-sm">from entry to stop</div>
+                                <div className="text-base-content/60 text-sm">{t('tradeEntry.systemMetrics.fromEntryToStop')}</div>
                             </div>
-                            {/* <div>
-                                <div className="text-base-content mb-1">Initial Risk</div>
-                                <div className="text-2xl font-bold text-error">{formatCurrency(metrics.initialRiskAmount)}</div>
-                                <div className="text-base-content/60 text-sm">max loss at full stop</div>
-                            </div> */}
                         </div>
                     </div>
 
-                    {/* Right Column - Stops & Targets */}
+                    {/* Right Column - Stop Levels & Targets */}
                     <div className="space-y-4">
                         {/* Stop Levels Group */}
                         <div className="space-y-3">
                             <div>
-                                <div className="text-base-content mb-1">Stop Levels</div>
+                                <div className="text-base-content mb-1">{t('tradeEntry.systemMetrics.stopLevels')}</div>
                                 <div className="grid grid-cols-3 gap-5">
                                     {'stop33' in metrics ? (
                                         <>
@@ -136,12 +132,12 @@ const SystemAccordion = ({
                                         <div className="font-bold text-xl text-rose-400">{formatCurrency(metrics.fullStopPrice)}</div>
                                     </div>
                                 </div>
-                                <div className="text-base-content/60 text-sm mt-1">Using {stopMethod}</div>
+                                <div className="text-base-content/60 text-sm mt-1">{t('tradeEntry.systemMetrics.using')} {stopMethod}</div>
                             </div>
 
                             {/* Targets */}
                             <div>
-                                <div className="text-base-content mb-1">Targets</div>
+                                <div className="text-base-content mb-1">{t('tradeEntry.systemMetrics.targets')}</div>
                                 <div className="grid grid-cols-2 gap-4">
                                     <div>
                                         <div className="text-base-content/60 text-sm">5R</div>
@@ -151,46 +147,56 @@ const SystemAccordion = ({
                             </div>
                         </div>
 
-                        <div className="flex w-full flex-col border-opacity-50">
-                            <div className="divider divider-primary"></div>
-                        </div>
-
                         {/* Portfolio Exposure Group */}
                         <div className="border-t border-base-300">
-                            {/* <div className="text-base-content mb-1">Portfolio Exposure</div> */}
                             <div className="space-y-1">
                                 <div className="flex justify-between text-sm">
-                                    <span>Current Exposure</span>
-                                    <span className="text-warning text-lg">{formatPercent(exposureForecast.currentExposurePercent)}</span>
+                                    <span>{t('tradeEntry.currentExposurePercent')}</span>
+                                    <span className="text-warning text-lg">
+                                        {exposureForecast.currentExposurePercent === 0 
+                                            ? t('tradeEntry.zeroCapital')
+                                            : formatPercent(exposureForecast.currentExposurePercent)
+                                        }
+                                    </span>
                                 </div>
                                 <div className="flex justify-between text-sm">
-                                    <span>+ This Trade</span>
-                                    <span className="text-warning text-lg">+{formatPercent(exposureForecast.additionalExposurePercent)}</span>
+                                    <span>{t('tradeEntry.additionalExposurePercent')}</span>
+                                    <span className="text-warning text-lg">
+                                        {exposureForecast.additionalExposurePercent === 0 
+                                            ? t('tradeEntry.zeroCapital')
+                                            : `+${formatPercent(exposureForecast.additionalExposurePercent)}`
+                                        }
+                                    </span>
                                 </div>
                                 <div className="flex justify-between font-medium border-t border-base-300 pt-1 mt-1">
-                                    <span>Total Exposure if Placed</span>
-                                    <span className="text-warning text-xl">{formatPercent(exposureForecast.forecastedExposurePercent)}</span>
+                                    <span>{t('tradeEntry.forecastedExposurePercent')}</span>
+                                    <span className="text-warning text-xl">
+                                        {exposureForecast.forecastedExposurePercent === 0 
+                                            ? t('tradeEntry.zeroCapital')
+                                            : formatPercent(exposureForecast.forecastedExposurePercent)
+                                        }
+                                    </span>
                                 </div>
                             </div>
                         </div>
                     </div>
                 </div>
 
-                {/* Place Trade Button */}
+                {/* Action Buttons */}
                 <div className="flex gap-2 mt-4">
                     <button
                         className="btn btn-primary flex-1"
                         onClick={onPlaceTrade}
                         disabled={!canPlaceTrade}
                     >
-                        Place Trade Now
+                        {t('tradeEntry.systemMetrics.placeTrade')}
                     </button>
                     <button
                         className="btn btn-outline btn-primary flex-1"
                         onClick={addToWatchlist}
                         disabled={!canPlaceTrade}
                     >
-                        Add to Watchlist
+                        {t('tradeEntry.systemMetrics.addToWatchlist')}
                     </button>
                 </div>
             </div>
@@ -276,6 +282,7 @@ interface WatchlistTrade {
 }
 
 const TradePlanner: React.FC = () => {
+    const { t } = useTranslation();
     const navigate = useNavigate();
     const location = useLocation();
     const dispatch = useDispatch();
@@ -996,17 +1003,17 @@ const TradePlanner: React.FC = () => {
                         <div className="flex justify-between items-center border-b border-base-200 pb-4">
                             <div className="flex items-center gap-3">
                                 <h2 className="text-2xl font-bold text-white-300">
-                                    Trade Details
+                                    {t('tradeEntry.newTrade')}
                                 </h2>
-                                <div className="badge badge-primary badge-lg bg-opacity-20 text-primary font-semibold">
-                                    New Trade
-                                </div>
+                                {/* <div className="badge badge-primary badge-lg bg-opacity-20 text-primary font-semibold">
+                                    {t('tradeEntry.fields.fomoRatio')} {positionMetrics.hsmFomoRatio}
+                                </div> */}
                             </div>
                             <div className="text-sm text-base-content/70 italic flex items-center gap-2">
                                 <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                     <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={1.5} d="M13 16h-1v-4h-1m1-4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                 </svg>
-                                All fields are required
+                                {t('tradeEntry.allFieldsRequired')}
                             </div>
                         </div>
 
@@ -1020,7 +1027,7 @@ const TradePlanner: React.FC = () => {
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
                                             </svg>
-                                            Ticker
+                                            {t('tradeEntry.ticker')}
                                         </span>
                                     </label>
                                     <input
@@ -1036,7 +1043,7 @@ const TradePlanner: React.FC = () => {
                                                 handleTickerSubmit((e.target as HTMLInputElement).value.toUpperCase());
                                             }
                                         }}
-                                        placeholder="Enter a Ticker"
+                                        placeholder={t('tradeEntry.tickerPlaceholder')}
                                     />
                                 </div>
 
@@ -1046,7 +1053,7 @@ const TradePlanner: React.FC = () => {
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6" />
                                             </svg>
-                                            Entry Price
+                                            {t('tradeEntry.entryPrice')}
                                         </span>
                                     </label>
                                     <input
@@ -1057,7 +1064,7 @@ const TradePlanner: React.FC = () => {
                                                     focus:shadow-lg focus:shadow-primary/20"
                                         value={inputs.entryPrice}
                                         onChange={e => handleInputChange('entryPrice', e.target.value)}
-                                        placeholder="Entry Price"
+                                        placeholder={t('tradeEntry.enterPrice')}
                                     />
                                 </div>
 
@@ -1067,7 +1074,7 @@ const TradePlanner: React.FC = () => {
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M16 8v8m-4-5v5m-4-2v2m-2 4h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z" />
                                             </svg>
-                                            ATR
+                                            {t('tradeEntry.atr')}
                                         </span>
                                     </label>
                                     <input
@@ -1078,7 +1085,7 @@ const TradePlanner: React.FC = () => {
                                                     focus:shadow-lg focus:shadow-primary/20"
                                         value={inputs.atr}
                                         onChange={e => handleInputChange('atr', e.target.value)}
-                                        placeholder="ATR"
+                                        placeholder={t('tradeEntry.enterAtr')}
                                     />
                                 </div>
 
@@ -1088,7 +1095,7 @@ const TradePlanner: React.FC = () => {
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 17h8m0 0v-8m0 8l-8-8-4 4-6 6" />
                                             </svg>
-                                            LoD
+                                            {t('tradeEntry.lowOfDay')}
                                         </span>
                                     </label>
                                     <input
@@ -1099,7 +1106,7 @@ const TradePlanner: React.FC = () => {
                                                     focus:shadow-lg focus:shadow-primary/20"
                                         value={inputs.lowOfDay}
                                         onChange={e => handleInputChange('lowOfDay', e.target.value)}
-                                        placeholder="Low of Day"
+                                        placeholder={t('tradeEntry.enterLod')}
                                     />
                                 </div>
                             </div>
@@ -1112,7 +1119,7 @@ const TradePlanner: React.FC = () => {
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                             </svg>
-                                            Position Risk %
+                                            {t('tradeEntry.positionRisk')}
                                         </span>
                                     </label>
                                     <input
@@ -1123,7 +1130,7 @@ const TradePlanner: React.FC = () => {
                                                     focus:shadow-lg focus:shadow-primary/20"
                                         value={inputs.positionRisk}
                                         onChange={e => handleInputChange('positionRisk', e.target.value)}
-                                        placeholder="0.5"
+                                        placeholder={t('tradeEntry.enterPositionRisk')}
                                         step="0.1"
                                     />
                                 </div>
@@ -1134,7 +1141,7 @@ const TradePlanner: React.FC = () => {
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2m0 0V9a2 2 0 012-2h2a2 2 0 012 2" />
                                             </svg>
-                                            $ at Risk
+                                            {t('tradeEntry.dollarAtRisk')}
                                         </span>
                                     </label>
                                     <div className="input input-bordered text-rose-400 input-md bg-base-200 flex items-center justify-end font-mono text-right">
@@ -1148,19 +1155,19 @@ const TradePlanner: React.FC = () => {
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M8 7h12m0 0v8m0-8l-8 8-4-4-6 6" />
                                             </svg>
-                                            Direction
+                                            {t('tradeEntry.direction')}
                                         </span>
                                     </label>
                                     <div className="dropdown w-full">
                                         <div tabIndex={0} role="button" className="btn btn-md w-full bg-base-100 border border-base-300 hover:bg-base-200 hover:border-primary/50 text-left justify-start font-normal">
-                                            {inputs.direction || "Select Direction"}
+                                            {inputs.direction || t('tradeEntry..selectDirection')}
                                         </div>
                                         <ul tabIndex={0} className="dropdown-content menu bg-base-100 rounded-box z-[1] w-full p-2 shadow-lg border border-base-300">
                                             <li className="hover:bg-primary/10 rounded-lg transition-colors duration-200">
-                                                <a onClick={() => handleInputChange('direction', DIRECTIONS.LONG)}>Long</a>
+                                                <a onClick={() => handleInputChange('direction', DIRECTIONS.LONG)}>{t('tradeEntry.long')}</a>
                                             </li>
                                             <li className="hover:bg-primary/10 rounded-lg transition-colors duration-200">
-                                                <a onClick={() => handleInputChange('direction', DIRECTIONS.SHORT)}>Short</a>
+                                                <a onClick={() => handleInputChange('direction', DIRECTIONS.SHORT)}>{t('tradeEntry.short')}</a>
                                             </li>
                                         </ul>
                                     </div>
@@ -1172,7 +1179,7 @@ const TradePlanner: React.FC = () => {
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                                             </svg>
-                                            FOMO Ratio
+                                            {t('tradeEntry.fomoRatio')}
                                         </span>
                                     </label>
                                     <div className={`input input-bordered input-md bg-base-200 flex items-center justify-end font-mono text-right ${positionMetrics.hsmFomoRatio > 50 ? 'text-rose-400' : ''}`}>
@@ -1190,7 +1197,7 @@ const TradePlanner: React.FC = () => {
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M12 8c-1.657 0-3 .895-3 2s1.343 2 3 2 3 .895 3 2-1.343 2-3 2m0-8c1.11 0 2.08.402 2.599 1M21 12a9 9 0 11-18 0 9 9 0 0118 0z" />
                                             </svg>
-                                            Account Balance
+                                            {t('tradeEntry.accountBalance')}
                                         </span>
                                     </label>
                                     <input
@@ -1202,7 +1209,7 @@ const TradePlanner: React.FC = () => {
                                                     text-right font-mono"
                                         value={inputs.currentCapital}
                                         onChange={e => handleInputChange('currentCapital', e.target.value)}
-                                        placeholder="Enter account balance"
+                                        placeholder={t('tradeEntry.accountBalancePlaceholder')}
                                         step="0.01"
                                     />
                                 </div>
@@ -1215,7 +1222,7 @@ const TradePlanner: React.FC = () => {
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                                             </svg>
-                                            Strategy
+                                            {t('tradeEntry.strategy')}
                                         </span>
                                     </label>
                                     <Combobox value={inputs.strategy} onChange={(value) => handleInputChange('strategy', value)}>
@@ -1225,7 +1232,7 @@ const TradePlanner: React.FC = () => {
                                                     className="w-full border-none py-2 pl-3 pr-10 text-sm leading-5 bg-transparent focus:ring-0"
                                                     displayValue={(strategy: string) => strategy}
                                                     onChange={(event) => handleInputChange('strategy', event.target.value)}
-                                                    placeholder="Select Strategy"
+                                                    placeholder={t('tradeEntry.selectStrategy')}
                                                 />
                                                 <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
                                                     <ChevronUpDownIcon
@@ -1271,7 +1278,7 @@ const TradePlanner: React.FC = () => {
                                             <svg xmlns="http://www.w3.org/2000/svg" className="h-4 w-4 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                                 <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 5H7a2 2 0 00-2 2v12a2 2 0 002 2h10a2 2 0 002-2V7a2 2 0 00-2-2h-2M9 5a2 2 0 002 2h2a2 2 0 002-2M9 5a2 2 0 012-2h2a2 2 0 012 2" />
                                             </svg>
-                                            Setups
+                                            {t('tradeEntry.setups')}
                                         </span>
                                     </label>
                                     <Combobox
@@ -1291,7 +1298,7 @@ const TradePlanner: React.FC = () => {
                                                             setQuery(event.target.value);
                                                         }}
                                                         value={query}
-                                                        placeholder="Type to search setups..."
+                                                        placeholder={t('tradeEntry.searchSetups')}
                                                     />
                                                     <Combobox.Button className="absolute inset-y-0 right-0 flex items-center pr-2">
                                                         <ChevronUpDownIcon
@@ -1359,8 +1366,8 @@ const TradePlanner: React.FC = () => {
                                         <svg xmlns="http://www.w3.org/2000/svg" className="h-5 w-5 text-primary" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                                             <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M7 7h.01M7 3h5c.512 0 1.024.195 1.414.586l7 7a2 2 0 010 2.828l-7 7a2 2 0 01-2.828 0l-7-7A1.994 1.994 0 013 12V7a4 4 0 014-4z" />
                                         </svg>
-                                        <span className="flex-1">Entry Tags & Notes</span>
-                                        <span className="text-sm font-normal text-base-content/70">{selectedEntryTags.length} tags selected</span>
+                                        <span className="flex-1">{t('tradeEntry.entryTagsAndNotes')}</span>
+                                        <span className="text-sm font-normal text-base-content/70">{selectedEntryTags.length} {t('tradeEntry.tagsSelected')}</span>
                                     </div>
                                     <div className="collapse-content">
                                         <div className="space-y-6 pt-2">
@@ -1369,7 +1376,7 @@ const TradePlanner: React.FC = () => {
                                                 <div className="card-body p-4">
                                                     <TagsSection
                                                         category="entry"
-                                                        title="Entry Tags"
+                                                        title={t('tradeEntry.entryTags')}
                                                         tags={entryTags}
                                                         selectedTags={selectedEntryTags}
                                                         newTag={newEntryTag}
@@ -1386,13 +1393,13 @@ const TradePlanner: React.FC = () => {
                                             <div className="card bg-base-100 shadow-sm">
                                                 <div className="card-body p-4">
                                                     <div className="flex items-center justify-between mb-2">
-                                                        <div className="font-medium text-base">Entry Notes</div>
-                                                        <div className="text-sm text-base-content/70">{entryNotes.length} characters</div>
+                                                        <div className="font-medium text-base">{t('tradeEntry.entryNotes')}</div>
+                                                        <div className="text-sm text-base-content/70">{entryNotes.length} {t('tradeEntry.characters')}</div>
                                                     </div>
                                                     <textarea
                                                         value={entryNotes}
                                                         onChange={(e) => setEntryNotes(e.target.value)}
-                                                        placeholder="Add your entry notes here..."
+                                                        placeholder={t('tradeEntry.addEntryNotes')}
                                                         className="textarea textarea-bordered w-full h-32 bg-base-100 focus:textarea-primary"
                                                     />
                                                 </div>
@@ -1413,7 +1420,7 @@ const TradePlanner: React.FC = () => {
                                         />
                                     ) : (
                                         <div className="flex items-center justify-center h-full text-base-content/50">
-                                            <p className="text-lg font-semibold text-center">Enter a ticker on the left to view chart</p>
+                                            <p className="text-lg font-semibold text-center">{t('tradeEntry.chart.enterTicker')}</p>
                                         </div>
                                     )}
                                 </div>

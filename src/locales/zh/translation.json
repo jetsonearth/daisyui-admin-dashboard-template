@@ -5,7 +5,22 @@
     "tradeEntry": "交易记录",
     "riskAnalysis": "风险分析",
     "settings": "设置",
-    "logout": "退出"
+    "logout": "退出",
+    "planner": "交易计划",
+    "tradeLog": "交易日志",
+    "mistakesAnalysis": "错误分析"
+  },
+  "sidebar": {
+    "portfolioOverview": "组合概览",
+    "tradePlanner": "交易计划",
+    "tradeLog": "交易日志",
+    "riskAnalysis": "风险分析",
+    "mistakesAnalysis": "错误分析",
+    "metricFlow": "MetricFlow",
+    "setupAnalysis": "形态分析",
+    "marketContextAnalysis": "市场环境分析",
+    "settings": "设置",
+    "profile": "个人信息"
   },
   "portfolio": {
     "totalBalance": "总账户金额",
@@ -32,9 +47,9 @@
     "avgCost": "平均成本",
     "currentPrice": "当前价格",
     "weight": "权重 %",
-    "trimmedPercentage": "调整比例 %",
-    "unrealizedPnL": "未实现盈亏%",
-    "realizedPnL": "已实现盈亏%",
+    "trimmedPercentage": "已减仓 %",
+    "unrealizedPnLPercent": "未实现盈亏%",
+    "realizedPnLPercent": "已实现盈亏%",
     "rrr": "风险回报比",
     "committedRisk": "承诺风险",
     "oer": "持仓风险敞口",
@@ -64,6 +79,8 @@
   },
   "tradeLog": {
     "title": "交易日志",
+    "lastWeek": "最近一周",
+    "lastMonth": "最近一月",
     "filters": {
       "search": "搜索交易标的",
       "status": "状态",
@@ -219,13 +236,13 @@
       "metrics": {
         "position": {
           "size": "剩余股数",
-          "size.description": "当前持仓规模",
+          "size.description": "当前持仓数量",
           "avgCost": "平均成本",
-          "avgCost.description": "平均入场价格",
+          "avgCost.description": "平均持仓成本",
           "portfolioWeight": "组合权重",
-          "portfolioWeight.description": "持仓规模占组合比例",
-          "trimmedPercentage": "调整比例",
-          "trimmedPercentage.description": "已调整的持仓比例"
+          "portfolioWeight.description": "占组合总值的百分比",
+          "trimmedPercentage": "已减仓",
+          "trimmedPercentage.description": "已减仓"
         },
         "risk": {
           "title": "风险",
@@ -233,7 +250,7 @@
           "total": "总风险",
           "amount": "风险金额"
         },
-        "heat": "风险热度",
+        "heat": "账户总风险",
         "projectedPnL": "预计盈亏",
         "rrr": "风险回报比",
         "positionDrawdown": "持仓回撤",
@@ -287,14 +304,237 @@
     "pleaseWait": "请稍候..."
   },
   "tradeEntry": {
-    "newTrade": "新交易",
-    "symbol": "交易对",
+    "newTrade": "新建交易",
+    "ticker": "交易标的",
+    "tickerPlaceholder": "输入标的名称",
+    "enterPrice": "输入价格",
+    "enterAtr": "输入ATR",
+    "enterLod": "输入Lod",
+    "enterPositionRisk": "输入仓位风险",
     "entryPrice": "入场价格",
+    "enterTicker": "输入标的名称",
     "exitPrice": "出场价格",
-    "quantity": "数量",
+    "stopLoss": "止损价格",
+    "riskAmount": "风险金额",
+    "positionRisk": "仓位风险",
+    "lowOfDay": "当日低点",
+    "atr": "ATR",
+    "accountBalance": "账户余额",
+    "setups": "形态",
+    "selectStrategy": "选择策略",
+    "searchSetups": "搜索标的形态",
+    "dollarAtRisk": "风险金额",
+    "entryTagsAndNotes": "入场标签和笔记",
+    "allFieldsRequired": "所有信息都是必填项",
+    "tagsSelected": "已选择的标签",
+    "entryNotes": "笔记",
+    "entryTags": "入场标签",  
+    "addEntryNotes": "添加入场笔记",
+    "characters": "字符",
+    "fomoRatio": "FOMO比率",
+    "strategy": "策略",
+    "zeroCapital": "0%",
     "direction": "方向",
-    "long": "做多",
-    "short": "做空",
-    "submit": "提交"
+    "assetType": "资产类型",
+    "commission": "手续费",
+    "currentExposurePercent": "已分配仓位",
+    "additionalExposurePercent": "此单仓位",
+    "forecastedExposurePercent": "总仓位",
+    "notes": "备注",
+    "placeTrade": "下单",
+    "addToWatchlist": "添加到观察列表",
+    "systemMetrics": {
+      "title": "系统指标",
+      "tiered": "三层止损系统",
+      "single": "单层止损系统",
+      "positionSize": "仓位大小",
+      "shares": "股数",
+      "dollarExposure": "风险金额",
+      "portfolioWeight": "组合权重",
+      "ofCapital": "占账户金额比例",
+      "risk": "风险",
+      "fromEntryToStop": "从入场到止损",
+      "stopLevels": "止损价格计算",
+      "using": "使用",
+      "targets": "目标",
+      "currentExposure": "当前仓位",
+      "additionalExposure": "此单仓位",
+      "totalExposureIfPlaced": "下单后总仓位",
+      "placeTrade": "立即下单",
+      "addToWatchlist": "添加到观察列表"
+    },
+    "exposureForecast": {
+      "current": "当前敞口",
+      "forecasted": "预测敞口",
+      "additional": "额外敞口"
+    },
+    "validation": {
+      "invalidTicker": "无效的交易标的",
+      "invalidPrice": "无效的价格",
+      "invalidRisk": "无效的风险金额",
+      "insufficientCapital": "资金不足",
+      "exceededRisk": "超出风险限制"
+    }
+  },
+  "analytics": {
+    "closedTrade": {
+      "title": "交易分析",
+      "etd": {
+        "label": "ETD",
+        "description": "交易结束回撤"
+      },
+      "rdt": {
+        "label": "RDT",
+        "description": "距离目标剩余距离"
+      },
+      "mfe": {
+        "label": "MFE",
+        "description": "最大有利偏移"
+      },
+      "mae": {
+        "label": "MAE",
+        "description": "最大不利偏移"
+      },
+      "rds": {
+        "label": "RDS",
+        "description": "距离止损剩余距离"
+      },
+      "efficiency": {
+        "title": "交易效率",
+        "entry": "入场效率",
+        "exit": "出场效率",
+        "total": "总体效率"
+      },
+      "chart": {
+        "title": "价格水平分析",
+        "mfe": {
+          "label": "MFE",
+          "description": "最大有利偏移"
+        },
+        "mae": {
+          "label": "MAE",
+          "description": "最大不利偏移"
+        },
+        "entry": {
+          "label": "入场",
+          "description": "入场点位"
+        },
+        "exit": {
+          "label": "出场",
+          "description": "出场点位"
+        },
+        "stop": {
+          "label": "止损",
+          "description": "止损水平"
+        }
+      },
+      "risk": {
+        "title": "风险分析",
+        "perShare": {
+          "label": "每股风险",
+          "description": "每股风险金额"
+        },
+        "total": {
+          "label": "总风险",
+          "description": "总风险金额"
+        }
+      },
+      "profit": {
+        "title": "盈利分析",
+        "pl": {
+          "label": "盈亏",
+          "description": "损益"
+        },
+        "percentage": {
+          "label": "收益率",
+          "description": "百分比收益"
+        },
+        "r": {
+          "label": "R倍数",
+          "description": "风险倍数回报"
+        }
+      }
+    },
+    "setup": {
+      "performanceAnalysis": "绩效分析",
+      "selectSetup": "选择交易形态",
+      "selectSetupDescription": "选择一个交易形态来分析其表现指标",
+      "tradeCount": "笔交易",
+      "metrics": {
+        "winRate": "胜率",
+        "averageRRR": "平均风险回报比",
+        "riskAdjustedReturn": "风险调整回报",
+        "avgWin": "平均盈利",
+        "avgLoss": "平均亏损",
+        "perWinningTrade": "每笔盈利交易",
+        "perLosingTrade": "每笔亏损交易",
+        "efficiency": "效率",
+        "entryEfficiency": "入场效率",
+        "exitEfficiency": "出场效率",
+        "totalEfficiency": "总体效率"
+      },
+      "charts": {
+        "mae": "最大不利偏移",
+        "mfe": "最大有利偏移",
+        "exitDate": "出场日期",
+        "rrr": "风险回报比",
+        "pnl": "盈亏",
+        "holdTime": "持仓时间",
+        "winningTrades": "盈利交易",
+        "losingTrades": "亏损交易"
+      },
+      "tradeAnalysis": "交易分析",
+      "efficiencyProfile": "效率分析",
+      "topTrades": "最佳交易",
+      "worstTrades": "最差交易",
+      "tradeTable": {
+        "ticker": "交易标的",
+        "date": "日期",
+        "rrr": "风险回报比",
+        "pnl": "盈亏",
+        "pnlPercentage": "盈亏百分比",
+        "holdTime": "持仓时间",
+        "avgRRR": "平均风险回报比",
+        "avgPnl": "平均盈亏"
+      }
+    },
+    "mistakes": {
+      "title": "错误分析",
+      "summary": "错误概要",
+      "details": "错误详情",
+      "metrics": {
+        "frequency": "频率",
+        "totalLoss": "总亏损",
+        "averageLoss": "平均亏损",
+        "averageMAE": "平均最大不利偏移",
+        "averageMFE": "平均最大有利偏移",
+        "missedOpportunities": "错失机会"
+      },
+      "charts": {
+        "frequency": "频率分析",
+        "impact": "影响分析",
+        "timeline": "时间线分析"
+      }
+    },
+    "marketContext": {
+      "title": "市场环境分析",
+      "timeRanges": {
+        "1M": "1个月",
+        "3M": "3个月",
+        "6M": "6个月",
+        "1Y": "1年"
+      },
+      "metrics": {
+        "marketCondition": "市场状况",
+        "volatility": "波动性",
+        "trend": "趋势",
+        "volume": "成交量"
+      },
+      "charts": {
+        "priceAction": "价格走势",
+        "volumeAnalysis": "成交量分析",
+        "trendAnalysis": "趋势分析"
+      }
+    }
   }
 }
