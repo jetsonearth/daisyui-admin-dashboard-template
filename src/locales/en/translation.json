@@ -72,9 +72,10 @@
     "riskAnalysis": "Risk Analysis",
     "mistakesAnalysis": "Mistakes Analysis",
     "setupAnalysis": "Setup Analysis",
-    "marketContextAnalysis": "Market Context Analysis",
+    "marketContextAnalysis": "Market Context",
     "settings": "Settings",
-    "profile": "Profile"
+    "profile": "Profile",
+    "logout": "Logout"
   },
   "tradeLog": {},
   "tradeHistory": {
@@ -297,9 +298,22 @@
         "perWinningTrade": "Per Winning Trade",
         "perLosingTrade": "Per Losing Trade",
         "efficiency": "Efficiency",
-        "entryEfficiency": "Entry Efficiency",
-        "exitEfficiency": "Exit Efficiency",
-        "totalEfficiency": "Total Efficiency"
+        "entry": "Entry",
+        "exit": "Exit",
+        "total": "Total",
+        "tradeAnalysis": "Trade Analysis",
+        "efficiencyProfile": "Efficiency Profile",
+        "avgRRR": "Avg RRR",
+        "avgPnl": "Avg PnL",
+        "ticker": "Ticker",
+        "date": "Date",
+        "rrr": "RRR",
+        "pnl": "PnL",
+        "pnlPercentage": "PnL %",
+        "holdTime": "Hold Time",
+        "noData": "No data available",
+        "loading": "Loading...",
+        "error": "Error loading data"
       },
       "charts": {
         "mae": "Maximum Adverse Excursion",
@@ -515,5 +529,49 @@
     "mistakesAnalysis": "Mistakes Analysis",
     "settings": "Settings",
     "logout": "Logout"
+  },
+  "tradeCalendar": {
+    "today": "Today",
+    "month": "Month",
+    "week": "Week",
+    "weekdays": {
+      "sun": "Sun",
+      "mon": "Mon",
+      "tue": "Tue",
+      "wed": "Wed",
+      "thu": "Thu",
+      "fri": "Fri",
+      "sat": "Sat"
+    }
+  },
+  "dayTradesModal": {
+    "closedTrades": "closed trades",
+    "winRate": "win rate",
+    "close": "Close",
+    "stats": {
+      "winRate": {
+        "title": "Win Rate",
+        "desc": "winning trades"
+      },
+      "avgWin": {
+        "title": "Average Win",
+        "desc": "per winning trade"
+      },
+      "avgLoss": {
+        "title": "Average Loss",
+        "desc": "per losing trade"
+      },
+      "volume": {
+        "title": "Total Volume",
+        "desc": "traded value"
+      }
+    },
+    "trades": {
+      "entry": "Entry:",
+      "exit": "Exit:",
+      "at": "at",
+      "shares": "shares",
+      "duration": "Duration:"
+    }
   }
 }

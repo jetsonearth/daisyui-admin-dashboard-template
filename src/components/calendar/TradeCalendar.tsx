@@ -1,8 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { format, startOfMonth, endOfMonth, eachDayOfInterval, isSameMonth, isToday, parseISO } from 'date-fns';
 import { Trade as TradeType } from '../../types';
-import dayjs from 'dayjs'
-
+import dayjs from 'dayjs';
+import { useTranslation } from 'react-i18next';
 
 interface TradeCalendarProps {
     trades: TradeType[];
@@ -17,6 +17,7 @@ const TradeCalendar: React.FC<TradeCalendarProps> = ({
     onDateClick,
     onMonthChange
 }) => {
+    const { t } = useTranslation();
     const [currentDate, setCurrentDate] = useState(new Date());
     const [currentView, setCurrentView] = useState<'month' | 'week'>('month');
 
@@ -115,7 +116,7 @@ const TradeCalendar: React.FC<TradeCalendarProps> = ({
                             <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 16 16" fill="none">
                                 <path d="M11.3333 3L11.3333 3.65L11.3333 3ZM4.66666 3.00002L4.66666 2.35002L4.66666 3.00002ZM5.36719 9.98333C5.72617 9.98333 6.01719 9.69232 6.01719 9.33333C6.01719 8.97435 5.72617 8.68333 5.36719 8.68333V9.98333ZM5.33385 8.68333C4.97487 8.68333 4.68385 8.97435 4.68385 9.33333C4.68385 9.69232 4.97487 9.98333 5.33385 9.98333V8.68333ZM5.36719 11.9833C5.72617 11.9833 6.01719 11.6923 6.01719 11.3333C6.01719 10.9743 5.72617 10.6833 5.36719 10.6833V11.9833ZM5.33385 10.6833C4.97487 10.6833 4.68385 10.9743 4.68385 11.3333C4.68385 11.6923 4.97487 11.9833 5.33385 11.9833V10.6833Z" fill="currentColor"/>
                             </svg>
-                            Today
+                            {t('tradeCalendar.today')}
                         </button>
                         <button 
                             onClick={handlePrevMonth}
@@ -140,20 +141,28 @@ const TradeCalendar: React.FC<TradeCalendarProps> = ({
                         className={`join-item btn btn-sm ${currentView === 'month' ? 'btn-primary' : 'btn-ghost'}`}
                         onClick={() => setCurrentView('month')}
                     >
-                        Month
+                        {t('tradeCalendar.month')}
                     </button>
                     <button 
                         className={`join-item btn btn-sm ${currentView === 'week' ? 'btn-primary' : 'btn-ghost'}`}
                         onClick={() => setCurrentView('week')}
                     >
-                        Week
+                        {t('tradeCalendar.week')}
                     </button>
                 </div>
             </div>
 
             <div className="border border-base-300">
                 <div className="grid grid-cols-7 divide-x divide-base-300 border-b border-base-300">
-                    {['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'].map((day) => (
+                    {[
+                        t('tradeCalendar.weekdays.sun'),
+                        t('tradeCalendar.weekdays.mon'),
+                        t('tradeCalendar.weekdays.tue'),
+                        t('tradeCalendar.weekdays.wed'),
+                        t('tradeCalendar.weekdays.thu'),
+                        t('tradeCalendar.weekdays.fri'),
+                        t('tradeCalendar.weekdays.sat')
+                    ].map((day) => (
                         <div key={day} className="p-3.5 flex items-center justify-between">
                             <span className="text-sm font-medium opacity-60">{day}</span>
                         </div>

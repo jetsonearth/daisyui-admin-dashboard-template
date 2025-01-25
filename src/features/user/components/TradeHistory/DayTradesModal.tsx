@@ -1,6 +1,7 @@
 import React from 'react';
 import { format } from 'date-fns';
 import { Trade } from '../../../../types';
+import { useTranslation } from 'react-i18next';
 
 interface DayTradesModalProps {
     isOpen: boolean;
@@ -17,6 +18,7 @@ const DayTradesModal: React.FC<DayTradesModalProps> = ({
     date,
     onTradeClick
 }) => {
+    const { t } = useTranslation();
     const totalPnL = trades.reduce((sum, trade) => sum + (trade.realized_pnl || 0), 0);
     const winCount = trades.filter(trade => (trade.realized_pnl || 0) > 0).length;
     const winRate = (winCount / trades.length) * 100;
@@ -35,7 +37,7 @@ const DayTradesModal: React.FC<DayTradesModalProps> = ({
                             {format(date, 'MMMM d, yyyy')}
                         </h3>
                         <div className="text-base text-base-content/70 mt-2">
-                            {trades.length} closed trades • {winRate.toFixed(0)}% win rate
+                            {trades.length} {t('dayTradesModal.closedTrades')} • {winRate.toFixed(0)}% {t('dayTradesModal.winRate')}
                         </div>
                     </div>
                     <div className={`text-3xl font-bold ${totalPnL >= 0 ? 'text-success' : 'text-error'}`}>
@@ -46,26 +48,26 @@ const DayTradesModal: React.FC<DayTradesModalProps> = ({
                 {/* Stats Cards */}
                 <div className="stats shadow w-full bg-base-100 mb-6">
                     <div className="stat">
-                        <div className="stat-title">Win Rate</div>
+                        <div className="stat-title">{t('dayTradesModal.stats.winRate.title')}</div>
                         <div className="stat-value text-2xl">{winRate.toFixed(0)}%</div>
-                        <div className="stat-desc">{winCount} winning trades</div>
+                        <div className="stat-desc">{winCount} {t('dayTradesModal.stats.winRate.desc')}</div>
                     </div>
                     <div className="stat">
-                        <div className="stat-title">Average Win</div>
+                        <div className="stat-title">{t('dayTradesModal.stats.avgWin.title')}</div>
                         <div className="stat-value text-2xl text-success">${avgWin.toFixed(0)}</div>
-                        <div className="stat-desc">per winning trade</div>
+                        <div className="stat-desc">{t('dayTradesModal.stats.avgWin.desc')}</div>
                     </div>
                     <div className="stat">
-                        <div className="stat-title">Average Loss</div>
+                        <div className="stat-title">{t('dayTradesModal.stats.avgLoss.title')}</div>
                         <div className="stat-value text-2xl text-error">${avgLoss.toFixed(0)}</div>
-                        <div className="stat-desc">per losing trade</div>
+                        <div className="stat-desc">{t('dayTradesModal.stats.avgLoss.desc')}</div>
                     </div>
                     <div className="stat">
-                        <div className="stat-title">Total Volume</div>
+                        <div className="stat-title">{t('dayTradesModal.stats.volume.title')}</div>
                         <div className="stat-value text-2xl">
                             ${trades.reduce((sum, t) => sum + ((t.entry_price || 0) * (t.total_shares || 0)), 0).toLocaleString()}
                         </div>
-                        <div className="stat-desc">traded value</div>
+                        <div className="stat-desc">{t('dayTradesModal.stats.volume.desc')}</div>
                     </div>
                 </div>
 
@@ -102,12 +104,12 @@ const DayTradesModal: React.FC<DayTradesModalProps> = ({
                                 </div>
                                 <div className="grid grid-cols-2 gap-4 mt-3 text-sm text-base-content/70">
                                     <div className="space-y-1">
-                                        <div>Entry: ${trade.entry_price?.toFixed(2)} at {format(new Date(trade.entry_datetime), 'MMM d, h:mm a')}</div>
-                                        <div>Exit: ${trade.exit_price?.toFixed(2)} at {format(new Date(trade.exit_datetime), 'MMM d, h:mm a')}</div>
+                                        <div>{t('dayTradesModal.trades.entry')} ${trade.entry_price?.toFixed(2)} {t('dayTradesModal.trades.at')} {format(new Date(trade.entry_datetime), 'MMM d, h:mm a')}</div>
+                                        <div>{t('dayTradesModal.trades.exit')} ${trade.exit_price?.toFixed(2)} {t('dayTradesModal.trades.at')} {format(new Date(trade.exit_datetime), 'MMM d, h:mm a')}</div>
                                     </div>
                                     <div className="space-y-1 text-right">
-                                        <div>{trade.total_shares} shares</div>
-                                        <div>Duration: {Math.round((new Date(trade.exit_datetime).getTime() - new Date(trade.entry_datetime).getTime()) / (1000 * 60))}m</div>
+                                        <div>{trade.total_shares} {t('dayTradesModal.trades.shares')}</div>
+                                        <div>{t('dayTradesModal.trades.duration')} {Math.round((new Date(trade.exit_datetime).getTime() - new Date(trade.entry_datetime).getTime()) / (1000 * 60))}m</div>
                                     </div>
                                 </div>
                             </div>
@@ -117,12 +119,12 @@ const DayTradesModal: React.FC<DayTradesModalProps> = ({
 
                 <div className="modal-action">
                     <button className="btn btn-ghost" onClick={onClose}>
-                        Close
+                        {t('dayTradesModal.close')}
                     </button>
                 </div>
             </div>
             <div className="modal-backdrop" onClick={onClose}>
-                <button className="cursor-default">Close</button>
+                <button className="cursor-default">{t('dayTradesModal.close')}</button>
             </div>
         </div>
     );

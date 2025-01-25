@@ -16,17 +16,10 @@
     "tradeLog": "交易日志",
     "riskAnalysis": "风险分析",
     "mistakesAnalysis": "错误分析",
-    "metricFlow": "MetricFlow",
-    "setupAnalysis": "形态分析",
-    "marketContextAnalysis": "市场环境分析",
+    "setupAnalysis": "交易系统分析",
+    "marketContextAnalysis": "市场分析",
     "settings": "设置",
-    "profile": "个人信息",
-    "portfolio": "投资组合概览",
-    "planner": "交易计划",
-    "tradeLog": "交易日志",
-    "riskAnalysis": "风险分析",
-    "mistakesAnalysis": "错误分析",
-    "settings": "设置",
+    "profile": "个人资料",
     "logout": "退出登录"
   },
   "portfolio": {
@@ -80,6 +73,7 @@
     "profitFactor": "盈利因子",
     "totalProfits": "总盈利",
     "totalLosses": "总亏损",
+    "recentTradePerformance": "近期交易表现",
     "averageTradePerformance": "平均交易表现",
     "winPercentage": "盈利 %",
     "lossPercentage": "亏损 %"
@@ -122,7 +116,7 @@
       "avgCost": "平均成本",
       "quantity": "数量",
       "pnl": "盈亏",
-      "pnlPercent": "盈亏率",
+      "pnlPercentage": "盈亏率",
       "unrealizedPnL": "未实现盈亏",
       "unrealizedPnLPercent": "未实现盈亏率",
       "realizedPnL": "已实现盈亏",
@@ -705,13 +699,48 @@
       "error": "加载图表失败，请重试。"
     }
   },
-  "sidebar": {
-    "portfolio": "投资组合概览",
-    "planner": "交易计划",
-    "tradeLog": "交易日志",
-    "riskAnalysis": "风险分析",
-    "mistakesAnalysis": "错误分析",
-    "settings": "设置",
-    "logout": "退出登录"
+  "tradeCalendar": {
+    "today": "今天",
+    "month": "月",
+    "week": "周",
+    "weekdays": {
+      "sun": "日",
+      "mon": "一",
+      "tue": "二",
+      "wed": "三",
+      "thu": "四",
+      "fri": "五",
+      "sat": "六"
+    }
+  },
+  "dayTradesModal": {
+    "closedTrades": "笔已平仓交易",
+    "winRate": "胜率",
+    "close": "关闭",
+    "stats": {
+      "winRate": {
+        "title": "胜率",
+        "desc": "笔盈利交易"
+      },
+      "avgWin": {
+        "title": "平均盈利",
+        "desc": "每笔盈利"
+      },
+      "avgLoss": {
+        "title": "平均亏损",
+        "desc": "每笔亏损"
+      },
+      "volume": {
+        "title": "总交易量",
+        "desc": "交易金额"
+      }
+    },
+    "trades": {
+      "entry": "入场:",
+      "exit": "出场:",
+      "at": "于",
+      "shares": "股",
+      "duration": "持仓时间:"
+    }
   }
 }

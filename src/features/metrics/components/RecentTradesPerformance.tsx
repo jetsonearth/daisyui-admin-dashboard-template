@@ -1,6 +1,7 @@
 import React, { useCallback, useMemo } from 'react';
 import ReactApexChart from 'react-apexcharts';
 import dayjs from 'dayjs';
+import { useTranslation } from 'react-i18next';
 
 interface Trade {
     status: string;
@@ -99,6 +100,8 @@ const staticChartOptions = {
 };
 
 export const RecentTradesPerformance: React.FC<RecentTradesPerformanceProps> = ({ trades }) => {
+    const { t } = useTranslation();
+
     // Memoize the data processing
     const processedData = useMemo(() => {
         if (!trades?.length) return { series: [], tradeDetails: [], stats: null };
@@ -144,12 +147,12 @@ export const RecentTradesPerformance: React.FC<RecentTradesPerformanceProps> = (
         return {
             series: [
                 {
-                    name: 'Winners',
+                    name: t('metrics.winningTrade'),
                     data: winningTrades,
                     color: '#34d399'
                 },
                 {
-                    name: 'Losers',
+                    name: t('metrics.losingTrade'),
                     data: losingTrades,
                     color: '#fb7185'
                 }
