@@ -391,5 +391,48 @@
       "loading": "Loading...",
       "error": "Error loading data"
     }
+  },
+  "riskAnalysis": {
+    "title": "Risk Analysis",
+    "subtitle": "Comprehensive analysis of trading risks and outcomes",
+    "metrics": {
+      "mae": {
+        "r": "MAE (R)",
+        "rDesc": "Risk Multiple",
+        "dollars": "MAE ($)",
+        "dollarsDesc": "Dollar Value",
+        "percentage": "MAE (%)",
+        "percentageDesc": "Percentage"
+      },
+      "mfe": {
+        "r": "MFE (R)",
+        "rDesc": "Risk Multiple",
+        "dollars": "MFE ($)",
+        "dollarsDesc": "Dollar Value",
+        "percentage": "MFE (%)",
+        "percentageDesc": "Percentage"
+      }
+    },
+    "charts": {
+      "maeOutcome": {
+        "tab": "MAE vs Trade Outcome (R)",
+        "title": "MAE vs Trade Outcome",
+        "description": "Analysis of maximum drawdown vs final outcome. Helps identify optimal stop loss placement and risk tolerance.",
+        "xAxis": "Trade Outcome (R)",
+        "yAxis": "Maximum Adverse Excursion (R)"
+      },
+      "mfeOutcome": {
+        "tab": "MFE vs Trade Outcome (R)",
+        "title": "MFE vs Trade Outcome",
+        "description": "Analysis of maximum favorable excursion vs final outcome. Helps identify optimal profit targets and trade management.",
+        "xAxis": "Risk-Reward Ratio (R)",
+        "yAxis": "Maximum Favorable Excursion (R)"
+      },
+      "series": {
+        "winningTrades": "Winning Trades",
+        "losingTrades": "Losing Trades"
+      }
+    },
+    "loading": "Loading risk analysis data..."
   }
 }

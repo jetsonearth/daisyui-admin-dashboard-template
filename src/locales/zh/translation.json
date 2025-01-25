@@ -403,9 +403,9 @@
     "avgLoss": "平均亏损",
     "perLosingTrade": "每笔亏损交易",
     "efficiency": "效率",
-    "entry": "入场",
-    "exit": "出场",
-    "total": "总计",
+    "entry": "入场效率",
+    "exit": "出场效率",
+    "total": "总体效率",
     "tradeAnalysis": "交易分析",
     "efficiencyProfile": "效率分析",
     "avgRRR": "平均风险回报比",
@@ -581,5 +581,48 @@
         "trendAnalysis": "趋势分析"
       }
     }
+  },
+  "riskAnalysis": {
+    "title": "风险分析",
+    "subtitle": "全面分析交易风险和结果",
+    "metrics": {
+      "mae": {
+        "r": "最大不利偏移 (R)",
+        "rDesc": "风险倍数",
+        "dollars": "最大不利偏移 ($)",
+        "dollarsDesc": "金额",
+        "percentage": "最大不利偏移 (%)",
+        "percentageDesc": "百分比"
+      },
+      "mfe": {
+        "r": "最大有利偏移 (R)",
+        "rDesc": "风险倍数",
+        "dollars": "最大有利偏移 ($)",
+        "dollarsDesc": "金额",
+        "percentage": "最大有利偏移 (%)",
+        "percentageDesc": "百分比"
+      }
+    },
+    "charts": {
+      "maeOutcome": {
+        "tab": "最大不利偏移与交易结果 (MAE)",
+        "title": "最大不利偏移 vs 交易结果",
+        "description": "分析最大不利偏移与交易最终结果之间的关系。帮助确定最佳止损位置。",
+        "xAxis": "交易结果 (R)",
+        "yAxis": "最大不利偏移 (R)"
+      },
+      "mfeOutcome": {
+        "tab": "最大有利偏移与交易结果 (MFE)",
+        "title": "最大有利偏移 vs 交易结果",
+        "description": "分析最大有利偏移与交易最终结果之间的关系。帮助确定最佳获利目标和交易管理。",
+        "xAxis": "风险回报比 (R)",
+        "yAxis": "最大有利偏移 (R)"
+      },
+      "series": {
+        "winningTrades": "盈利交易",
+        "losingTrades": "亏损交易"
+      }
+    },
+    "loading": "正在加载风险分析数据..."
   }
 }

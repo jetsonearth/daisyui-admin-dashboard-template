@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { metricsService } from '../../features/metrics/metricsService';
 import { Trade } from '../../types';
+import { useTranslation } from 'react-i18next';
 import {
   Chart as ChartJS,
   LinearScale,
@@ -28,6 +29,7 @@ const RiskAnalysis = () => {
   const [trades, setTrades] = useState<Trade[]>([]);
   const [loading, setLoading] = useState(true);
   const [activeTab, setActiveTab] = useState('mae-outcome');
+  const { t } = useTranslation();
 
   useEffect(() => {
     const fetchData = async () => {
@@ -253,12 +255,12 @@ const RiskAnalysis = () => {
 
   const chartConfigs = {
     'mae-outcome': {
-      title: 'MAE vs Trade Outcome',
-      description: 'Analysis of maximum drawdown vs final outcome. Helps identify optimal stop loss placement and risk tolerance.',
+      title: t('riskAnalysis.charts.maeOutcome.title'),
+      description: t('riskAnalysis.charts.maeOutcome.description'),
       data: {
         datasets: [
           {
-            label: 'Winning Trades',
+            label: t('riskAnalysis.charts.series.winningTrades'),
             data: trades
               .filter(t => t.status === 'Closed' && (t.risk_reward_ratio || 0) > 0)
               .map(t => ({
@@ -282,7 +284,7 @@ const RiskAnalysis = () => {
             pointHoverRadius: 8,
           },
           {
-            label: 'Losing Trades',
+            label: t('riskAnalysis.charts.series.losingTrades'),
             data: trades
               .filter(t => t.status === 'Closed' && (t.risk_reward_ratio || 0) <= 0)
               .map(t => ({
@@ -313,7 +315,7 @@ const RiskAnalysis = () => {
           ...getCommonOptions().plugins,
           title: {
             display: true,
-            text: 'MAE vs Trade Outcome',
+            text: t('riskAnalysis.charts.maeOutcome.title'),
             color: '#a6adba',
             font: {
               size: 16,
@@ -326,26 +328,26 @@ const RiskAnalysis = () => {
             ...getCommonOptions().scales.x,
             title: {
               ...getCommonOptions().scales.x.title,
-              text: 'Trade Outcome (R)',
+              text: t('riskAnalysis.charts.maeOutcome.xAxis'),
             },
           },
           y: {
             ...getCommonOptions().scales.y,
             title: {
               ...getCommonOptions().scales.y.title,
-              text: 'Maximum Adverse Excursion (R)',
+              text: t('riskAnalysis.charts.maeOutcome.yAxis'),
             },
           },
         },
       },
     },
     'mfe-outcome': {
-      title: 'MFE vs Trade Outcome',
-      description: 'Analysis of maximum favorable excursion vs final outcome. Helps identify optimal profit targets and trade management.',
+      title: t('riskAnalysis.charts.mfeOutcome.title'),
+      description: t('riskAnalysis.charts.mfeOutcome.description'),
       data: {
         datasets: [
           {
-            label: 'Winning Trades',
+            label: t('riskAnalysis.charts.series.winningTrades'),
             data: trades
               .filter(t => t.status === 'Closed' && (t.risk_reward_ratio || 0) > 0)
               .map(t => ({
@@ -370,7 +372,7 @@ const RiskAnalysis = () => {
             pointHoverRadius: 8,
           },
           {
-            label: 'Losing Trades',
+            label: t('riskAnalysis.charts.series.losingTrades'),
             data: trades
               .filter(t => t.status === 'Closed' && (t.risk_reward_ratio || 0) <= 0)
               .map(t => ({
@@ -402,7 +404,7 @@ const RiskAnalysis = () => {
           ...getCommonOptions().plugins,
           title: {
             display: true,
-            text: 'MFE vs Trade Outcome',
+            text: t('riskAnalysis.charts.mfeOutcome.title'),
             color: '#a6adba',
             font: {
               size: 16,
@@ -415,14 +417,14 @@ const RiskAnalysis = () => {
             ...getCommonOptions().scales.x,
             title: {
               ...getCommonOptions().scales.x.title,
-              text: 'Risk-Reward Ratio (R)',
+              text: t('riskAnalysis.charts.mfeOutcome.xAxis'),
             },
           },
           y: {
             ...getCommonOptions().scales.y,
             title: {
               ...getCommonOptions().scales.y.title,
-              text: 'Maximum Favorable Excursion (R)',
+              text: t('riskAnalysis.charts.mfeOutcome.yAxis'),
             },
           },
         },
@@ -435,7 +437,7 @@ const RiskAnalysis = () => {
       <div className="flex items-center justify-center h-screen">
         <div className="flex flex-col items-center gap-4">
           <span className="loading loading-spinner loading-lg"></span>
-          <p className="text-base-content/60">Loading risk analysis data...</p>
+          <p className="text-base-content/60">{t('riskAnalysis.loading')}</p>
         </div>
       </div>
     );
@@ -448,66 +450,52 @@ const RiskAnalysis = () => {
     <div className="p-6 space-y-6">
       <div className="flex justify-between items-center mb-6">
         <div>
-          <h1 className="text-2xl font-bold text-base-content mb-2">Risk Analysis</h1>
-          <p className="text-base-content/60">Comprehensive analysis of trading risks and outcomes</p>
+          <h1 className="text-2xl font-bold text-base-content mb-2">{t('riskAnalysis.title')}</h1>
+          <p className="text-base-content/60">{t('riskAnalysis.subtitle')}</p>
         </div>
       </div>
 
       <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-6 gap-4 mb-6">
         <div className="stats shadow bg-base">
           <div className="stat">
-            <div className="stat-title">MAE (R)</div>
+            <div className="stat-title">{t('riskAnalysis.metrics.mae.r')}</div>
             <div className="stat-value text-rose-400 text-2xl">{metrics.avgMAER}</div>
-            <div className="stat-desc">Risk Multiple</div>
+            <div className="stat-desc">{t('riskAnalysis.metrics.mae.rDesc')}</div>
           </div>
         </div>
-        {/* <div className="stats shadow bg-base-200">
-          <div className="stat">
-            <div className="stat-title">MAE (%)</div>
-            <div className="stat-value text-rose-400 text-2xl">{metrics.avgMAEPercent}%</div>
-            <div className="stat-desc">Percentage</div>
-          </div>
-        </div> */}
         <div className="stats shadow bg-base">
           <div className="stat">
-            <div className="stat-title">MAE ($)</div>
+            <div className="stat-title">{t('riskAnalysis.metrics.mae.dollars')}</div>
             <div className="stat-value text-rose-400 text-2xl">${Math.abs(Number(metrics.avgMAEDollars)).toLocaleString()}</div>
-            <div className="stat-desc">Dollar Value</div>
+            <div className="stat-desc">{t('riskAnalysis.metrics.mae.dollarsDesc')}</div>
           </div>
         </div>
         <div className="stats shadow bg-base">
           <div className="stat">
-            <div className="stat-title">MAE (%)</div>
+            <div className="stat-title">{t('riskAnalysis.metrics.mae.percentage')}</div>
             <div className="stat-value text-rose-400 text-2xl">{metrics.avgMAEPercentage}%</div>
-            <div className="stat-desc">Percentage</div>
+            <div className="stat-desc">{t('riskAnalysis.metrics.mae.percentageDesc')}</div>
           </div>
         </div>
         <div className="stats shadow bg-base">
           <div className="stat">
-            <div className="stat-title">MFE (R)</div>
+            <div className="stat-title">{t('riskAnalysis.metrics.mfe.r')}</div>
             <div className="stat-value text-emerald-400 text-2xl">{metrics.avgMFER}</div>
-            <div className="stat-desc">Risk Multiple</div>
+            <div className="stat-desc">{t('riskAnalysis.metrics.mfe.rDesc')}</div>
           </div>
         </div>
-        {/* <div className="stats shadow bg-base-200">
-          <div className="stat">
-            <div className="stat-title">MFE (%)</div>
-            <div className="stat-value text-emerald-400 text-2xl">{metrics.avgMFEPercent}%</div>
-            <div className="stat-desc">Percentage</div>
-          </div>
-        </div> */}
         <div className="stats shadow bg-base">
           <div className="stat">
-            <div className="stat-title">MFE ($)</div>
+            <div className="stat-title">{t('riskAnalysis.metrics.mfe.dollars')}</div>
             <div className="stat-value text-emerald-400 text-2xl">${Math.abs(Number(metrics.avgMFEDollars)).toLocaleString()}</div>
-            <div className="stat-desc">Dollar Value</div>
+            <div className="stat-desc">{t('riskAnalysis.metrics.mfe.dollarsDesc')}</div>
           </div>
         </div>
         <div className="stats shadow bg-base">
           <div className="stat">
-            <div className="stat-title">MFE (%)</div>
+            <div className="stat-title">{t('riskAnalysis.metrics.mfe.percentage')}</div>
             <div className="stat-value text-emerald-400 text-2xl">{metrics.avgMFEPercentage}%</div>
-            <div className="stat-desc">Percentage</div>
+            <div className="stat-desc">{t('riskAnalysis.metrics.mfe.percentageDesc')}</div>
           </div>
         </div>
       </div>
@@ -517,13 +505,13 @@ const RiskAnalysis = () => {
           className={`tab ${activeTab === 'mae-outcome' ? 'tab-active' : ''}`}
           onClick={() => setActiveTab('mae-outcome')}
         >
-          MAE vs Trade Outcome (R)
+          {t('riskAnalysis.charts.maeOutcome.tab')}
         </a>
         <a 
           className={`tab ${activeTab === 'mfe-outcome' ? 'tab-active' : ''}`}
           onClick={() => setActiveTab('mfe-outcome')}
         >
-          MFE vs Trade Outcome (R)
+          {t('riskAnalysis.charts.mfeOutcome.tab')}
         </a>
       </div>
 
