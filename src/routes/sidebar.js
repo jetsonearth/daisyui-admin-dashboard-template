@@ -18,68 +18,78 @@ import InboxArrowDownIcon from '@heroicons/react/24/outline/InboxArrowDownIcon'
 import UsersIcon from '@heroicons/react/24/outline/UsersIcon'
 import KeyIcon from '@heroicons/react/24/outline/KeyIcon'
 import DocumentDuplicateIcon from '@heroicons/react/24/outline/DocumentDuplicateIcon'
+import { useTranslation } from 'react-i18next'
 
 const iconClasses = `h-6 w-6`
 const submenuIconClasses = `h-5 w-5`
 
-const routes = [
-  {
-    path: '/app/dashboard',
-    icon: <Squares2X2Icon className={iconClasses}/>, 
-    name: 'Portfolio Overview',
-  },
-  {
-    path: '/app/planner',
-    icon: <DocumentTextIcon className={iconClasses}/>,
-    name: 'Trade Planner',
-  },
-  {
-    path: '/app/trades',
-    icon: <CurrencyDollarIcon className={iconClasses}/>,
-    name: 'Trade Log',
-  },
-  {
-    path: '/app/analytics/risk',
-    icon: <ExclamationTriangleIcon className={iconClasses}/>,
-    name: 'Risk Analysis',
-  },
-  {
-    path: '/app/analytics/mistakes',
-    icon: <BoltIcon className={iconClasses}/>,
-    name: 'Mistakes Analysis',
-  },
-  // {
-  //   path: '/app/analytics/strategy',
-  //   icon: <BoltIcon className={iconClasses}/>,
-  //   name: 'Strategy Analysis',
-  // },
-  
-  {
-    path: '/app/analytics/setup',
-    icon: <KeyIcon className={iconClasses}/>,
-    name: 'Setup Analysis',
-  },
+const SidebarRoutes = () => {
+  const { t } = useTranslation()
 
-  {
-    path: '/app/analytics/market',
-    icon: <ChartBarIcon className={iconClasses}/>,
-    name: 'Market Context Analysis',
-  },
-  // {
-  //   path: '/app/journal',
-  //   icon: <DocumentDuplicateIcon className={iconClasses}/>,
-  //   name: 'Trading Journal',
-  // },
-  {
-    path: '/app/settings',
-    icon: <Cog6ToothIcon className={iconClasses}/>,
-    name: 'Settings',
-  },
-  {
-    path: '/app/profile',
-    icon: <UserIcon className={iconClasses}/>,
-    name: 'Profile',
-  }
-]
+  const routes = [
+    {
+      path: '/app/dashboard',
+      icon: <Squares2X2Icon className={iconClasses}/>, 
+      name: t('sidebar.portfolioOverview'),
+    },
+    {
+      path: '/app/planner',
+      icon: <DocumentTextIcon className={iconClasses}/>,
+      name: t('sidebar.tradePlanner'),
+    },
+    {
+      path: '/app/trades',
+      icon: <CurrencyDollarIcon className={iconClasses}/>,
+      name: t('sidebar.tradeLog'),
+    },
+    {
+      path: '/app/analytics/risk',
+      icon: <ExclamationTriangleIcon className={iconClasses}/>,
+      name: t('sidebar.riskAnalysis'),
+    },
+    {
+      path: '/app/analytics/mistakes',
+      icon: <BoltIcon className={iconClasses}/>,
+      name: t('sidebar.mistakesAnalysis'),
+    },
+    // {
+    //   path: '/app/analytics/strategy',
+    //   icon: <BoltIcon className={iconClasses}/>,
+    //   name: t('sidebar.strategyAnalysis'),
+    // },
+    {
+      path: '/app/analytics/setup',
+      icon: <KeyIcon className={iconClasses}/>,
+      name: t('sidebar.setupAnalysis'),
+    },
+    {
+      path: '/app/analytics/market',
+      icon: <ChartBarIcon className={iconClasses}/>,
+      name: t('sidebar.marketContextAnalysis'),
+    },
+    // {
+    //   path: '/app/journal',
+    //   icon: <DocumentDuplicateIcon className={iconClasses}/>,
+    //   name: t('sidebar.tradingJournal'),
+    // },
+    {
+      path: '/app/settings',
+      icon: <Cog6ToothIcon className={iconClasses}/>,
+      name: t('sidebar.settings'),
+    },
+    {
+      path: '/app/profile',
+      icon: <UserIcon className={iconClasses}/>,
+      name: t('sidebar.profile'),
+    },
+    {
+      path: '/app/logout',
+      icon: <ArrowRightOnRectangleIcon className={iconClasses}/>,
+      name: t('sidebar.logout'),
+    },
+  ]
 
-export default routes
+  return routes
+}
+
+export default SidebarRoutes

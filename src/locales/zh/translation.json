@@ -20,7 +20,14 @@
     "setupAnalysis": "形态分析",
     "marketContextAnalysis": "市场环境分析",
     "settings": "设置",
-    "profile": "个人信息"
+    "profile": "个人信息",
+    "portfolio": "投资组合概览",
+    "planner": "交易计划",
+    "tradeLog": "交易日志",
+    "riskAnalysis": "风险分析",
+    "mistakesAnalysis": "错误分析",
+    "settings": "设置",
+    "logout": "退出登录"
   },
   "portfolio": {
     "totalBalance": "总账户金额",
@@ -624,5 +631,87 @@
       }
     },
     "loading": "正在加载风险分析数据..."
+  },
+  "closedTradeAnalytics": {
+    "efficiency": {
+      "entry": "入场效率",
+      "exit": "出场效率",
+      "total": "总体效率"
+    },
+    "metrics": {
+      "etd": {
+        "label": "ETD",
+        "description": "最终交易回撤"
+      },
+      "rdt": {
+        "label": "RDT",
+        "description": "距目标剩余距离"
+      },
+      "mfe": {
+        "label": "MFE",
+        "description": "最大有利偏移"
+      },
+      "mae": {
+        "label": "MAE",
+        "description": "最大不利偏移"
+      },
+      "rds": {
+        "label": "RDS",
+        "description": "距止损剩余距离"
+      }
+    },
+    "chart": {
+      "priceLevels": "价格水平 (R)",
+      "labels": {
+        "mfe": "MFE {{value}}R",
+        "exit": "出场 {{value}}R",
+        "entry": "入场 0R",
+        "mae": "MAE {{value}}R",
+        "stop": "止损 -1R"
+      }
+    },
+    "risk": {
+      "title": "仓位风险",
+      "perShare": "每股",
+      "total": "总计"
+    },
+    "profit": {
+      "title": "已实现盈亏",
+      "pl": "盈亏",
+      "percentage": "百分比",
+      "r": "R"
+    }
+  },
+  "metricsCalculation": {
+    "stages": {
+      "fetching": {
+        "title": "分析交易表现",
+        "description": "请检查交易详情并提供此交易的最大不利偏移（MAE）和最大有利偏移（MFE）。"
+      },
+      "calculating": {
+        "title": "计算指标中",
+        "description": "正在计算高级交易指标，请稍候..."
+      }
+    },
+    "tradeDetails": {
+      "entryDate": "入场时间",
+      "exitDate": "出场时间",
+      "entryPrice": "入场价格",
+      "exitPrice": "出场价格",
+      "minPrice": "最低价格",
+      "maxPrice": "最高价格",
+      "submit": "提交价格",
+      "loading": "加载图表中...",
+      "error": "加载图表失败，请重试。"
+    }
+  },
+  "sidebar": {
+    "portfolio": "投资组合概览",
+    "planner": "交易计划",
+    "tradeLog": "交易日志",
+    "riskAnalysis": "风险分析",
+    "mistakesAnalysis": "错误分析",
+    "settings": "设置",
+    "logout": "退出登录"
   }
 }

@@ -57,12 +57,12 @@ const MetricsCalculationProgress = ({
     useEffect(() => {
         // Load TradingView script if not already loaded
         if (!window.TradingView) {
-            const script = document.createElement('script');
+        const script = document.createElement('script');
             script.type = 'text/javascript';
-            script.src = 'https://s3.tradingview.com/tv.js';
-            script.async = true;
+        script.src = 'https://s3.tradingview.com/tv.js';
+        script.async = true;
             script.defer = true;
-            script.onload = () => setScriptLoaded(true);
+        script.onload = () => setScriptLoaded(true);
             
             // Add preconnect for faster loading
             const preconnect = document.createElement('link');
@@ -71,11 +71,11 @@ const MetricsCalculationProgress = ({
             document.head.appendChild(preconnect);
             
             document.head.appendChild(script);
-            
-            return () => {
+
+        return () => {
                 document.head.removeChild(script);
                 document.head.removeChild(preconnect);
-            };
+        };
         } else {
             setScriptLoaded(true);
         }
@@ -281,8 +281,8 @@ const MetricsCalculationProgress = ({
                                         : (exitPrice < entryPrice ? '📈 Winning Short Trade' : '📉 Losing Short Trade')
                                     }
                                 </span>
-                            </div>
-                        )}
+                                </div>
+                            )}
 
                         {/* Chart Container */}
                         {!chartError ? (
@@ -298,9 +298,9 @@ const MetricsCalculationProgress = ({
                                 <div className="text-sm text-base-content/50 text-center max-w-md">
                                     We couldn't load the chart data at this time. Please try again later or proceed with manual input.
                                 </div>
-                            </div>
+                        </div>
                         )}
-                        
+
                         {/* Input Fields */}
                         <div className="grid grid-cols-2 gap-8 mb-8">
                             <div className="bg-base-200 p-6 rounded-lg">
@@ -308,8 +308,8 @@ const MetricsCalculationProgress = ({
                                     <span className="text-lg font-semibold block mb-1">Maximum Adverse Excursion (MAE)</span>
                                     <span className="text-sm text-base-content/70">Lowest price during trade</span>
                                 </label>
-                                <input
-                                    type="number"
+                                <input 
+                                    type="number" 
                                     step="0.01"
                                     placeholder="Enter MAE price"
                                     className="input input-bordered w-full text-lg h-14 bg-base-100"
@@ -322,8 +322,8 @@ const MetricsCalculationProgress = ({
                                     <span className="text-lg font-semibold block mb-1">Maximum Favorable Excursion (MFE)</span>
                                     <span className="text-sm text-base-content/70">Highest price during trade</span>
                                 </label>
-                                <input
-                                    type="number"
+                                <input 
+                                    type="number" 
                                     step="0.01"
                                     placeholder="Enter MFE price"
                                     className="input input-bordered w-full text-lg h-14 bg-base-100"
@@ -335,7 +335,7 @@ const MetricsCalculationProgress = ({
 
                         {/* Action Buttons */}
                         <div className="flex justify-end gap-4">
-                            <button
+                            <button 
                                 onClick={() => {
                                     console.log(' Skip Analysis clicked - forwarding prices (0,0)');
                                     onPricesSubmit?.(0, 0);

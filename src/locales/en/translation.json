@@ -434,5 +434,86 @@
       }
     },
     "loading": "Loading risk analysis data..."
+  },
+  "closedTradeAnalytics": {
+    "efficiency": {
+      "entry": "Entry Efficiency",
+      "exit": "Exit Efficiency",
+      "total": "Total Efficiency"
+    },
+    "metrics": {
+      "etd": {
+        "label": "ETD",
+        "description": "End Trade Drawdown"
+      },
+      "rdt": {
+        "label": "RDT",
+        "description": "Remaining Distance to Target"
+      },
+      "mfe": {
+        "label": "MFE",
+        "description": "Maximum Favorable Excursion"
+      },
+      "mae": {
+        "label": "MAE",
+        "description": "Maximum Adverse Excursion"
+      },
+      "rds": {
+        "label": "RDS",
+        "description": "Remaining Distance to Stoploss"
+      }
+    },
+    "chart": {
+      "priceLevels": "Price Levels (R)",
+      "labels": {
+        "mfe": "MFE {{value}}R",
+        "exit": "Exit {{value}}R",
+        "entry": "Entry 0R",
+        "mae": "MAE {{value}}R"
+      }
+    },
+    "risk": {
+      "title": "Risk",
+      "perShare": "Per Share",
+      "total": "Total"
+    },
+    "profit": {
+      "title": "Realized Profit",
+      "pl": "P&L",
+      "percentage": "%",
+      "r": "R"
+    }
+  },
+  "metricsCalculation": {
+    "stages": {
+      "fetching": {
+        "title": "Analyze Trade Performance",
+        "description": "Please review the trade details and provide the maximum adverse excursion (MAE) and maximum favorable excursion (MFE) for this trade."
+      },
+      "calculating": {
+        "title": "Calculating Metrics",
+        "description": "Please wait while we calculate advanced metrics for your trade..."
+      }
+    },
+    "tradeDetails": {
+      "entryDate": "Entry Date",
+      "exitDate": "Exit Date",
+      "entryPrice": "Entry Price",
+      "exitPrice": "Exit Price",
+      "minPrice": "Minimum Price",
+      "maxPrice": "Maximum Price",
+      "submit": "Submit Prices",
+      "loading": "Loading chart...",
+      "error": "Error loading chart. Please try again."
+    }
+  },
+  "sidebar": {
+    "portfolio": "Portfolio Overview",
+    "planner": "Trade Planner",
+    "tradeLog": "Trade Log",
+    "riskAnalysis": "Risk Analysis",
+    "mistakesAnalysis": "Mistakes Analysis",
+    "settings": "Settings",
+    "logout": "Logout"
   }
 }

@@ -1517,8 +1517,8 @@ function PortfolioOverview() {
                                             <th className="text-center whitespace-nowrap">{t('portfolio.currentPrice')}</th>
                                             <th className="text-center whitespace-nowrap">{t('portfolio.weight')}</th>
                                             <th className="text-center whitespace-nowrap">{t('portfolio.trimmedPercentage')}</th>
-                                            <th className="text-center whitespace-nowrap">{t('portfolio.unrealizedPnL')}</th>
-                                            <th className="text-center whitespace-nowrap">{t('portfolio.realizedPnL')}</th>
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.unrealizedPnLPercent')}</th>
+                                            <th className="text-center whitespace-nowrap">{t('portfolio.realizedPnLPercent')}</th>
                                             <th className="text-center whitespace-nowrap">{t('portfolio.rrr')}</th>
                                             {/* <th className="text-center whitespace-nowrap">{t('portfolio.slDistance')}</th> */}
                                             <th className="text-center whitespace-nowrap">{t('portfolio.committedRisk')}</th>

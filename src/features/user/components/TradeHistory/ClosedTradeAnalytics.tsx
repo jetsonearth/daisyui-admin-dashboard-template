@@ -1,5 +1,6 @@
 import React from 'react';
 import { Line } from 'react-chartjs-2';
+import { useTranslation } from 'react-i18next';
 import {
     ArrowTrendingUpIcon,
     ArrowTrendingDownIcon,
@@ -16,36 +17,38 @@ interface ClosedTradeAnalyticsProps {
 }
 
 export const ClosedTradeAnalytics: React.FC<ClosedTradeAnalyticsProps> = ({ metrics, tradeDetails }) => {
+    const { t } = useTranslation();
+
     const metricsData = [
         {
-            label: 'ETD',
+            label: t('closedTradeAnalytics.metrics.etd.label'),
             icon: <ArrowTrendingDownIcon className="h-6 w-6" />,
             r: metrics?.etd?.r,
-            description: 'End Trade Drawdown',
+            description: t('closedTradeAnalytics.metrics.etd.description'),
         },
         {
-            label: 'RDT',
+            label: t('closedTradeAnalytics.metrics.rdt.label'),
             icon: <ArrowTrendingUpIcon className="h-6 w-6" />,
             r: metrics?.rdt?.r,
-            description: 'Remaining Distance to Target',
+            description: t('closedTradeAnalytics.metrics.rdt.description'),
         },
         {
-            label: 'MFE',
+            label: t('closedTradeAnalytics.metrics.mfe.label'),
             icon: <ChartBarIcon className="h-6 w-6" />,
             r: metrics?.mfe?.r,
-            description: 'Maximum Favorable Excursion'
+            description: t('closedTradeAnalytics.metrics.mfe.description'),
         },
         {
-            label: 'MAE',
+            label: t('closedTradeAnalytics.metrics.mae.label'),
             icon: <ChartBarIcon className="h-6 w-6" />,
             r: metrics?.mae?.r,
-            description: 'Maximum Adverse Excursion'
+            description: t('closedTradeAnalytics.metrics.mae.description'),
         },
         {
-            label: 'RDS',
+            label: t('closedTradeAnalytics.metrics.rds.label'),
             icon: <ArrowPathIcon className="h-6 w-6" />,
             r: metrics?.rds?.r,
-            description: 'Remaining Distance to Stoploss'
+            description: t('closedTradeAnalytics.metrics.rds.description'),
         }
     ];
 
@@ -55,17 +58,17 @@ export const ClosedTradeAnalytics: React.FC<ClosedTradeAnalyticsProps> = ({ metr
             <div className="grid grid-cols-3 gap-4">
                 <AnimatedEfficiency
                     value={(metrics?.efficiency?.entry || 0) * 100}
-                    label="Entry Efficiency"
+                    label={t('closedTradeAnalytics.efficiency.entry')}
                     icon={<ArrowTrendingUpIcon className="w-5 h-5 text-primary" />}
                 />
                 <AnimatedEfficiency
                     value={(metrics?.efficiency?.exit || 0) * 100}
-                    label="Exit Efficiency"
+                    label={t('closedTradeAnalytics.efficiency.exit')}
                     icon={<ArrowTrendingDownIcon className="w-5 h-5 text-primary" />}
                 />
                 <AnimatedEfficiency
                     value={(metrics?.efficiency?.total || 0) * 100}
-                    label="Total Efficiency"
+                    label={t('closedTradeAnalytics.efficiency.total')}
                     icon={<ChartBarIcon className="w-5 h-5 text-primary" />}
                 />
             </div>
@@ -103,7 +106,7 @@ export const ClosedTradeAnalytics: React.FC<ClosedTradeAnalyticsProps> = ({ metr
                 {/* Right Column - Chart */}
                 <div className="bg-base-200/50 backdrop-blur-sm p-4 rounded-lg h-[500px] flex flex-col transition-all duration-200 hover:bg-base-200">
                     <div className="flex justify-between items-center mb-4">
-                        <span className="text-sm font-medium">Price Levels (R)</span>
+                        <span className="text-sm font-medium">{t('closedTradeAnalytics.chart.priceLevels')}</span>
                     </div>
                     <div className="flex-1 w-full">
                         <Line
@@ -147,9 +150,6 @@ export const ClosedTradeAnalytics: React.FC<ClosedTradeAnalyticsProps> = ({ metr
                                     legend: {
                                         display: false
                                     },
-                                    tooltip: {
-                                        enabled: false
-                                    },
                                     annotation: {
                                         clip: false,
                                         common: {
@@ -165,7 +165,7 @@ export const ClosedTradeAnalytics: React.FC<ClosedTradeAnalyticsProps> = ({ metr
                                                 borderDash: [5, 5],
                                                 label: {
                                                     backgroundColor: 'transparent',
-                                                    content: `MFE ${metrics?.mfe?.r?.toFixed(2)}R`,
+                                                    content: t('closedTradeAnalytics.chart.labels.mfe', { value: metrics?.mfe?.r?.toFixed(2) }),
                                                     display: true,
                                                     position: 'center',
                                                     xAdjust: 0,
@@ -185,7 +185,7 @@ export const ClosedTradeAnalytics: React.FC<ClosedTradeAnalyticsProps> = ({ metr
                                                 borderWidth: 2,
                                                 label: {
                                                     backgroundColor: 'transparent',
-                                                    content: `Exit ${metrics?.realized?.rrr?.toFixed(2)}R`,
+                                                    content: t('closedTradeAnalytics.chart.labels.exit', { value: metrics?.realized?.rrr?.toFixed(2) }),
                                                     display: true,
                                                     position: 'start',
                                                     xAdjust: 10,
@@ -205,7 +205,7 @@ export const ClosedTradeAnalytics: React.FC<ClosedTradeAnalyticsProps> = ({ metr
                                                 borderWidth: 2,
                                                 label: {
                                                     backgroundColor: 'transparent',
-                                                    content: 'Entry 0R',
+                                                    content: t('closedTradeAnalytics.chart.labels.entry'),
                                                     display: true,
                                                     position: 'center',
                                                     xAdjust: 0,
@@ -226,7 +226,7 @@ export const ClosedTradeAnalytics: React.FC<ClosedTradeAnalyticsProps> = ({ metr
                                                 borderDash: [5, 5],
                                                 label: {
                                                     backgroundColor: 'transparent',
-                                                    content: `MAE ${(-metrics?.mae?.r).toFixed(2)}R`,
+                                                    content: t('closedTradeAnalytics.chart.labels.mae', { value: metrics?.mae?.r?.toFixed(2) }),
                                                     display: true,
                                                     position: 'center',
                                                     xAdjust: 0,
@@ -246,7 +246,7 @@ export const ClosedTradeAnalytics: React.FC<ClosedTradeAnalyticsProps> = ({ metr
                                                 borderWidth: 2,
                                                 label: {
                                                     backgroundColor: 'transparent',
-                                                    content: 'Stop -1.00R',
+                                                    content: t('closedTradeAnalytics.chart.labels.stop'),
                                                     display: true,
                                                     position: 'end',
                                                     xAdjust: -10,
@@ -275,17 +275,17 @@ export const ClosedTradeAnalytics: React.FC<ClosedTradeAnalyticsProps> = ({ metr
                         <div className="text-primary/75">
                             <ExclamationTriangleIcon className="w-5 h-5" />
                         </div>
-                        <div className="text-sm font-medium">Risk</div>
+                        <div className="text-sm font-medium">{t('closedTradeAnalytics.risk.title')}</div>
                     </div>
                     <div className="grid grid-cols-2 gap-6">
                         <div>
-                            <div className="text-sm opacity-75">Per Share</div>
+                            <div className="text-sm opacity-75">{t('closedTradeAnalytics.risk.perShare')}</div>
                             <div className="text-lg font-semibold mt-1">
                                 ${metrics?.price?.entry ? Math.abs(metrics?.price?.entry - parseFloat(tradeDetails.stopLossPrice)).toFixed(2) : '-'}
                             </div>
                         </div>
                         <div>
-                            <div className="text-sm opacity-75">Total</div>
+                            <div className="text-sm opacity-75">{t('closedTradeAnalytics.risk.total')}</div>
                             <div className="text-lg font-semibold mt-1">
                                 ${metrics?.risk?.total.toFixed(2)}
                             </div>
@@ -299,23 +299,23 @@ export const ClosedTradeAnalytics: React.FC<ClosedTradeAnalyticsProps> = ({ metr
                         <div className={metrics?.realized?.gain >= 0 ? "text-emerald-400" : "text-rose-400"}>
                             <ArrowTrendingUpIcon className="w-5 h-5" />
                         </div>
-                        <div className="text-sm font-medium">Realized Profit</div>
+                        <div className="text-sm font-medium">{t('closedTradeAnalytics.profit.title')}</div>
                     </div>
                     <div className="grid grid-cols-3 gap-6">
                         <div>
-                            <div className="text-sm opacity-75">P&L</div>
+                            <div className="text-sm opacity-75">{t('closedTradeAnalytics.profit.pl')}</div>
                             <div className={`text-lg font-semibold mt-1 ${metrics?.realized?.gain >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
                                 ${metrics?.realized?.gain.toFixed(2)}
                             </div>
                         </div>
                         <div>
-                            <div className="text-sm opacity-75">%</div>
+                            <div className="text-sm opacity-75">{t('closedTradeAnalytics.profit.percentage')}</div>
                             <div className={`text-lg font-semibold mt-1 ${metrics?.realized?.percentage >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
                                 {metrics?.realized?.percentage.toFixed(2)}%
                             </div>
                         </div>
                         <div>
-                            <div className="text-sm opacity-75">R</div>
+                            <div className="text-sm opacity-75">{t('closedTradeAnalytics.profit.r')}</div>
                             <div className={`text-lg font-semibold mt-1 ${metrics?.realized?.rrr >= 0 ? "text-emerald-400" : "text-rose-400"}`}>
                                 {metrics?.realized?.rrr.toFixed(2)}R
                             </div>
