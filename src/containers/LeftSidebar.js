@@ -1,13 +1,16 @@
-import routes from '../routes/sidebar'
+import SidebarRoutes from '../routes/sidebar'
 import { useLocation } from 'react-router-dom'
 import { useState } from 'react'
 import { Sidebar, SidebarBody, SidebarLink } from '../components/ui/sidebar'
 import XMarkIcon from '@heroicons/react/24/outline/XMarkIcon'
 import { useDispatch } from 'react-redux'
 import Logout from '../components/Logout'
+
 function LeftSidebar() {
     const location = useLocation()
     const [open, setOpen] = useState(true)
+    const routes = SidebarRoutes()
+    console.log('Routes after assignment:', routes, 'Type:', typeof routes);
 
     return (
         <div className="drawer-side z-30">
